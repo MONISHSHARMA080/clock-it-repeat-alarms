@@ -13,18 +13,21 @@ import com.coolApps.MultipleAlarmClock.domain.mission.ShakeDetector
 import com.coolApps.MultipleAlarmClock.domain.mission.generateMathProblems
 import com.coolApps.MultipleAlarmClock.domain.mission.isTypingMatch
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
+import com.coolApps.MultipleAlarmClock.receiver.AlarmSessionManager
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.minutes
 
 internal const val MAX_MATH_INPUT_LENGTH = 6
 private const val MAX_TYPING_OVERFLOW = 12
@@ -36,23 +39,54 @@ class AlarmRingingViewModel(
 	private val alarmRepository: AlarmRepository,
 	private val shakeSensorSource: ShakeSensorSource,
 	private val typingPhraseProvider: TypingPhraseProvider,
+	private val alarmSessionManager: AlarmSessionManager,
 ) : ViewModel() {
 
 	private val _uiState = MutableStateFlow<AlarmRingingUiState>(AlarmRingingUiState.Loading)
 	val uiState: StateFlow<AlarmRingingUiState> = _uiState.asStateFlow()
 
+	private val _dismissRequests = Channel<AlarmActivityIntentData>(Channel.BUFFERED)
+	val dismissRequests: Flow<AlarmActivityIntentData> = _dismissRequests.receiveAsFlow()
+
 	private var loadedRingKey: Pair<Int, Long>? = null
+	private var hasObservedActiveSession = false
 	private var loadJob: Job? = null
 	private var shakeJob: Job? = null
-	private var timeoutJob: Job? = null
 	private var mathProblems: List<MathProblem> = emptyList()
 	private var typingPhrases: List<String> = emptyList()
+
+	init {
+		viewModelScope.launch {
+			alarmSessionManager.activeAlarm.collect { session ->
+				if (session != null) {
+					hasObservedActiveSession = true
+					loadSession(
+						alarmId = session.intentData.alarmIdInDb,
+						triggerTime = session.intentData.alarmTriggerTime,
+						fallbackMessage = session.intentData.message,
+					)
+				} else if (hasObservedActiveSession) {
+					loadJob?.cancel()
+					shakeJob?.cancel()
+					_uiState.update { AlarmRingingUiState.Dismissed }
+				}
+			}
+		}
+	}
 
 	fun loadAlarm(
 		alarmId: Int,
 		triggerTime: Long,
 		fallbackMessage: String,
-		fallbackRingDurationInMin: Long,
+	) {
+		if (alarmSessionManager.activeAlarm.value != null) return
+		loadSession(alarmId = alarmId, triggerTime = triggerTime, fallbackMessage = fallbackMessage)
+	}
+
+	private fun loadSession(
+		alarmId: Int,
+		triggerTime: Long,
+		fallbackMessage: String,
 	) {
 		val ringKey = alarmId to triggerTime
 		if (loadedRingKey == ringKey) return
@@ -60,17 +94,11 @@ class AlarmRingingViewModel(
 		loadedRingKey = ringKey
 		loadJob?.cancel()
 		shakeJob?.cancel()
-		timeoutJob?.cancel()
-		_uiState.value = AlarmRingingUiState.Loading
+		_uiState.update { AlarmRingingUiState.Loading }
 
 		loadJob = viewModelScope.launch {
 			val alarm = if (alarmId > 0) alarmRepository.getAlarmById(alarmId) else null
 			val message = alarm?.message ?: fallbackMessage
-			val durationMin = (alarm?.ringDurationInMin ?: fallbackRingDurationInMin).coerceAtLeast(1L)
-			timeoutJob = viewModelScope.launch {
-				delay(durationMin.minutes)
-				dismissAlarm()
-			}
 			startMission(alarm?.mission, message)
 		}
 	}
@@ -79,40 +107,42 @@ class AlarmRingingViewModel(
 		mission: MissionType?,
 		message: String,
 	) {
-		when (mission) {
-			null -> _uiState.value = AlarmRingingUiState.NormalRinging(message)
-			MissionType.SHAKE -> startShakeMission(message)
-			MissionType.MATH -> startMathMission(message)
-			MissionType.TYPING -> startTypingMission(message)
+		if (mission == MissionType.SHAKE) {
+			startShakeMission(message)
+			return
 		}
-	}
-
-	private fun startMathMission(message: String) {
-		mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS)
-		_uiState.value = AlarmRingingUiState.MathMission(
-			message = message,
-			currentProblemIndex = 0,
-			totalProblems = mathProblems.size,
-			expression = mathProblems.first().expression,
-		)
-	}
-
-	private fun startTypingMission(message: String) {
-		typingPhrases = typingPhraseProvider.phrases().shuffled().take(DEFAULT_TYPING_PHRASES)
-		_uiState.value = if (typingPhrases.isEmpty()) {
-			AlarmRingingUiState.NormalRinging(message)
-		} else {
-			AlarmRingingUiState.TypingMission(
-				message = message,
-				currentPhraseIndex = 0,
-				totalPhrases = typingPhrases.size,
-				targetPhrase = typingPhrases.first(),
-			)
+		val initialState = when (mission) {
+			MissionType.MATH -> {
+				mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS)
+				AlarmRingingUiState.MathMission(
+					message = message,
+					currentProblemIndex = 0,
+					totalProblems = mathProblems.size,
+					expression = mathProblems.first().expression,
+				)
+			}
+			MissionType.TYPING -> {
+				typingPhrases = typingPhraseProvider.phrases().shuffled().take(DEFAULT_TYPING_PHRASES)
+				typingPhrases.firstOrNull()?.let { firstPhrase ->
+					AlarmRingingUiState.TypingMission(
+						message = message,
+						currentPhraseIndex = 0,
+						totalPhrases = typingPhrases.size,
+						targetPhrase = firstPhrase,
+					)
+				} ?: AlarmRingingUiState.NormalRinging(message)
+			}
+			null, MissionType.SHAKE -> AlarmRingingUiState.NormalRinging(message)
+		}
+		_uiState.update { state ->
+			if (state is AlarmRingingUiState.Dismissed) state else initialState
 		}
 	}
 
 	fun onStopNormalAlarm() {
-		if (_uiState.value is AlarmRingingUiState.NormalRinging) dismissAlarm()
+		if (_uiState.value is AlarmRingingUiState.NormalRinging) {
+			completeCurrentAlarm()
+		}
 	}
 
 	fun onMathInputChanged(rawInput: String) {
@@ -127,62 +157,101 @@ class AlarmRingingViewModel(
 	}
 
 	fun onMathSubmit() {
-		val state = _uiState.value as? AlarmRingingUiState.MathMission ?: return
-		if (state.input.isEmpty()) return
-		val expected = mathProblems.getOrNull(state.currentProblemIndex)?.answer ?: return
-		if (state.input.toIntOrNull() != expected) {
-			_uiState.value = state.copy(input = "", isWrongAnswer = true)
-			return
+		var shouldComplete = false
+		_uiState.update { state ->
+			if (state !is AlarmRingingUiState.MathMission || state.input.isEmpty()) {
+				return@update state
+			}
+			val expected = mathProblems.getOrNull(state.currentProblemIndex)?.answer ?: return@update state
+			if (state.input.toIntOrNull() != expected) {
+				return@update state.copy(
+					input = "",
+					isWrongAnswer = true,
+					errorAttemptCount = state.errorAttemptCount + 1,
+				)
+			}
+			val nextIndex = state.currentProblemIndex + 1
+			if (nextIndex >= mathProblems.size) {
+				shouldComplete = true
+				state
+			} else {
+				state.copy(
+					currentProblemIndex = nextIndex,
+					expression = mathProblems[nextIndex].expression,
+					input = "",
+					isWrongAnswer = false,
+					correctCount = state.correctCount + 1,
+				)
+			}
 		}
-		val nextIndex = state.currentProblemIndex + 1
-		if (nextIndex >= mathProblems.size) {
-			dismissAlarm()
-		} else {
-			_uiState.value = state.copy(
-				currentProblemIndex = nextIndex,
-				expression = mathProblems[nextIndex].expression,
-				input = "",
-				isWrongAnswer = false,
-			)
-		}
+		if (shouldComplete) completeCurrentAlarm()
 	}
 
 	fun onTypingInputChanged(text: String) {
-		val state = _uiState.value as? AlarmRingingUiState.TypingMission ?: return
-		val capped = text.take(state.targetPhrase.length + MAX_TYPING_OVERFLOW)
-		if (!isTypingMatch(input = capped, target = state.targetPhrase)) {
-			if (capped != state.input) _uiState.value = state.copy(input = capped)
-			return
+		var shouldComplete = false
+		_uiState.update { state ->
+			if (state !is AlarmRingingUiState.TypingMission) return@update state
+			val capped = text.take(state.targetPhrase.length + MAX_TYPING_OVERFLOW)
+			if (!isTypingMatch(input = capped, target = state.targetPhrase)) {
+				return@update updateTypingProgress(state, capped)
+			}
+			val nextPhrase = typingPhrases.getOrNull(state.currentPhraseIndex + 1)
+			if (nextPhrase == null) {
+				shouldComplete = true
+				state
+			} else {
+				state.copy(
+					currentPhraseIndex = state.currentPhraseIndex + 1,
+					targetPhrase = nextPhrase,
+					input = "",
+					matchedTick = state.matchedTick + 1,
+				)
+			}
 		}
-		val nextIndex = state.currentPhraseIndex + 1
-		if (nextIndex >= typingPhrases.size) {
-			dismissAlarm()
-		} else {
-			_uiState.value = state.copy(
-				currentPhraseIndex = nextIndex,
-				targetPhrase = typingPhrases[nextIndex],
-				input = "",
-			)
-		}
+		if (shouldComplete) completeCurrentAlarm()
+	}
+
+	private fun updateTypingProgress(
+		state: AlarmRingingUiState.TypingMission,
+		capped: String,
+	): AlarmRingingUiState.TypingMission {
+		if (capped == state.input) return state
+		val prevTrimmed = state.input.trimStart()
+		val newTrimmed = capped.trimStart()
+		val prevMatched = matchedPrefixLength(target = state.targetPhrase, input = prevTrimmed)
+		val newMatched = matchedPrefixLength(target = state.targetPhrase, input = newTrimmed)
+		val hasPreviousError = hasTypingError(target = state.targetPhrase, input = prevTrimmed)
+		val hasNewError = hasTypingError(target = state.targetPhrase, input = newTrimmed)
+		val isNewError = hasNewError && (!hasPreviousError || newTrimmed.length > prevTrimmed.length)
+		return state.copy(
+			input = capped,
+			matchedTick = state.matchedTick + if (newMatched > prevMatched) 1 else 0,
+			errorAttemptCount = state.errorAttemptCount + if (isNewError) 1 else 0,
+		)
 	}
 
 	private fun startShakeMission(message: String) {
 		val samples = shakeSensorSource.accelerometerSamples()
-		if (samples == null) {
-			_uiState.value = AlarmRingingUiState.NormalRinging(message)
-			return
+		val initialState = samples?.let {
+			AlarmRingingUiState.ShakeMission(
+				message = message,
+				currentShakes = 0,
+				targetShakes = DEFAULT_SHAKES,
+			)
+		} ?: AlarmRingingUiState.NormalRinging(message)
+		_uiState.update { state ->
+			if (state is AlarmRingingUiState.Dismissed) state else initialState
 		}
-		_uiState.value = AlarmRingingUiState.ShakeMission(message, currentShakes = 0, targetShakes = DEFAULT_SHAKES)
+		if (samples == null) return
 		val detector = ShakeDetector()
 		shakeJob = viewModelScope.launch {
-			samples.collect { sample ->
-				if (!detector.onSample(sample)) return@collect
+			samples.filter(detector::onSample).collect {
 				val current = _uiState.value as? AlarmRingingUiState.ShakeMission ?: return@collect
 				val nextCount = current.currentShakes + 1
 				if (nextCount >= current.targetShakes) {
-					dismissAlarm()
+					completeCurrentAlarm()
 				} else {
-					_uiState.value = current.copy(currentShakes = nextCount)
+					_uiState.value = current.copy(currentShakes = nextCount, shakeTick = current.shakeTick + 1)
 				}
 			}
 			if (_uiState.value is AlarmRingingUiState.ShakeMission) {
@@ -191,10 +260,17 @@ class AlarmRingingViewModel(
 		}
 	}
 
-	private fun dismissAlarm() {
+	private fun completeCurrentAlarm() {
 		loadJob?.cancel()
 		shakeJob?.cancel()
-		timeoutJob?.cancel()
-		_uiState.value = AlarmRingingUiState.Dismissed
+		val activeSession = alarmSessionManager.activeAlarm.value
+		if (activeSession != null) {
+			_uiState.update { AlarmRingingUiState.Loading }
+			_dismissRequests.trySend(activeSession.intentData)
+		} else {
+			_uiState.update { AlarmRingingUiState.Dismissed }
+		}
 	}
+
 }
+

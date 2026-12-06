@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Bundle
+import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -59,15 +60,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
@@ -79,7 +83,6 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.receiver.AlarmService
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
@@ -90,10 +93,24 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.android.ActivityKey
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
+
+private const val EXTRA_INTENT_DATA = "intentData"
+private const val COMPACT_HEIGHT_DP = 460
+private const val TIME_HEIGHT_FRACTION = 0.38f
+private const val MIN_TIME_FONT_SP = 32f
+private const val MAX_TIME_FONT_SP = 168f
+private const val AMPM_FONT_SCALE = 0.22f
+private const val MIN_AMPM_FONT_SP = 16f
+private const val MAX_AMPM_FONT_SP = 34f
+private const val AMPM_BASELINE_OFFSET_FACTOR = 0.12f
+private val ALARM_BANNER_AD_PROPS = mapOf(
+	"placement" to AdManager.PLACEMENT_ALARM_RING,
+	"ad_format" to "banner",
+)
 
 @Inject
 @ContributesIntoMap(AppScope::class, binding<Activity>())
@@ -104,19 +121,22 @@ class AlarmActivity(
 	private val metroViewModelFactory: MetroViewModelFactory,
 ) : ComponentActivity() {
 	private val viewModel: AlarmRingingViewModel by viewModels { metroViewModelFactory }
-	private var hasDismissedCurrentAlarm = false
 
 	override fun onCreate(savedInstanceState: Bundle?) {
-		logD("about to create a new alarm")
 		enableEdgeToEdge()
 		super.onCreate(savedInstanceState)
-		keepScreenON()
+		window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+		setShowWhenLocked(true)
+		setTurnScreenOn(true)
 		loadAlarmFromIntent(intent)
 		setContent {
 			ExpressiveAlarmTheme {
 				val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+				LaunchedEffect(viewModel) {
+					viewModel.dismissRequests.collect(::sendDismissToService)
+				}
 				LaunchedEffect(uiState) {
-					if (uiState is AlarmRingingUiState.Dismissed) stopAlarmAndFinish()
+					if (uiState is AlarmRingingUiState.Dismissed) finishAndRemoveTask()
 				}
 				BackHandler(enabled = true) {}
 				val shouldShowBannerAds by adManager.shouldShowBannerAds.collectAsStateWithLifecycle()
@@ -125,111 +145,98 @@ class AlarmActivity(
 				LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
 					isDeviceLocked = keyguardManager?.isKeyguardLocked == true
 				}
+				val onAdLoaded = remember { { analytics.captureEvent("ad_banner_loaded", ALARM_BANNER_AD_PROPS) } }
+				val onAdImpression = remember { { analytics.captureEvent("ad_banner_impression", ALARM_BANNER_AD_PROPS) } }
+				val onAdFailedToLoad = remember {
+					{ error: LoadAdError ->
+						analytics.captureEvent(
+							"ad_banner_load_failed",
+							ALARM_BANNER_AD_PROPS + mapOf("error_code" to error.code.name, "error_message" to error.message),
+						)
+					}
+				}
 				AlarmRingingContent(
 					uiState = uiState,
 					shouldShowAds = shouldShowBannerAds && !isDeviceLocked,
-					analytics = analytics,
-					viewModel = viewModel,
+					onStopNormalAlarm = viewModel::onStopNormalAlarm,
+					onMathInputChange = viewModel::onMathInputChanged,
+					onMathSubmit = viewModel::onMathSubmit,
+					onTypingInputChange = viewModel::onTypingInputChanged,
+					onAdLoaded = onAdLoaded,
+					onAdImpression = onAdImpression,
+					onAdFailedToLoad = onAdFailedToLoad,
 				)
 			}
 		}
 	}
 
 	private fun loadAlarmFromIntent(targetIntent: Intent) {
-		val parsed = IntentCompat.getParcelableExtra(targetIntent, "intentData", AlarmActivityIntentData::class.java)
+		val parsed = IntentCompat.getParcelableExtra(targetIntent, EXTRA_INTENT_DATA, AlarmActivityIntentData::class.java)
 		val alarmId = targetIntent.getIntExtra("alarmIdInDb", parsed?.alarmIdInDb ?: -1)
 		viewModel.loadAlarm(
 			alarmId = alarmId,
 			triggerTime = parsed?.alarmTriggerTime ?: 0L,
 			fallbackMessage = parsed?.message.orEmpty(),
-			fallbackRingDurationInMin = parsed?.ringDurationInMin ?: 2L,
 		)
 	}
 
 	override fun onNewIntent(intent: Intent) {
-		logD("New Intent received in AlarmActivity")
 		super.onNewIntent(intent)
 		setIntent(intent)
-		hasDismissedCurrentAlarm = false
 		loadAlarmFromIntent(intent)
 	}
 
-	private fun stopAlarmAndFinish() {
-		if (!hasDismissedCurrentAlarm) {
-			hasDismissedCurrentAlarm = true
-			val dismissIntent = Intent(intent).apply {
-				action = AlarmService.ACTION_DISMISS_ALARM
-				setClass(this@AlarmActivity, AlarmService::class.java)
-			}
-			startService(dismissIntent)
+	private fun sendDismissToService(intentData: AlarmActivityIntentData) {
+		val dismissIntent = Intent(this, AlarmService::class.java).apply {
+			action = AlarmService.ACTION_DISMISS_ALARM
+			putExtra(EXTRA_INTENT_DATA, intentData)
 		}
-		finishAndRemoveTask()
+		startService(dismissIntent)
 	}
 
-	private fun keepScreenON() {
-		window.addFlags(
-			WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-		)
-		setShowWhenLocked(true)
-		setTurnScreenOn(true)
-	}
 }
 
 @Composable
 private fun AlarmRingingContent(
 	uiState: AlarmRingingUiState,
 	shouldShowAds: Boolean,
-	analytics: Analytics,
-	viewModel: AlarmRingingViewModel,
+	onStopNormalAlarm: () -> Unit,
+	onMathInputChange: (String) -> Unit,
+	onMathSubmit: () -> Unit,
+	onTypingInputChange: (String) -> Unit,
+	onAdLoaded: () -> Unit = {},
+	onAdImpression: () -> Unit = {},
+	onAdFailedToLoad: (LoadAdError) -> Unit = {},
 ) {
 	when (uiState) {
 		AlarmRingingUiState.Loading,
 		AlarmRingingUiState.Dismissed -> Box(
-			Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+			Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
 		)
 		is AlarmRingingUiState.NormalRinging -> TimeDisplay(
-			onFinish = viewModel::onStopNormalAlarm,
+			onFinish = onStopNormalAlarm,
 			message = uiState.message,
 			shouldShowAds = shouldShowAds,
-			onAdLoaded = {
-				analytics.captureEvent(
-					"ad_banner_loaded",
-					mapOf("placement" to AdManager.PLACEMENT_ALARM_RING, "ad_format" to "banner"),
-				)
-			},
-			onAdImpression = {
-				analytics.captureEvent(
-					"ad_banner_impression",
-					mapOf("placement" to AdManager.PLACEMENT_ALARM_RING, "ad_format" to "banner"),
-				)
-			},
-			onAdFailedToLoad = { error ->
-				analytics.captureEvent(
-					"ad_banner_load_failed",
-					mapOf(
-						"placement" to AdManager.PLACEMENT_ALARM_RING,
-						"ad_format" to "banner",
-						"error_code" to error.code.name,
-						"error_message" to error.message,
-					),
-				)
-			},
+			onAdLoaded = onAdLoaded,
+			onAdImpression = onAdImpression,
+			onAdFailedToLoad = onAdFailedToLoad,
 		)
 		is AlarmRingingUiState.ShakeMission -> ShakeMissionScreen(state = uiState)
 		is AlarmRingingUiState.MathMission -> MathMissionScreen(
 			state = uiState,
-			onInputChange = viewModel::onMathInputChanged,
-			onSubmit = viewModel::onMathSubmit,
+			onInputChange = onMathInputChange,
+			onSubmit = onMathSubmit,
 		)
 		is AlarmRingingUiState.TypingMission -> TypingMissionScreen(
 			state = uiState,
-			onInputChange = viewModel::onTypingInputChanged,
+			onInputChange = onTypingInputChange,
 		)
 	}
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable fun TimeDisplay(
+@Composable
+fun TimeDisplay(
 	onFinish: () -> Unit,
 	message: String,
 	modifier: Modifier = Modifier,
@@ -238,224 +245,270 @@ private fun AlarmRingingContent(
 	onAdFailedToLoad: (LoadAdError) -> Unit = {},
 	onAdImpression: () -> Unit = {},
 ) {
-	var currentTime by remember { mutableStateOf(getCurrentTime()) }
-	var amPm by remember { mutableStateOf(getAmPm()) }
+	val context = LocalContext.current
+	val is24Hour = DateFormat.is24HourFormat(context)
+	val timeFormatter = remember(is24Hour) {
+		DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm:ss" else "h:mm:ss", Locale.getDefault())
+	}
+	val amPmFormatter = remember { DateTimeFormatter.ofPattern("a", Locale.getDefault()) }
+	var now by remember { mutableStateOf(LocalTime.now()) }
+
+	LaunchedEffect(Unit) {
+		while (true) {
+			now = LocalTime.now()
+			delay(1.seconds)
+		}
+	}
+
+	val currentTime = timeFormatter.format(now)
+	val amPm = if (is24Hour) "" else amPmFormatter.format(now)
+
+	Scaffold(
+		modifier = modifier.fillMaxSize(),
+		contentWindowInsets = WindowInsets.safeContent,
+		containerColor = MaterialTheme.colorScheme.surface,
+		bottomBar = { StopAlarmBottomBar(onFinish = onFinish) },
+	) { innerPadding ->
+		TimeDisplayBody(
+			currentTime = currentTime,
+			amPm = amPm,
+			is24Hour = is24Hour,
+			message = message,
+			shouldShowAds = shouldShowAds,
+			onAdLoaded = onAdLoaded,
+			onAdFailedToLoad = onAdFailedToLoad,
+			onAdImpression = onAdImpression,
+			modifier = Modifier
+				.fillMaxSize()
+				.padding(innerPadding)
+				.padding(horizontal = 12.dp),
+		)
+	}
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StopAlarmBottomBar(
+	onFinish: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
 	val colorScheme = MaterialTheme.colorScheme
 	val view = LocalView.current
-
 	val stopInteractionSource = remember { MutableInteractionSource() }
 	val isStopPressed by stopInteractionSource.collectIsPressedAsState()
-	val stopButtonScale by animateFloatAsState(
+	val stopButtonScale = animateFloatAsState(
 		targetValue = if (isStopPressed) 0.94f else 1f,
 		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "stopButtonScale"
+		label = "stopButtonScale",
 	)
 	val stopButtonCorner by animateDpAsState(
 		targetValue = if (isStopPressed) 22.dp else 44.dp,
 		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "stopButtonCorner"
+		label = "stopButtonCorner",
 	)
-
-	LaunchedEffect(Unit) {
-		while (true) {
-			currentTime = getCurrentTime()
-			delay(1.seconds)
-		}
-	}
-	LaunchedEffect(Unit) {
-		while (true) {
-			amPm = getAmPm()
-			delay(30.seconds)
-		}
-	}
-	Scaffold(
-		modifier = Modifier.fillMaxSize(),
-		contentWindowInsets = WindowInsets.safeContent,
-		containerColor = colorScheme.surface,
-		bottomBar = {
-			Box(
-				modifier = Modifier
-					.fillMaxWidth()
-					.navigationBarsPadding()
-					.padding(horizontal = 16.dp, vertical = 14.dp),
-				contentAlignment = Alignment.Center
-			) {
-				Button(
-					onClick = {
-						view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-						onFinish()
-					},
-					interactionSource = stopInteractionSource,
-					colors = ButtonDefaults.buttonColors(
-						containerColor = colorScheme.primaryContainer,
-						contentColor = colorScheme.onPrimaryContainer
-					),
-					shape = RoundedCornerShape(stopButtonCorner),
-					elevation = ButtonDefaults.buttonElevation(
-						defaultElevation = 0.dp,
-						pressedElevation = 0.dp,
-						focusedElevation = 0.dp,
-						hoveredElevation = 0.dp
-					),
-					modifier = Modifier
-						.scale(stopButtonScale)
-						.height(74.dp)
-						.widthIn(max = 520.dp)
-						.fillMaxWidth(0.94f)
-				) {
-					Icon(
-						imageVector = Icons.Filled.Cancel,
-						modifier = Modifier.size(28.dp),
-						contentDescription = null
-					)
-					Spacer(modifier = Modifier.width(4.dp))
-					Text(
-						text = stringResource(R.string.stop_button),
-						style = typography.headlineSmall,
-						fontWeight = FontWeight.Medium
-					)
+	Box(
+		modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+		contentAlignment = Alignment.Center,
+	) {
+		Button(
+			onClick = {
+				view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+				onFinish()
+			},
+			interactionSource = stopInteractionSource,
+			colors = ButtonDefaults.buttonColors(
+				containerColor = colorScheme.primaryContainer,
+				contentColor = colorScheme.onPrimaryContainer,
+			),
+			shape = RoundedCornerShape(stopButtonCorner),
+			elevation = ButtonDefaults.buttonElevation(
+				defaultElevation = 0.dp,
+				pressedElevation = 0.dp,
+				focusedElevation = 0.dp,
+				hoveredElevation = 0.dp,
+			),
+			modifier = Modifier
+				.graphicsLayer {
+					scaleX = stopButtonScale.value
+					scaleY = stopButtonScale.value
 				}
-			}
-		}
-	) { innerPadding ->
-		BoxWithConstraints(
-			modifier = modifier
-				.fillMaxSize()
-				.padding(innerPadding)
-				.padding(horizontal = 12.dp),
-			contentAlignment = Alignment.Center
+				.height(74.dp)
+				.widthIn(max = 520.dp)
+				.fillMaxWidth(0.94f),
 		) {
-			val isCompactHeight = maxHeight < 460.dp
-			val textMeasurer = rememberTextMeasurer()
-			val density = LocalDensity.current
-			val baseStyle = typography.displayLarge.copy(letterSpacing = (-2).sp, fontFeatureSettings = "tnum")
-
-			val timeFontSize = remember(maxWidth, maxHeight) {
-				val availableWidthPx = with(density) { (minOf(maxWidth, 640.dp) - 16.dp).toPx() }
-				val refSize = 100.sp
-				val measured = textMeasurer.measure(
-					text = "00:00:00 AM",
-					style = baseStyle.copy(fontSize = refSize),
-					maxLines = 1,
-					softWrap = false
-				).size.width
-				val scaled = refSize.value * availableWidthPx / measured
-				minOf(scaled, maxHeight.value * 0.38f).coerceIn(32f, 168f).sp
-			}
-			val amPmFontSize = (timeFontSize.value * 0.22f).coerceIn(16f, 34f).sp
-			val defaultSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-			val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-
-			AnimatedContent(
-				targetState = message.isEmpty(),
-				transitionSpec = {
-					(scaleIn(
-						initialScale = 0.95f,
-						animationSpec = defaultSpatialSpec
-					) + fadeIn(
-						animationSpec = defaultEffectsSpec
-					)) togetherWith (scaleOut(
-						targetScale = 0.95f,
-						animationSpec = defaultSpatialSpec
-					) + fadeOut(
-						animationSpec = defaultEffectsSpec
-					))
-				},
-				label = "AlarmHeroContent"
-			) { messageIsEmpty ->
-				Column(
-					modifier = Modifier
-						.fillMaxSize()
-						.widthIn(max = 640.dp)
-						.padding(top = if (isCompactHeight) 12.dp else 28.dp),
-					horizontalAlignment = Alignment.CenterHorizontally,
-					verticalArrangement = if (messageIsEmpty) Arrangement.Center else Arrangement.Top
-				) {
-					Row(
-						verticalAlignment = Alignment.Bottom
-					) {
-						Text(
-							text = currentTime,
-							color = colorScheme.onSurface,
-							maxLines = 1,
-							softWrap = false,
-							style = typography.displayLarge.copy(
-								fontSize = timeFontSize,
-								lineHeight = timeFontSize,
-								letterSpacing = (-2).sp,
-								fontFeatureSettings = "tnum"
-							)
-						)
-
-						Spacer(modifier = Modifier.width(8.dp))
-
-						Text(
-							text = amPm,
-							color = colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
-							fontWeight = FontWeight.Medium,
-							letterSpacing = 2.sp,
-							modifier = Modifier.padding(bottom = (timeFontSize.value * 0.12f).dp),
-							style = typography.headlineMedium.copy(fontSize = amPmFontSize)
-						)
-					}
-
-					if (shouldShowAds) {
-						Spacer(modifier = Modifier.height(if (messageIsEmpty) 24.dp else 16.dp))
-						AdMobBanner(
-							adUnitId = BuildConfig.ADMOB_BANNER_ALARM_AD_UNIT_ID,
-							placement = AdManager.PLACEMENT_ALARM_RING,
-							onAdLoaded = onAdLoaded,
-							onAdFailedToLoad = onAdFailedToLoad,
-							onAdImpression = onAdImpression,
-							modifier = Modifier.padding(horizontal = 4.dp),
-						)
-					}
-
-					if (!messageIsEmpty) {
-						Spacer(modifier = Modifier.height(if (shouldShowAds) 12.dp else 20.dp))
-						Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-							Column(
-								modifier = Modifier
-									.fillMaxSize()
-									.verticalScroll(rememberScrollState())
-									.padding(vertical = 20.dp),
-								horizontalAlignment = Alignment.CenterHorizontally
-							) {
-								Text(
-									text = message,
-									color = colorScheme.onSurface.copy(alpha = 0.85f),
-									style = typography.titleLarge,
-									fontWeight = FontWeight.Normal,
-									textAlign = TextAlign.Center
-								)
-								Spacer(modifier = Modifier.height(24.dp))
-							}
-							Box(
-								modifier = Modifier
-									.align(Alignment.BottomCenter)
-									.fillMaxWidth()
-									.height(36.dp)
-									.background(
-										brush = Brush.verticalGradient(
-											colors = listOf(
-												Color.Transparent,
-												colorScheme.surface
-											)
-										)
-									)
-							)
-						}
-					}
-				}
-			}
+			Icon(imageVector = Icons.Filled.Cancel, modifier = Modifier.size(28.dp), contentDescription = null)
+			Spacer(modifier = Modifier.width(4.dp))
+			Text(text = stringResource(R.string.stop_button), style = typography.headlineSmall, fontWeight = FontWeight.Medium)
 		}
 	}
 }
 
-fun getCurrentTime(): String {
-	return SimpleDateFormat("h:mm:ss", Locale.getDefault()).format(Date())
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TimeDisplayBody(
+	currentTime: String,
+	amPm: String,
+	is24Hour: Boolean,
+	message: String,
+	shouldShowAds: Boolean,
+	modifier: Modifier = Modifier,
+	onAdLoaded: () -> Unit = {},
+	onAdFailedToLoad: (LoadAdError) -> Unit = {},
+	onAdImpression: () -> Unit = {},
+) {
+	val textMeasurer = rememberTextMeasurer()
+	val density = LocalDensity.current
+	val baseStyle = typography.displayLarge.copy(letterSpacing = (-2).sp, fontFeatureSettings = "tnum")
+	val defaultSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+	val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+	val sampleText = if (is24Hour) "00:00:00" else "00:00:00 AM"
+
+	BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+		val timeFontSize = remember(maxWidth, maxHeight, density, baseStyle, sampleText) {
+			val availableWidthPx = with(density) { (minOf(maxWidth, 640.dp) - 16.dp).toPx() }
+			val maxHeightSp = with(density) { (maxHeight * TIME_HEIGHT_FRACTION).toSp().value }
+			val refSize = 100.sp
+			val measured = textMeasurer.measure(
+				text = sampleText,
+				style = baseStyle.copy(fontSize = refSize),
+				maxLines = 1,
+				softWrap = false,
+			).size.width.coerceAtLeast(1)
+			val scaled = refSize.value * availableWidthPx / measured
+			minOf(scaled, maxHeightSp).coerceIn(MIN_TIME_FONT_SP, MAX_TIME_FONT_SP).sp
+		}
+		val topPadding = if (maxHeight < COMPACT_HEIGHT_DP.dp) 12.dp else 28.dp
+		AnimatedContent(
+			targetState = message.isEmpty(),
+			transitionSpec = {
+				(scaleIn(initialScale = 0.95f, animationSpec = defaultSpatialSpec) +
+					fadeIn(animationSpec = defaultEffectsSpec)) togetherWith
+					(scaleOut(targetScale = 0.95f, animationSpec = defaultSpatialSpec) +
+						fadeOut(animationSpec = defaultEffectsSpec))
+			},
+			label = "AlarmHeroContent",
+		) { isMessageEmpty ->
+			TimeDisplayColumn(
+				currentTime = currentTime,
+				amPm = amPm,
+				message = message,
+				isMessageEmpty = isMessageEmpty,
+				shouldShowAds = shouldShowAds,
+				timeFontSize = timeFontSize,
+				topPadding = topPadding,
+				onAdLoaded = onAdLoaded,
+				onAdFailedToLoad = onAdFailedToLoad,
+				onAdImpression = onAdImpression,
+			)
+		}
+	}
 }
 
-fun getAmPm(): String {
-	return SimpleDateFormat("a", Locale.getDefault()).format(Date())
+@Composable
+private fun TimeDisplayColumn(
+	currentTime: String,
+	amPm: String,
+	message: String,
+	isMessageEmpty: Boolean,
+	shouldShowAds: Boolean,
+	timeFontSize: TextUnit,
+	modifier: Modifier = Modifier,
+	topPadding: Dp = 28.dp,
+	onAdLoaded: () -> Unit = {},
+	onAdFailedToLoad: (LoadAdError) -> Unit = {},
+	onAdImpression: () -> Unit = {},
+) {
+	val colorScheme = MaterialTheme.colorScheme
+	val density = LocalDensity.current
+	val baseStyle = typography.displayLarge.copy(letterSpacing = (-2).sp, fontFeatureSettings = "tnum")
+	val amPmFontSize = (timeFontSize.value * AMPM_FONT_SCALE).coerceIn(MIN_AMPM_FONT_SP, MAX_AMPM_FONT_SP).sp
+	val amPmBottomPadding = with(density) { (timeFontSize * AMPM_BASELINE_OFFSET_FACTOR).toDp() }
+	val verticalArrangement = if (isMessageEmpty) Arrangement.Center else Arrangement.Top
+	val adTopSpacing = if (isMessageEmpty) 24.dp else 16.dp
+	val messageTopSpacing = if (shouldShowAds) 12.dp else 20.dp
+
+	Column(
+		modifier = modifier
+			.fillMaxSize()
+			.widthIn(max = 640.dp)
+			.padding(top = topPadding),
+		horizontalAlignment = Alignment.CenterHorizontally,
+		verticalArrangement = verticalArrangement,
+	) {
+		Row(verticalAlignment = Alignment.Bottom) {
+			Text(
+				text = currentTime,
+				color = colorScheme.onSurface,
+				maxLines = 1,
+				softWrap = false,
+				style = baseStyle.copy(fontSize = timeFontSize, lineHeight = timeFontSize),
+			)
+			amPm.takeIf(String::isNotEmpty)?.let { period ->
+				Spacer(modifier = Modifier.width(8.dp))
+				Text(
+					text = period,
+					color = colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
+					fontWeight = FontWeight.Medium,
+					letterSpacing = 2.sp,
+					modifier = Modifier.padding(bottom = amPmBottomPadding),
+					style = typography.headlineMedium.copy(fontSize = amPmFontSize),
+				)
+			}
+		}
+		if (shouldShowAds) {
+			Spacer(modifier = Modifier.height(adTopSpacing))
+			AdMobBanner(
+				adUnitId = BuildConfig.ADMOB_BANNER_ALARM_AD_UNIT_ID,
+				placement = AdManager.PLACEMENT_ALARM_RING,
+				onAdLoaded = onAdLoaded,
+				onAdFailedToLoad = onAdFailedToLoad,
+				onAdImpression = onAdImpression,
+				modifier = Modifier.padding(horizontal = 4.dp),
+			)
+		}
+		if (!isMessageEmpty) {
+			Spacer(modifier = Modifier.height(messageTopSpacing))
+			AlarmMessageBox(
+				message = message,
+				modifier = Modifier.weight(1f).fillMaxWidth(),
+			)
+		}
+	}
+}
+
+@Composable
+private fun AlarmMessageBox(
+	message: String,
+	modifier: Modifier = Modifier,
+) {
+	val colorScheme = MaterialTheme.colorScheme
+	Box(modifier = modifier) {
+		Column(
+			modifier = Modifier
+				.fillMaxSize()
+				.verticalScroll(rememberScrollState())
+				.padding(vertical = 20.dp),
+			horizontalAlignment = Alignment.CenterHorizontally,
+		) {
+			Text(
+				text = message,
+				color = colorScheme.onSurface.copy(alpha = 0.85f),
+				style = typography.titleLarge,
+				fontWeight = FontWeight.Normal,
+				textAlign = TextAlign.Center,
+			)
+			Spacer(modifier = Modifier.height(24.dp))
+		}
+		Box(
+			modifier = Modifier
+				.align(Alignment.BottomCenter)
+				.fillMaxWidth()
+				.height(36.dp)
+				.background(
+					brush = Brush.verticalGradient(
+						colors = listOf(Color.Transparent, colorScheme.surface),
+					),
+				),
+		)
+	}
 }
