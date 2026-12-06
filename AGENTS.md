@@ -13,5 +13,7 @@
 - my app allows setting multiple/repeating alarms, it does that by, creating the first alarm and when it rings it checks if it need to set next alarm and the cycle continues, it can set an alarm from 5:00 -> 6:00 am every 1 min, also on every week days
 
 ### Rules
-
 - when you are done with a pull request or change run the lint, test etc and spin up a subagent with the thermo-nuclear-code-quality-review to do a code review and if the agent find issue then let the implementer agent fix it  
+- don't write test unless I explicitly tell you to, if you have suggestions after making a feature or working on pull request then tell me (give me the plan) and I'll approve it. I only want 
+test the critical features and subset for eg(in this app) does the repeating alarm works, or scheduling multiple alarm(chaining) works, if it is not this or it is ai slop code then please don't recommend it. eg of 
+what not to recommend, ui state and the obvious changes , test should be written by separate subagent that haven't read the code so it test it thoroughly
