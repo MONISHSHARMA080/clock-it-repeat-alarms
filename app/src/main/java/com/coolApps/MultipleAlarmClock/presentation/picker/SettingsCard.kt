@@ -73,6 +73,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -109,8 +110,10 @@ import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.AlarmMission
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 
@@ -118,7 +121,7 @@ private val SegmentedTopShape = RoundedCornerShape(
 	topStart = 24.dp,
 	topEnd = 24.dp,
 	bottomStart = 6.dp,
-	bottomEnd = 6.dp
+	bottomEnd = 6.dp,
 )
 
 private val SegmentedMiddleShape = RoundedCornerShape(6.dp)
@@ -127,29 +130,29 @@ private val SegmentedBottomShape = RoundedCornerShape(
 	topStart = 6.dp,
 	topEnd = 6.dp,
 	bottomStart = 24.dp,
-	bottomEnd = 24.dp
+	bottomEnd = 24.dp,
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsCard(
-		uiState: AlarmPickerUiState,
-		selectedSoundName: String,
-		messageValueChanged: (String) -> Unit,
-		updateAlarmVolume: (Float?) -> Unit,
-		updateFrequency: (Long) -> Unit,
-		updateRingDuration: (Long) -> Unit,
-		calenderButtonClicked: () -> Unit,
-		selectSoundButtonClicked: () -> Unit,
-		selectMissionButtonClicked: () -> Unit,
-		repeatDayToggled: (DayOfWeek) -> Unit,
-		modifier: Modifier = Modifier,
-		animateScroll: Boolean = true
+	uiState: AlarmPickerUiState,
+	selectedSoundName: String,
+	onEvent: (AlarmPickerEvent) -> Unit,
+	modifier: Modifier = Modifier,
+	animateScroll: Boolean = true,
 ) {
+	val locale = LocalLocale.current.platformLocale
+	val zoneId = ZoneId.systemDefault()
+	val dateFormatter = remember(locale) { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", locale) }
+	val formattedDate = remember(uiState.alarmData.startTime, dateFormatter, zoneId) {
+		Instant.ofEpochMilli(uiState.alarmData.startTime).atZone(zoneId).format(dateFormatter)
+	}
+
 	Surface(
 		shape = RoundedCornerShape(28.dp),
 		color = colorScheme.surfaceContainerLow,
-		modifier = modifier.fillMaxWidth()
+		modifier = modifier.fillMaxWidth(),
 	) {
 		val density = LocalDensity.current
 		val initialScroll = remember(animateScroll) {
@@ -162,7 +165,7 @@ fun SettingsCard(
 			if (animateScroll && scrollState.value > 0) {
 				scrollState.animateScrollTo(
 					value = 0,
-					animationSpec = scrollSpec
+					animationSpec = scrollSpec,
 				)
 			}
 		}
@@ -173,78 +176,67 @@ fun SettingsCard(
 				.imePadding()
 				.verticalScroll(scrollState)
 				.padding(4.dp),
-			verticalArrangement = Arrangement.spacedBy(4.dp)
+			verticalArrangement = Arrangement.spacedBy(4.dp),
 		) {
 			Surface(
 				shape = SegmentedTopShape,
 				color = colorScheme.surfaceContainer,
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier.fillMaxWidth(),
 			) {
 				RepeatDaysRow(
-					selectedDays =
-						uiState.alarmData.repeatDays?.toSet()
-							?: emptySet(),
-					onDayToggled = repeatDayToggled
+					selectedDays = uiState.alarmData.repeatDays?.toSet().orEmpty(),
+					onDayToggled = { day -> onEvent(AlarmPickerEvent.RepeatDayClicked(day)) },
 				)
 			}
 
 			Surface(
 				shape = SegmentedMiddleShape,
 				color = colorScheme.surfaceContainer,
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier.fillMaxWidth(),
 			) {
 				MinuteStepperRow(
 					icon = Icons.Rounded.Timer,
-					title = stringResource(
-						R.string.alarm_picker_repeat_every
-					),
+					title = stringResource(R.string.alarm_picker_repeat_every),
 					value = uiState.alarmData.frequencyInMin,
 					onValueChange = { newValue ->
 						if (newValue in 0..<720) {
-							updateFrequency(newValue)
+							onEvent(AlarmPickerEvent.FrequencyChanged(newValue))
 						}
 					},
-					hasError = uiState.validationResult is AlarmDataValidationResult.Frequency
+					hasError = uiState.validationResult is AlarmDataValidationResult.Frequency,
 				)
 			}
 
 			Surface(
 				shape = SegmentedMiddleShape,
 				color = colorScheme.surfaceContainer,
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier.fillMaxWidth(),
 			) {
 				SettingRow(
 					icon = Icons.Rounded.CalendarMonth,
-					title = stringResource(
-						R.string.alarm_picker_date
-					),
-					value = SimpleDateFormat(
-						"EEE, MMM d, yyyy",
-						LocalLocale.current.platformLocale
-					).format(uiState.alarmData.startTime),
-					onClick = calenderButtonClicked
+					title = stringResource(R.string.alarm_picker_date),
+					value = formattedDate,
+					onClick = { onEvent(AlarmPickerEvent.ShowCalendar) },
 				)
 			}
 
 			Surface(
 				shape = SegmentedMiddleShape,
 				color = colorScheme.surfaceContainer,
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier.fillMaxWidth(),
 			) {
 				SettingRow(
 					icon = Icons.Rounded.Notifications,
-					title = stringResource(
-						R.string.alarm_picker_sound
-					),
+					title = stringResource(R.string.alarm_picker_sound),
 					value = selectedSoundName,
-					onClick = selectSoundButtonClicked
+					onClick = { onEvent(AlarmPickerEvent.NavigateToSoundList) },
 				)
 			}
 
 			Surface(
 				shape = SegmentedMiddleShape,
 				color = colorScheme.surfaceContainer,
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier.fillMaxWidth(),
 			) {
 				val selectedMissionRes = uiState.alarmData.mission
 					?.let(AlarmMission::fromType)
@@ -254,78 +246,74 @@ fun SettingsCard(
 					icon = Icons.Rounded.Flag,
 					title = stringResource(R.string.alarm_picker_missions),
 					value = stringResource(selectedMissionRes),
-					onClick = selectMissionButtonClicked
+					onClick = { onEvent(AlarmPickerEvent.NavigateToMissionList) },
 				)
 			}
 
 			Surface(
 				shape = SegmentedMiddleShape,
 				color = colorScheme.surfaceContainer,
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier.fillMaxWidth(),
 			) {
 				MessageRow(
 					icon = Icons.AutoMirrored.Rounded.Message,
-					title = stringResource(
-						R.string.alarm_picker_message
-					),
+					title = stringResource(R.string.alarm_picker_message),
 					value = uiState.alarmData.message,
-					onValueChange = messageValueChanged
+					onValueChange = { message -> onEvent(AlarmPickerEvent.MessageChanged(message)) },
 				)
 			}
 
 			AlarmVolumeRow(
 				volume = uiState.alarmData.alarmVolume,
 				shape = SegmentedMiddleShape,
-				onVolumeChange = { updateAlarmVolume(it) },
-				onUseSystemVolume = { updateAlarmVolume(null) },
-				modifier = Modifier.fillMaxWidth()
+				onVolumeChange = { volume -> onEvent(AlarmPickerEvent.AlarmVolumeChanged(volume)) },
+				onUseSystemVolume = { onEvent(AlarmPickerEvent.AlarmVolumeChanged(null)) },
+				modifier = Modifier.fillMaxWidth(),
 			)
+
 			Surface(
-				shape = SegmentedMiddleShape,
+				shape = SegmentedBottomShape,
 				color = colorScheme.surfaceContainer,
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier.fillMaxWidth(),
 			) {
 				MinuteStepperRow(
 					icon = Icons.Rounded.Schedule,
-					title = stringResource(
-						R.string.alarm_picker_auto_stop_after
-					),
+					title = stringResource(R.string.alarm_picker_auto_stop_after),
 					value = uiState.alarmData.ringDurationInMin,
 					onValueChange = { newValue ->
 						if (newValue in 0..30) {
-							updateRingDuration(newValue)
+							onEvent(AlarmPickerEvent.RingDurationChanged(newValue))
 						}
 					},
 					hasError = uiState.validationResult is AlarmDataValidationResult.RingDuration,
 					minValue = 1,
 					maxValue = 30,
-					emphasized = false
+					emphasized = false,
 				)
 			}
-
 		}
 	}
 }
 
 @Composable
 private fun ExpressiveSettingIconBadge(
-		icon: ImageVector,
-		modifier: Modifier = Modifier,
-		containerColor: Color = colorScheme.surfaceContainer,
-		contentColor: Color= colorScheme.onSurface
+	icon: ImageVector,
+	modifier: Modifier = Modifier,
+	containerColor: Color = colorScheme.surfaceContainer,
+	contentColor: Color = colorScheme.onSurface,
 ) {
 	Surface(
 		shape = RoundedCornerShape(12.dp),
 		color = containerColor,
 		contentColor = contentColor,
-		modifier = modifier.size(36.dp)
+		modifier = modifier.size(36.dp),
 	) {
 		Box(contentAlignment = Alignment.Center) {
 			Icon(
 				imageVector = icon,
 				contentDescription = null,
 				tint = contentColor,
-				modifier = Modifier.size(20.dp)
+				modifier = Modifier.size(20.dp),
 			)
 		}
 	}
@@ -338,7 +326,7 @@ fun AlarmVolumeRow(
 	shape: Shape,
 	onVolumeChange: (Float) -> Unit,
 	onUseSystemVolume: () -> Unit,
-	modifier: Modifier = Modifier
+	modifier: Modifier = Modifier,
 ) {
 	val view = LocalView.current
 	val context = LocalContext.current
@@ -360,30 +348,32 @@ fun AlarmVolumeRow(
 		activeTickColor = sliderAccentColor,
 	)
 	val sliderState = rememberSliderState(value = displayedVolume)
-	sliderState.value = displayedVolume
+	LaunchedEffect(displayedVolume) {
+		sliderState.value = displayedVolume
+	}
 	val title = stringResource(R.string.alarm_picker_alarm_volume)
 
 	Surface(
 		shape = shape,
 		color = colorScheme.surfaceContainer,
 		contentColor = colorScheme.onSurface,
-		modifier = modifier
+		modifier = modifier,
 	) {
 		Column(
-			modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 2.dp)
+			modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 2.dp),
 		) {
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				ExpressiveSettingIconBadge(
 					icon = Icons.AutoMirrored.Rounded.VolumeUp,
 					containerColor = colorScheme.surfaceContainer,
-					contentColor = colorScheme.onSurface
+					contentColor = colorScheme.onSurface,
 				)
 				Spacer(modifier = Modifier.width(14.dp))
 				Column(modifier = Modifier.weight(1f)) {
 					Text(
 						text = title,
 						color = colorScheme.onSurface,
-						style = typography.titleSmall
+						style = typography.titleSmall,
 					)
 				}
 				IconButton(
@@ -391,12 +381,12 @@ fun AlarmVolumeRow(
 						view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 						onUseSystemVolume()
 					},
-					enabled = isCustomVolume
+					enabled = isCustomVolume,
 				) {
 					Icon(
 						imageVector = Icons.Rounded.Close,
-						contentDescription = null,
-						modifier = Modifier.size(20.dp)
+						contentDescription = stringResource(R.string.alarm_picker_reset_volume_desc),
+						modifier = Modifier.size(20.dp),
 					)
 				}
 			}
@@ -408,10 +398,10 @@ fun AlarmVolumeRow(
 					SliderDefaults.Track(
 						sliderState = state,
 						colors = sliderColors,
-						drawStopIndicator = null
+						drawStopIndicator = null,
 					)
 				},
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier.fillMaxWidth(),
 			)
 		}
 	}
@@ -428,15 +418,14 @@ private fun systemAlarmVolumeFraction(context: Context): Float {
 	}
 }
 
-
-
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MessageRow(
 	icon: ImageVector,
 	title: String,
 	value: String,
-	onValueChange: (String) -> Unit
+	onValueChange: (String) -> Unit,
+	modifier: Modifier = Modifier,
 ) {
 	val colorScheme = colorScheme
 	val typography = typography
@@ -444,21 +433,19 @@ fun MessageRow(
 	val focusManager = LocalFocusManager.current
 
 	var isEditing by rememberSaveable { mutableStateOf(false) }
-	// Track focus state to avoid immediate collapse during composition
 	var isFocused by remember { mutableStateOf(false) }
 	val textFieldState = rememberTextFieldState(value)
+	val latestOnValueChange by rememberUpdatedState(onValueChange)
 
-	// Sync value from parent (e.g. from AlarmPickerUiState)
 	LaunchedEffect(value) {
 		if (value != textFieldState.text.toString()) {
 			textFieldState.setTextAndPlaceCursorAtEnd(value)
 		}
 	}
 
-	// Sync state back to parent
 	LaunchedEffect(textFieldState) {
 		snapshotFlow { textFieldState.text.toString() }
-			.collectLatest { onValueChange(it) }
+			.collectLatest { latestOnValueChange(it) }
 	}
 
 	val focusRequester = remember { FocusRequester() }
@@ -475,17 +462,17 @@ fun MessageRow(
 	}
 
 	Row(
-		modifier = Modifier
+		modifier = modifier
 			.fillMaxWidth()
 			.clickable(
 				enabled = !isEditing,
-				onClick = { isEditing = true }
+				onClick = { isEditing = true },
 			)
 			.padding(horizontal = 16.dp, vertical = 14.dp)
 			.animateContentSize(
-				animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+				animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
 			),
-		verticalAlignment = Alignment.CenterVertically
+		verticalAlignment = Alignment.CenterVertically,
 	) {
 		ExpressiveSettingIconBadge(icon = icon)
 
@@ -496,7 +483,7 @@ fun MessageRow(
 				.weight(1f)
 				.bringIntoViewRequester(bringIntoViewRequester),
 			horizontalArrangement = Arrangement.SpaceBetween,
-			verticalArrangement = Arrangement.Center
+			verticalArrangement = Arrangement.Center,
 		) {
 			Text(
 				text = title,
@@ -504,7 +491,7 @@ fun MessageRow(
 				style = titleStyle,
 				modifier = Modifier.padding(top = 1.dp),
 				maxLines = 1,
-				softWrap = false
+				softWrap = false,
 			)
 			Spacer(modifier = Modifier.width(12.dp))
 
@@ -513,12 +500,12 @@ fun MessageRow(
 					state = textFieldState,
 					textStyle = messageStyle.copy(
 						color = colorScheme.onSurface.copy(alpha = 0.85f),
-						textAlign = TextAlign.Start
+						textAlign = TextAlign.Start,
 					),
 					cursorBrush = SolidColor(colorScheme.secondary),
 					keyboardOptions = KeyboardOptions(
 						imeAction = ImeAction.Done,
-						keyboardType = KeyboardType.Text
+						keyboardType = KeyboardType.Text,
 					),
 					onKeyboardAction = {
 						isEditing = false
@@ -536,10 +523,9 @@ fun MessageRow(
 									bringIntoViewRequester.bringIntoView()
 								}
 							} else if (wasFocused) {
-								// Only collapse if we just lost focus
 								isEditing = false
 							}
-						}
+						},
 				)
 			} else {
 				Text(
@@ -550,7 +536,7 @@ fun MessageRow(
 					style = messageStyle,
 					modifier = Modifier.padding(top = 1.dp),
 					maxLines = 1,
-					overflow = TextOverflow.Ellipsis
+					overflow = TextOverflow.Ellipsis,
 				)
 			}
 		}
@@ -565,11 +551,11 @@ fun MessageRow(
 	}
 }
 
-
 @Composable
 fun RepeatDaysRow(
-		selectedDays: Set<DayOfWeek>,
-		onDayToggled: (DayOfWeek) -> Unit,
+	selectedDays: Set<DayOfWeek>,
+	onDayToggled: (DayOfWeek) -> Unit,
+	modifier: Modifier = Modifier,
 ) {
 	val locale = LocalLocale.current.platformLocale
 	val orderedDays = remember(locale) {
@@ -578,19 +564,19 @@ fun RepeatDaysRow(
 	}
 
 	Column(
-		modifier = Modifier
+		modifier = modifier
 			.fillMaxWidth()
-			.padding(horizontal = 16.dp, vertical = 12.dp)
+			.padding(horizontal = 16.dp, vertical = 12.dp),
 	) {
 		Row(
 			modifier = Modifier.fillMaxWidth(),
-			horizontalArrangement = Arrangement.SpaceBetween
+			horizontalArrangement = Arrangement.SpaceBetween,
 		) {
 			orderedDays.forEach { day ->
 				RepeatDayButton(
 					day = day,
 					isSelected = day in selectedDays,
-					onToggle = onDayToggled
+					onToggle = onDayToggled,
 				)
 			}
 		}
@@ -603,7 +589,7 @@ private fun RepeatDayButton(
 	day: DayOfWeek,
 	isSelected: Boolean,
 	onToggle: (DayOfWeek) -> Unit,
-	modifier: Modifier = Modifier
+	modifier: Modifier = Modifier,
 ) {
 	val locale = LocalLocale.current.platformLocale
 	val narrowLabel = remember(day, locale) { day.getDisplayName(TextStyle.NARROW, locale) }
@@ -616,18 +602,18 @@ private fun RepeatDayButton(
 	val cornerRadius by animateDpAsState(
 		targetValue = if (isSelected) 12.dp else 20.dp,
 		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "day_corner_radius"
+		label = "day_corner_radius",
 	)
 
 	val containerColor by animateColorAsState(
 		targetValue = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerHighest,
 		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-		label = "day_container_color"
+		label = "day_container_color",
 	)
 	val contentColor by animateColorAsState(
 		targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
 		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-		label = "day_content_color"
+		label = "day_content_color",
 	)
 
 	Surface(
@@ -637,11 +623,11 @@ private fun RepeatDayButton(
 				scale.snapTo(1f)
 				scale.animateTo(
 					targetValue = 1.18f,
-					animationSpec = bounceSpec
+					animationSpec = bounceSpec,
 				)
 				scale.animateTo(
 					targetValue = 1f,
-					animationSpec = bounceSpec
+					animationSpec = bounceSpec,
 				)
 			}
 			onToggle(day)
@@ -654,33 +640,38 @@ private fun RepeatDayButton(
 				scaleX = scale.value
 				scaleY = scale.value
 			}
-			.semantics { contentDescription = fullLabel }
+			.semantics { contentDescription = fullLabel },
 	) {
 		Box(contentAlignment = Alignment.Center) {
 			Text(
 				text = narrowLabel,
 				style = typography.labelLarge.copy(
-					fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+					fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
 				),
-				color = contentColor
+				color = contentColor,
 			)
 		}
 	}
 }
 
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingRow(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
+fun SettingRow(
+	icon: ImageVector,
+	title: String,
+	value: String,
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
 	Row(
-		modifier =
-			Modifier.fillMaxWidth()
-				.clickable(onClick = onClick)
-				.padding(horizontal = 16.dp, vertical = 14.dp)
-				.animateContentSize(
-					animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
-				),
-		verticalAlignment = Alignment.CenterVertically
+		modifier = modifier
+			.fillMaxWidth()
+			.clickable(onClick = onClick)
+			.padding(horizontal = 16.dp, vertical = 14.dp)
+			.animateContentSize(
+				animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+			),
+		verticalAlignment = Alignment.CenterVertically,
 	) {
 		ExpressiveSettingIconBadge(icon = icon)
 		Spacer(modifier = Modifier.width(14.dp))
@@ -692,218 +683,213 @@ fun SettingRow(icon: ImageVector, title: String, value: String, onClick: () -> U
 		Spacer(modifier = Modifier.weight(1f))
 		Surface(
 			shape = RoundedCornerShape(12.dp),
-			color = colorScheme.surfaceContainerHighest
+			color = colorScheme.surfaceContainerHighest,
 		) {
 			Text(
 				text = value,
 				color = colorScheme.onSurfaceVariant,
 				style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-				modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+				modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
 			)
 		}
 	}
 }
 
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MinuteStepperRow(
-			icon: ImageVector,
-			title: String,
-			value: Long,
-			onValueChange: (Long) -> Unit,
-			hasError: Boolean = false,
-			minValue: Long = 1,
-			maxValue: Long = 700,
-			emphasized: Boolean = true,
-		) {
+	icon: ImageVector,
+	title: String,
+	value: Long,
+	onValueChange: (Long) -> Unit,
+	modifier: Modifier = Modifier,
+	hasError: Boolean = false,
+	minValue: Long = 1,
+	maxValue: Long = 700,
+	emphasized: Boolean = true,
+) {
+	val view = LocalView.current
+	val textFieldState = rememberTextFieldState(initialText = if (value == 0L) "" else value.toString())
+	val textValue = textFieldState.text.toString()
+	val latestOnValueChange by rememberUpdatedState(onValueChange)
 
-		val view = LocalView.current
-		val textFieldState = rememberTextFieldState(initialText = if (value == 0L) "" else value.toString())
-		val textValue = textFieldState.text.toString()
+	LaunchedEffect(value) {
+		if (value != textValue.toLongOrNull()) {
+			textFieldState.setTextAndPlaceCursorAtEnd(if (value == 0L) "" else value.toString())
+		}
+	}
 
-		LaunchedEffect(value) {
-			if (value != textValue.toLongOrNull()) {
-				textFieldState.setTextAndPlaceCursorAtEnd(if (value == 0L) "" else value.toString())
+	LaunchedEffect(textFieldState) {
+		snapshotFlow { textFieldState.text.toString() }
+			.collectLatest { text ->
+				text.filter { it.isDigit() }.toLongOrNull()?.let { latestOnValueChange(it) }
 			}
-		}
+	}
+	val spatialIntSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+	val spatialIntOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+	val effectsFloatSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
-		LaunchedEffect(textFieldState) {
-			snapshotFlow { textFieldState.text.toString() }
-				.collectLatest { text ->
-					text.filter { it.isDigit() }.toLongOrNull()?.let { onValueChange(it) }
-				}
-		}
-		val spatialIntSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-		val spatialIntOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-		val effectsFloatSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-
-		Column(
-			modifier =
-				Modifier.fillMaxWidth()
-					.padding(horizontal = 16.dp, vertical = 12.dp)
-					.animateContentSize(animationSpec = spatialIntSizeSpec)
-		) {
-			Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-				ExpressiveSettingIconBadge(icon = icon)
-				Spacer(modifier = Modifier.width(14.dp))
-				Text(
-					text = title,
-					color = colorScheme.onSurface,
-					style = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-					modifier = Modifier.weight(1f)
-				)
-				Spacer(modifier = Modifier.width(8.dp))
-				Row(
-					verticalAlignment = Alignment.CenterVertically,
-					modifier =
-						Modifier.background(
-							color =
-								if (hasError) colorScheme.errorContainer
-								else if (emphasized) colorScheme.secondaryContainer
-								else colorScheme.surfaceContainerHighest,
-							shape = RoundedCornerShape(16.dp)
-						)
-							.padding(4.dp)
+	Column(
+		modifier = modifier
+			.fillMaxWidth()
+			.padding(horizontal = 16.dp, vertical = 12.dp)
+			.animateContentSize(animationSpec = spatialIntSizeSpec),
+	) {
+		Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+			ExpressiveSettingIconBadge(icon = icon)
+			Spacer(modifier = Modifier.width(14.dp))
+			Text(
+				text = title,
+				color = colorScheme.onSurface,
+				style = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+				modifier = Modifier.weight(1f),
+			)
+			Spacer(modifier = Modifier.width(8.dp))
+			Row(
+				verticalAlignment = Alignment.CenterVertically,
+				modifier = Modifier
+					.background(
+						color = when {
+							hasError -> colorScheme.errorContainer
+							emphasized -> colorScheme.secondaryContainer
+							else -> colorScheme.surfaceContainerHighest
+						},
+						shape = RoundedCornerShape(16.dp),
+					)
+					.padding(4.dp),
+			) {
+				IconButton(
+					onClick = {
+						if (value - 1 >= minValue) {
+							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+							onValueChange(value - 1)
+						} else {
+							view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+						}
+					},
+					modifier = Modifier.size(36.dp),
 				) {
-					IconButton(
-						onClick = {
-							if (value - 1 >= minValue) {
-								view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-								onValueChange(value - 1)
-							} else {
-								view.performHapticFeedback(HapticFeedbackConstants.REJECT)
-							}
-						},
-						modifier = Modifier.size(36.dp)
+					Icon(
+						imageVector = Icons.Rounded.Remove,
+						contentDescription = stringResource(R.string.alarm_picker_decrease_desc),
+						tint = colorScheme.onSecondaryContainer,
+					)
+				}
+
+				val minSuffixTransformation = remember {
+					OutputTransformation {
+						if (length > 0) append(" min")
+					}
+				}
+
+				val currentNum = textValue.toLongOrNull() ?: 0L
+				var previousNum by remember { mutableLongStateOf(currentNum) }
+				val isIncreasing = currentNum >= previousNum
+				LaunchedEffect(currentNum) {
+					previousNum = currentNum
+				}
+
+				Box(
+					modifier = Modifier.widthIn(min = 58.dp),
+					contentAlignment = Alignment.Center,
+				) {
+					Row(
+						modifier = Modifier
+							.animateContentSize(animationSpec = spatialIntSizeSpec)
+							.padding(horizontal = 4.dp),
+						horizontalArrangement = Arrangement.Center,
+						verticalAlignment = Alignment.CenterVertically,
 					) {
-						Icon(
-							imageVector = Icons.Rounded.Remove,
-							contentDescription = stringResource(R.string.alarm_picker_decrease_desc),
-							tint = colorScheme.onSecondaryContainer
-						)
-					}
-
-					val minSuffixTransformation = remember {
-						OutputTransformation {
-							if (length > 0) append(" min")
-						}
-					}
-
-					val currentNum = textValue.toLongOrNull() ?: 0L
-					var previousNum by remember { mutableLongStateOf(currentNum) }
-					val isIncreasing = currentNum >= previousNum
-					LaunchedEffect(currentNum) {
-						previousNum = currentNum
-					}
-
-					Box(
-						modifier = Modifier.widthIn(min = 58.dp),
-						contentAlignment = Alignment.Center
-					) {
-						Row(
-							modifier = Modifier
-								.animateContentSize(
-									animationSpec = spatialIntSizeSpec
-								)
-								.padding(horizontal = 4.dp),
-							horizontalArrangement = Arrangement.Center,
-							verticalAlignment = Alignment.CenterVertically
-						) {
-							textValue.forEachIndexed { index, char ->
-								val digitWeight = textValue.length - index
-								key(digitWeight) {
-									AnimatedContent(
-										targetState = char,
-										transitionSpec = {
-											val slideIn = slideInVertically(
-												animationSpec = spatialIntOffsetSpec,
-												initialOffsetY = { if (isIncreasing) (it * 0.75).toInt() else -(it * 0.75).toInt() }
-											)
-											val slideOut = slideOutVertically(
-												animationSpec = spatialIntOffsetSpec,
-												targetOffsetY = { if (isIncreasing) -(it * 0.75).toInt() else (it * 0.75).toInt() }
-											)
-											(slideIn + fadeIn(
-												animationSpec = effectsFloatSpec
-											)).togetherWith(
-												slideOut + fadeOut(
-													animationSpec = effectsFloatSpec
-												)
-											).using(SizeTransform(clip = false))
-										},
-										label = "char_anim_$digitWeight"
-									) { targetChar ->
-										Text(
-											text = targetChar.toString(),
-											style = typography.titleMedium.copy(
-												textAlign = TextAlign.Center,
-												color = colorScheme.onSecondaryContainer,
-												fontWeight = FontWeight.ExtraBold
-											)
+						textValue.forEachIndexed { index, char ->
+							val digitWeight = textValue.length - index
+							key(digitWeight) {
+								AnimatedContent(
+									targetState = char,
+									transitionSpec = {
+										val slideIn = slideInVertically(
+											animationSpec = spatialIntOffsetSpec,
+											initialOffsetY = { if (isIncreasing) (it * 0.75).toInt() else -(it * 0.75).toInt() },
 										)
-									}
-								}
-							}
-							if (textValue.isNotEmpty()) {
-								Text(
-									text = " min",
-									maxLines = 1,
-									softWrap = false,
-									style = typography.titleMedium.copy(
-										textAlign = TextAlign.Center,
-										color = colorScheme.onSecondaryContainer,
-										fontWeight = FontWeight.ExtraBold
+										val slideOut = slideOutVertically(
+											animationSpec = spatialIntOffsetSpec,
+											targetOffsetY = { if (isIncreasing) -(it * 0.75).toInt() else (it * 0.75).toInt() },
+										)
+										(slideIn + fadeIn(animationSpec = effectsFloatSpec)).togetherWith(
+											slideOut + fadeOut(animationSpec = effectsFloatSpec),
+										).using(SizeTransform(clip = false))
+									},
+									label = "char_anim_$digitWeight",
+								) { targetChar ->
+									Text(
+										text = targetChar.toString(),
+										style = typography.titleMedium.copy(
+											textAlign = TextAlign.Center,
+											color = colorScheme.onSecondaryContainer,
+											fontWeight = FontWeight.ExtraBold,
+										),
 									)
-								)
-							} else {
-								Text(
-									text = " ",
-									maxLines = 1,
-									style = typography.titleMedium
-								)
+								}
 							}
 						}
-
-						BasicTextField(
-							state = textFieldState,
-							inputTransformation = remember {
-								InputTransformation {
-									val filtered = toString().filter { it.isDigit() }
-									if (filtered.length != length) replace(0, length, filtered)
-								}
-							},
-							outputTransformation = minSuffixTransformation,
-							lineLimits = TextFieldLineLimits.SingleLine,
-							modifier = Modifier.matchParentSize(),
-							textStyle = typography.titleMedium.copy(
-								textAlign = TextAlign.Center,
-								color = Color.Transparent,
-								fontWeight = FontWeight.ExtraBold
-							),
-							keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-							cursorBrush = SolidColor(colorScheme.onSecondaryContainer)
-						)
+						if (textValue.isNotEmpty()) {
+							Text(
+								text = " min",
+								maxLines = 1,
+								softWrap = false,
+								style = typography.titleMedium.copy(
+									textAlign = TextAlign.Center,
+									color = colorScheme.onSecondaryContainer,
+									fontWeight = FontWeight.ExtraBold,
+								),
+							)
+						} else {
+							Text(
+								text = " ",
+								maxLines = 1,
+								style = typography.titleMedium,
+							)
+						}
 					}
 
-					IconButton(
-						onClick = {
-							if (value + 1 <= maxValue) {
-								view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-								onValueChange(value + 1)
-							} else {
-								view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+					BasicTextField(
+						state = textFieldState,
+						inputTransformation = remember {
+							InputTransformation {
+								val filtered = toString().filter { it.isDigit() }
+								if (filtered.length != length) replace(0, length, filtered)
 							}
 						},
-						modifier = Modifier.size(36.dp)
-					) {
-						Icon(
-							imageVector = Icons.Rounded.Add,
-							contentDescription = stringResource(R.string.alarm_picker_increase_desc),
-							tint = colorScheme.onSecondaryContainer
-						)
-					}
+						outputTransformation = minSuffixTransformation,
+						lineLimits = TextFieldLineLimits.SingleLine,
+						modifier = Modifier.matchParentSize(),
+						textStyle = typography.titleMedium.copy(
+							textAlign = TextAlign.Center,
+							color = Color.Transparent,
+							fontWeight = FontWeight.ExtraBold,
+						),
+						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+						cursorBrush = SolidColor(colorScheme.onSecondaryContainer),
+					)
+				}
+
+				IconButton(
+					onClick = {
+						if (value + 1 <= maxValue) {
+							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+							onValueChange(value + 1)
+						} else {
+							view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+						}
+					},
+					modifier = Modifier.size(36.dp),
+				) {
+					Icon(
+						imageVector = Icons.Rounded.Add,
+						contentDescription = stringResource(R.string.alarm_picker_increase_desc),
+						tint = colorScheme.onSecondaryContainer,
+					)
 				}
 			}
 		}
+	}
 }
