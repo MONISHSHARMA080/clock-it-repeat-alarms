@@ -1,5 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.components
 
+import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +29,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,14 +54,17 @@ fun WakeUpTimeScreen(
 	modifier: Modifier = Modifier,
 ) {
 	val view = LocalView.current
+	val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+	val latestOnTimeChanged by rememberUpdatedState(onTimeChanged)
+	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
 	val timePickerState = rememberTimePickerState(
 		initialHour = initialHour,
 		initialMinute = initialMinute,
-		is24Hour = false,
+		is24Hour = is24Hour,
 	)
 
 	LaunchedEffect(Unit) {
-		onButtonStateChange(ButtonState.Enabled)
+		latestOnButtonStateChange(ButtonState.Enabled)
 	}
 
 	var isFirstRun by remember { mutableStateOf(true) }
@@ -68,7 +74,7 @@ fun WakeUpTimeScreen(
 		} else {
 			view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 		}
-		onTimeChanged(timePickerState.hour, timePickerState.minute)
+		latestOnTimeChanged(timePickerState.hour, timePickerState.minute)
 	}
 
 	BoxWithConstraints(
