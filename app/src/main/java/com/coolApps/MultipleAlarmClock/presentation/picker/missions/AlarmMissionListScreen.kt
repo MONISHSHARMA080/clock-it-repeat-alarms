@@ -122,7 +122,6 @@ fun AlarmMissionListScreen(
 			onDismiss = { comingSoonMission = null },
 			onConfirm = {
 				comingSoonMission = null
-				onBack()
 			}
 		)
 	}
@@ -245,7 +244,6 @@ fun AlarmMissionListScreen(
 		}
 	}
 }
-
 
 @Composable
 private fun MissionGatingEffects(
@@ -554,7 +552,7 @@ private fun MissionComingSoonDialog(
 	val heroBackdropShape = mission.expressiveBackdropShape()
 	val heroBackdropColor = mission.expressiveAccentContainerColor()
 	val infiniteTransition = rememberInfiniteTransition(label = "coming_soon_hero_spin")
-	val heroRotation by infiniteTransition.animateFloat(
+	val heroRotation = infiniteTransition.animateFloat(
 		initialValue = 0f,
 		targetValue = 360f,
 		animationSpec = infiniteRepeatable(
@@ -615,7 +613,7 @@ private fun MissionComingSoonDialog(
 							Box(
 								modifier = Modifier
 									.fillMaxSize()
-									.graphicsLayer { rotationZ = heroRotation }
+									.graphicsLayer { rotationZ = heroRotation.value }
 									.background(heroBackdropColor, heroBackdropShape)
 							)
 							MissionIllustration(

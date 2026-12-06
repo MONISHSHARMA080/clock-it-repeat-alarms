@@ -1,5 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.picker
 
+import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -38,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,13 +47,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
@@ -61,402 +67,491 @@ import com.coolApps.MultipleAlarmClock.presentation.AlarmTimeEnterTransition
 import com.coolApps.MultipleAlarmClock.presentation.AlarmTimeExitTransition
 import com.coolApps.MultipleAlarmClock.presentation.AlarmTimeZIndex
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Calendar
 
 @OptIn(
 	ExperimentalMaterial3Api::class,
 	ExperimentalMaterial3ExpressiveApi::class,
-	ExperimentalSharedTransitionApi::class
+	ExperimentalSharedTransitionApi::class,
 )
 @Composable
 fun TimeRow(
 	uiState: AlarmPickerUiState,
-	onStartTimeChange: (Calendar) -> Unit,
-	onEndTimeChange: (Calendar) -> Unit,
+	onStartTimeChange: (hour: Int, minute: Int) -> Unit,
+	onEndTimeChange: (hour: Int, minute: Int) -> Unit,
 	onDisabledTimeSelected: () -> Unit,
+	modifier: Modifier = Modifier,
 	sharedTransitionScope: SharedTransitionScope? = null,
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
 	alarmId: Int? = null,
-	boundsTransform: BoundsTransform = AlarmTimeBoundsTransform
+	boundsTransform: BoundsTransform = AlarmTimeBoundsTransform,
 ) {
-	val startTime = uiState.alarmData.startTimeCalendar
-	val endTime = uiState.alarmData.endTimeCalendar
+	val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+	val zoneId = ZoneId.systemDefault()
+	val startLocalTime = remember(uiState.alarmData.startTime, zoneId) {
+		Instant.ofEpochMilli(uiState.alarmData.startTime).atZone(zoneId).toLocalTime()
+	}
+	val endLocalTime = remember(uiState.alarmData.endTime, zoneId) {
+		Instant.ofEpochMilli(uiState.alarmData.endTime).atZone(zoneId).toLocalTime()
+	}
 
 	val density = LocalDensity.current
 	val containerSize = LocalWindowInfo.current.containerSize
 	val screenHeightDp = with(density) { containerSize.height.toDp() }
 	val screenWidthDp = with(density) { containerSize.width.toDp() }
-	val baseTimeStyle = if (screenWidthDp < 380.dp) typography.displaySmall else typography.displayMedium
-	val timeStyle = baseTimeStyle.copy(fontWeight = FontWeight.Black)
-	val amPmStyle = typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-
 	val titleSpacing = (screenHeightDp * 0.03f).coerceIn(12.dp, 28.dp)
 	val locale = LocalLocale.current.platformLocale
-	val zoneId = ZoneId.systemDefault()
-	val fullTimeFormatter = remember(locale) { DateTimeFormatter.ofPattern("h:mm a", locale) }
-	val clockFormatter = remember(locale) { DateTimeFormatter.ofPattern("h:mm ", locale) }
+	val fullTimeFormatter = remember(locale, is24Hour) {
+		DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", locale)
+	}
+
+	var activeDialog by remember { mutableStateOf<TimeRowModels.PickerTarget?>(null) }
+	activeDialog?.let { target ->
+		ActiveTimePickerDialog(
+			state = TimeRowModels.ActivePickerState(
+				target = target,
+				startLocalTime = startLocalTime,
+				endLocalTime = endLocalTime,
+				is24Hour = is24Hour,
+				titleSpacing = titleSpacing,
+				fullTimeFormatter = fullTimeFormatter,
+			),
+			onDisabledTimeSelect = onDisabledTimeSelected,
+			onDismiss = { activeDialog = null },
+			onConfirm = { hour, minute ->
+				if (target == TimeRowModels.PickerTarget.End) onEndTimeChange(hour, minute) else onStartTimeChange(hour, minute)
+				activeDialog = null
+			},
+		)
+	}
+
+	val validationError = uiState.validationResult as? AlarmDataValidationResult.TimeIntervalError
+	val transitionConfig = TimeRowModels.SharedTransitionConfig(
+		alarmId = alarmId,
+		sharedTransitionScope = sharedTransitionScope,
+		animatedVisibilityScope = animatedVisibilityScope,
+		boundsTransform = boundsTransform,
+	)
+	Column(modifier = modifier.fillMaxWidth()) {
+		TimeRangeDisplayRow(
+			state = TimeRowModels.DisplayState(
+				startLocalTime = startLocalTime,
+				endLocalTime = endLocalTime,
+				is24Hour = is24Hour,
+				isCompactWidth = screenWidthDp < 380.dp,
+				hasError = validationError != null,
+			),
+			transitionConfig = transitionConfig,
+			onStartClick = { activeDialog = TimeRowModels.PickerTarget.Start },
+			onEndClick = { activeDialog = TimeRowModels.PickerTarget.End },
+		)
+		TimeRowErrorBanner(errorMessage = validationError?.errorMessageToDisplayToUser?.asString())
+	}
+}
+
+private object TimeRowModels {
+	enum class PickerTarget { Start, End }
+
+	@OptIn(ExperimentalSharedTransitionApi::class)
+	@Immutable
+	data class SharedTransitionConfig(
+		val alarmId: Int?,
+		val sharedTransitionScope: SharedTransitionScope?,
+		val animatedVisibilityScope: AnimatedVisibilityScope?,
+		val boundsTransform: BoundsTransform,
+	) {
+		val sharedPrefix: Int?
+			get() = alarmId?.takeIf { sharedTransitionScope != null && animatedVisibilityScope != null }
+	}
+
+	@Immutable
+	data class DisplayState(
+		val startLocalTime: LocalTime,
+		val endLocalTime: LocalTime,
+		val is24Hour: Boolean,
+		val isCompactWidth: Boolean,
+		val hasError: Boolean,
+	)
+
+	@Immutable
+	data class SlotStyle(
+		val clockFormatter: DateTimeFormatter,
+		val amPmFormatter: DateTimeFormatter,
+		val is24Hour: Boolean,
+		val timeStyle: TextStyle,
+		val amPmStyle: TextStyle,
+		val color: Color,
+	)
+
+	@Immutable
+	data class ActivePickerState(
+		val target: PickerTarget,
+		val startLocalTime: LocalTime,
+		val endLocalTime: LocalTime,
+		val is24Hour: Boolean,
+		val titleSpacing: Dp,
+		val fullTimeFormatter: DateTimeFormatter,
+	)
+
+	@Immutable
+	data class DialogConfig(
+		val title: String,
+		val initialTime: LocalTime,
+		val is24Hour: Boolean,
+		val titleSpacing: Dp,
+		val minTime: LocalTime?,
+		val invalidErrorMessage: String?,
+	)
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun TimeRangeDisplayRow(
+	state: TimeRowModels.DisplayState,
+	transitionConfig: TimeRowModels.SharedTransitionConfig,
+	onStartClick: () -> Unit,
+	onEndClick: () -> Unit,
+) {
+	val locale = LocalLocale.current.platformLocale
+	val clockFormatter = remember(locale, state.is24Hour) {
+		DateTimeFormatter.ofPattern(if (state.is24Hour) "HH:mm" else "h:mm ", locale)
+	}
 	val amPmFormatter = remember(locale) { DateTimeFormatter.ofPattern("a", locale) }
-
-	var showStartTimePicker by remember { mutableStateOf(false) }
-	var showEndTimePicker by remember { mutableStateOf(false) }
-
-	val doWeHaveError = uiState.validationResult is AlarmDataValidationResult.TimeIntervalError
-	val errorMessage = if (uiState.validationResult is AlarmDataValidationResult.TimeIntervalError) {
-		uiState.validationResult.errorMessageToDisplayToUser.asString()
-	} else {
-		""
-	}
-
-	val spatialIntSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-	val effectsFloatSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-
-	if (showStartTimePicker) {
-		val timePickerState = rememberTimePickerState(
-			initialHour = startTime.get(Calendar.HOUR_OF_DAY),
-			initialMinute = startTime.get(Calendar.MINUTE),
-			is24Hour = false
-		)
-		val confirmInteraction = remember { MutableInteractionSource() }
-		val isConfirmPressed by confirmInteraction.collectIsPressedAsState()
-		val confirmCorner by animateDpAsState(
-			targetValue = if (isConfirmPressed) 12.dp else 20.dp,
-			animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-			label = "start_confirm_corner"
-		)
-
-		val dismissInteraction = remember { MutableInteractionSource() }
-		val isDismissPressed by dismissInteraction.collectIsPressedAsState()
-		val dismissCorner by animateDpAsState(
-			targetValue = if (isDismissPressed) 12.dp else 20.dp,
-			animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-			label = "start_dismiss_corner"
-		)
-
-		TimePickerDialog(
-			onDismissRequest = { showStartTimePicker = false },
-			shape = RoundedCornerShape(32.dp),
-			containerColor = colorScheme.surfaceContainerHigh,
-			confirmButton = {
-				Button(
-					onClick = {
-						val newTime =
-							(startTime.clone() as Calendar).apply {
-								set(Calendar.HOUR_OF_DAY, timePickerState.hour)
-								set(Calendar.MINUTE, timePickerState.minute)
-							}
-						onStartTimeChange(newTime)
-						showStartTimePicker = false
-					},
-					interactionSource = confirmInteraction,
-					shape = RoundedCornerShape(confirmCorner),
-					contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp)
-				) {
-					Text(
-						text = stringResource(R.string.alarm_picker_ok),
-						style = typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
-					)
-				}
-			},
-			dismissButton = {
-				FilledTonalButton(
-					onClick = { showStartTimePicker = false },
-					interactionSource = dismissInteraction,
-					shape = RoundedCornerShape(dismissCorner),
-					contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
-				) {
-					Text(
-						text = stringResource(R.string.alarm_picker_cancel),
-						style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-					)
-				}
-			},
-			title = {
-				Column {
-					Text(
-						text = stringResource(R.string.alarm_picker_select_start_time),
-						style = typography.titleMedium,
-						color = colorScheme.onSurfaceVariant,
-						maxLines = 1,
-						softWrap = false,
-					)
-					Spacer(modifier = Modifier.height(titleSpacing))
-				}
-			}
-		) {
-			val view = LocalView.current
-			var isFirstRun by remember { mutableStateOf(true) }
-			LaunchedEffect(timePickerState.hour, timePickerState.minute) {
-				if (isFirstRun) {
-					isFirstRun = false
-				} else {
-					view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-				}
-			}
-			TimePicker(timePickerState)
-		}
-	}
-
-	if (showEndTimePicker) {
-		val endTimePickerState = rememberTimePickerState(
-			initialHour = endTime.get(Calendar.HOUR_OF_DAY),
-			initialMinute = endTime.get(Calendar.MINUTE),
-			is24Hour = false
-		)
-		val startHour = startTime.get(Calendar.HOUR_OF_DAY)
-		val startMinute = startTime.get(Calendar.MINUTE)
-		val (minEndHour, minEndMinute) = if (startMinute == 59 && startHour < 23) {
-			(startHour + 1) to 0
-		} else {
-			startHour to (startMinute + 1).coerceAtMost(59)
-		}
-
-		val candidateEnd = (endTime.clone() as Calendar).apply {
-			set(Calendar.HOUR_OF_DAY, endTimePickerState.hour)
-			set(Calendar.MINUTE, endTimePickerState.minute)
-		}
-		val isCandidateInvalid = candidateEnd.timeInMillis <= startTime.timeInMillis
-
-		val confirmInteraction = remember { MutableInteractionSource() }
-		val isConfirmPressed by confirmInteraction.collectIsPressedAsState()
-		val confirmCorner by animateDpAsState(
-			targetValue = if (isConfirmPressed) 12.dp else 20.dp,
-			animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-			label = "end_confirm_corner"
-		)
-
-		val dismissInteraction = remember { MutableInteractionSource() }
-		val isDismissPressed by dismissInteraction.collectIsPressedAsState()
-		val dismissCorner by animateDpAsState(
-			targetValue = if (isDismissPressed) 12.dp else 20.dp,
-			animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-			label = "end_dismiss_corner"
-		)
-
-		TimePickerDialog(
-			onDismissRequest = { showEndTimePicker = false },
-			shape = RoundedCornerShape(32.dp),
-			containerColor = colorScheme.surfaceContainerHigh,
-			confirmButton = {
-				Button(
-					onClick = {
-						onEndTimeChange(candidateEnd)
-						showEndTimePicker = false
-					},
-					enabled = !isCandidateInvalid,
-					interactionSource = confirmInteraction,
-					shape = RoundedCornerShape(confirmCorner),
-					contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp)
-				) {
-					Text(
-						text = stringResource(R.string.alarm_picker_ok),
-						style = typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
-					)
-				}
-			},
-			dismissButton = {
-				FilledTonalButton(
-					onClick = { showEndTimePicker = false },
-					interactionSource = dismissInteraction,
-					shape = RoundedCornerShape(dismissCorner),
-					contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
-				) {
-					Text(
-						text = stringResource(R.string.alarm_picker_cancel),
-						style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-					)
-				}
-			},
-			title = {
-				Column {
-					Text(
-						text = stringResource(R.string.alarm_picker_select_end_time),
-						style = typography.titleMedium,
-						color = colorScheme.onSurfaceVariant,
-					)
-					AnimatedVisibility(
-						visible = isCandidateInvalid,
-						enter = expandVertically(spatialIntSizeSpec) + fadeIn(effectsFloatSpec),
-						exit = shrinkVertically(spatialIntSizeSpec) + fadeOut(effectsFloatSpec)
-					) {
-						val startTimeString = remember(uiState.alarmData.startTime, fullTimeFormatter, zoneId) {
-							Instant.ofEpochMilli(uiState.alarmData.startTime).atZone(zoneId).format(fullTimeFormatter)
-						}
-						Text(
-							text = stringResource(R.string.alarm_error_fix_alarm_time, startTimeString),
-							style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-							color = colorScheme.error,
-							modifier = Modifier.padding(top = 6.dp)
-						)
-					}
-					Spacer(modifier = Modifier.height(titleSpacing))
-				}
-			}
-		) {
-			val view = LocalView.current
-			var isFirstRun by remember { mutableStateOf(true) }
-			LaunchedEffect(endTimePickerState.hour, endTimePickerState.minute) {
-				if (isFirstRun) {
-					isFirstRun = false
-				} else {
-					view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-				}
-			}
-			TimePicker(
-				state = endTimePickerState,
-				minHour = minEndHour,
-				minMinute = minEndMinute,
-				onDisabledTimeSelected = onDisabledTimeSelected
-			)
-		}
-	}
-
-	val canAnimate = sharedTransitionScope != null && animatedVisibilityScope != null && alarmId != null
-
-	val timeColor = if (doWeHaveError) colorScheme.error else colorScheme.onBackground
-	val amPmColor = if (doWeHaveError) colorScheme.error else colorScheme.onBackground
+	val timeStyle = (if (state.isCompactWidth) typography.displaySmall else typography.displayMedium)
+		.copy(fontWeight = FontWeight.Black)
+	val amPmStyle = typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+	val timeColor = if (state.hasError) colorScheme.error else colorScheme.onBackground
+	val slotStyle = TimeRowModels.SlotStyle(
+		clockFormatter = clockFormatter,
+		amPmFormatter = amPmFormatter,
+		is24Hour = state.is24Hour,
+		timeStyle = timeStyle,
+		amPmStyle = amPmStyle,
+		color = timeColor,
+	)
+	val sharedPrefix = transitionConfig.sharedPrefix
 
 	Row(
 		modifier = Modifier.fillMaxWidth(),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
-		Row(
-			verticalAlignment = Alignment.Bottom,
-			modifier = Modifier
-				.weight(1f)
-				.clickable { showStartTimePicker = !showStartTimePicker },
-			horizontalArrangement = Arrangement.Start
-		) {
-			Row(
-				verticalAlignment = Alignment.Bottom,
-				modifier = Modifier.then(
-					if (canAnimate) {
-						with(sharedTransitionScope) {
-							Modifier.sharedBounds(
-								sharedContentState = rememberSharedContentState(key = "start_time_${alarmId}"),
-								animatedVisibilityScope = animatedVisibilityScope,
-								enter = AlarmTimeEnterTransition,
-								exit = AlarmTimeExitTransition,
-								boundsTransform = boundsTransform,
-								resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-								zIndexInOverlay = AlarmTimeZIndex
-							)
-						}
-					} else Modifier
-				)
-			) {
-				val startClock = remember(uiState.alarmData.startTime, clockFormatter, zoneId) {
-					Instant.ofEpochMilli(uiState.alarmData.startTime).atZone(zoneId).format(clockFormatter)
-				}
-				val startAmPm = remember(uiState.alarmData.startTime, amPmFormatter, zoneId) {
-					Instant.ofEpochMilli(uiState.alarmData.startTime).atZone(zoneId).format(amPmFormatter)
-				}
-				Text(
-					text = startClock,
-					style = timeStyle,
-					color = timeColor,
-					maxLines = 1,
-					softWrap = false,
-					modifier = Modifier.alignByBaseline()
-				)
-				Text(
-					text = startAmPm,
-					style = amPmStyle,
-					color = amPmColor,
-					maxLines = 1,
-					softWrap = false,
-					modifier = Modifier.alignByBaseline()
-				)
-			}
-		}
-		Icon(
-			imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-			contentDescription = null,
-			tint = colorScheme.onBackground,
-			modifier = Modifier
-				.then(
-					if (canAnimate) {
-						with(sharedTransitionScope) {
-							Modifier.sharedBounds(
-								sharedContentState = rememberSharedContentState(key = "arrow_${alarmId}"),
-								animatedVisibilityScope = animatedVisibilityScope,
-								enter = AlarmTimeEnterTransition,
-								exit = AlarmTimeExitTransition,
-								boundsTransform = boundsTransform,
-								resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-								zIndexInOverlay = AlarmTimeZIndex
-							)
-						}
-					} else Modifier
-				)
-				.size(32.dp)
+		TimeSlotButton(
+			localTime = state.startLocalTime,
+			slotStyle = slotStyle,
+			arrangement = Arrangement.Start,
+			transitionConfig = transitionConfig,
+			onClick = onStartClick,
+			modifier = Modifier.weight(1f),
+			sharedKey = sharedPrefix?.let { "start_time_$it" },
 		)
+		TimeRowArrow(
+			sharedKey = sharedPrefix?.let { "arrow_$it" },
+			transitionConfig = transitionConfig,
+		)
+		TimeSlotButton(
+			localTime = state.endLocalTime,
+			slotStyle = slotStyle,
+			arrangement = Arrangement.End,
+			transitionConfig = transitionConfig,
+			onClick = onEndClick,
+			modifier = Modifier.weight(1f),
+			sharedKey = sharedPrefix?.let { "end_time_$it" },
+		)
+	}
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun TimeRowArrow(
+	sharedKey: String?,
+	transitionConfig: TimeRowModels.SharedTransitionConfig,
+) {
+	val sharedTransitionScope = transitionConfig.sharedTransitionScope
+	val animatedVisibilityScope = transitionConfig.animatedVisibilityScope
+	Icon(
+		imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+		contentDescription = null,
+		tint = colorScheme.onBackground,
+		modifier = Modifier
+			.then(
+				if (sharedKey != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
+					with(sharedTransitionScope) {
+						Modifier.sharedBounds(
+							sharedContentState = rememberSharedContentState(key = sharedKey),
+							animatedVisibilityScope = animatedVisibilityScope,
+							enter = AlarmTimeEnterTransition,
+							exit = AlarmTimeExitTransition,
+							boundsTransform = transitionConfig.boundsTransform,
+							resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+							zIndexInOverlay = AlarmTimeZIndex,
+						)
+					}
+				} else {
+					Modifier
+				},
+			)
+			.size(32.dp),
+	)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TimeRowErrorBanner(errorMessage: String?) {
+	val spatialIntSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+	val effectsFloatSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+	Spacer(modifier = Modifier.padding(3.dp))
+	AnimatedVisibility(
+		visible = errorMessage != null,
+		enter = expandVertically(spatialIntSizeSpec) + fadeIn(effectsFloatSpec),
+		exit = shrinkVertically(spatialIntSizeSpec) + fadeOut(effectsFloatSpec),
+	) {
+		Text(
+			text = errorMessage.orEmpty(),
+			style = typography.labelMedium,
+			textAlign = TextAlign.Start,
+			modifier = Modifier.padding(top = 5.dp),
+			color = colorScheme.error,
+		)
+	}
+}
+
+@Composable
+private fun ActiveTimePickerDialog(
+	state: TimeRowModels.ActivePickerState,
+	onDisabledTimeSelect: () -> Unit,
+	onDismiss: () -> Unit,
+	onConfirm: (hour: Int, minute: Int) -> Unit,
+) {
+	val isEnd = state.target == TimeRowModels.PickerTarget.End
+	val startFormatted = remember(state.startLocalTime, state.fullTimeFormatter) {
+		state.startLocalTime.format(state.fullTimeFormatter)
+	}
+	val minTime = if (isEnd) {
+		state.startLocalTime.takeIf { it.hour == 23 && it.minute == 59 } ?: state.startLocalTime.plusMinutes(1)
+	} else {
+		null
+	}
+	AlarmTimePickerDialog(
+		config = TimeRowModels.DialogConfig(
+			title = stringResource(
+				if (isEnd) R.string.alarm_picker_select_end_time else R.string.alarm_picker_select_start_time,
+			),
+			initialTime = if (isEnd) state.endLocalTime else state.startLocalTime,
+			is24Hour = state.is24Hour,
+			titleSpacing = state.titleSpacing,
+			minTime = minTime,
+			invalidErrorMessage = if (isEnd) {
+				stringResource(R.string.alarm_error_fix_alarm_time, startFormatted)
+			} else {
+				null
+			},
+		),
+		isTimeInvalid = { hour, minute -> isEnd && !LocalTime.of(hour, minute).isAfter(state.startLocalTime) },
+		onDisabledTimeSelect = if (isEnd) onDisabledTimeSelect else null,
+		onDismiss = onDismiss,
+		onConfirm = onConfirm,
+	)
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun TimeSlotButton(
+	localTime: LocalTime,
+	slotStyle: TimeRowModels.SlotStyle,
+	arrangement: Arrangement.Horizontal,
+	transitionConfig: TimeRowModels.SharedTransitionConfig,
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
+	sharedKey: String? = null,
+) {
+	val clockText = remember(localTime, slotStyle.clockFormatter) { localTime.format(slotStyle.clockFormatter) }
+	val amPmText = remember(localTime, slotStyle.amPmFormatter, slotStyle.is24Hour) {
+		if (slotStyle.is24Hour) "" else localTime.format(slotStyle.amPmFormatter)
+	}
+	val sharedTransitionScope = transitionConfig.sharedTransitionScope
+	val animatedVisibilityScope = transitionConfig.animatedVisibilityScope
+	Row(
+		verticalAlignment = Alignment.Bottom,
+		modifier = modifier.clickable(onClick = onClick),
+		horizontalArrangement = arrangement,
+	) {
 		Row(
 			verticalAlignment = Alignment.Bottom,
-			modifier = Modifier
-				.weight(1f)
-				.clickable { showEndTimePicker = !showEndTimePicker },
-			horizontalArrangement = Arrangement.End
+			modifier = Modifier.then(
+				if (sharedKey != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
+					with(sharedTransitionScope) {
+						Modifier.sharedBounds(
+							sharedContentState = rememberSharedContentState(key = sharedKey),
+							animatedVisibilityScope = animatedVisibilityScope,
+							enter = AlarmTimeEnterTransition,
+							exit = AlarmTimeExitTransition,
+							boundsTransform = transitionConfig.boundsTransform,
+							resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+							zIndexInOverlay = AlarmTimeZIndex,
+						)
+					}
+				} else {
+					Modifier
+				},
+			),
 		) {
-			Row(
-				verticalAlignment = Alignment.Bottom,
-				modifier = Modifier.then(
-					if (canAnimate) {
-						with(sharedTransitionScope) {
-							Modifier.sharedBounds(
-								sharedContentState = rememberSharedContentState(key = "end_time_${alarmId}"),
-								animatedVisibilityScope = animatedVisibilityScope,
-								enter = AlarmTimeEnterTransition,
-								exit = AlarmTimeExitTransition,
-								boundsTransform = boundsTransform,
-								resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-								zIndexInOverlay = AlarmTimeZIndex
-							)
-						}
-					} else Modifier
-				)
-			) {
-				val endClock = remember(uiState.alarmData.endTime, clockFormatter, zoneId) {
-					Instant.ofEpochMilli(uiState.alarmData.endTime).atZone(zoneId).format(clockFormatter)
-				}
-				val endAmPm = remember(uiState.alarmData.endTime, amPmFormatter, zoneId) {
-					Instant.ofEpochMilli(uiState.alarmData.endTime).atZone(zoneId).format(amPmFormatter)
-				}
+			Text(
+				text = clockText,
+				style = slotStyle.timeStyle,
+				color = slotStyle.color,
+				maxLines = 1,
+				softWrap = false,
+				modifier = Modifier.alignByBaseline(),
+			)
+			if (!slotStyle.is24Hour) {
 				Text(
-					text = endClock,
-					style = timeStyle,
-					color = timeColor,
+					text = amPmText,
+					style = slotStyle.amPmStyle,
+					color = slotStyle.color,
 					maxLines = 1,
 					softWrap = false,
-					modifier = Modifier.alignByBaseline()
-				)
-				Text(
-					text = endAmPm,
-					style = amPmStyle,
-					color = amPmColor,
-					maxLines = 1,
-					softWrap = false,
-					modifier = Modifier.alignByBaseline()
+					modifier = Modifier.alignByBaseline(),
 				)
 			}
 		}
 	}
+}
 
-	Column(modifier = Modifier.fillMaxWidth()) {
-		Spacer(modifier = Modifier.padding(3.dp))
-		AnimatedVisibility(
-			visible = doWeHaveError,
-			enter = expandVertically(spatialIntSizeSpec) + fadeIn(effectsFloatSpec),
-			exit = shrinkVertically(spatialIntSizeSpec) + fadeOut(effectsFloatSpec)
-		) {
-			Text(
-				text = errorMessage.orEmpty(),
-				style = typography.labelMedium,
-				textAlign = TextAlign.Start,
-				modifier = Modifier.padding(top = 5.dp),
-				color = colorScheme.onErrorContainer
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AlarmTimePickerDialog(
+	config: TimeRowModels.DialogConfig,
+	isTimeInvalid: (hour: Int, minute: Int) -> Boolean,
+	onDisabledTimeSelect: (() -> Unit)?,
+	onDismiss: () -> Unit,
+	onConfirm: (hour: Int, minute: Int) -> Unit,
+) {
+	val timePickerState = rememberTimePickerState(
+		initialHour = config.initialTime.hour,
+		initialMinute = config.initialTime.minute,
+		is24Hour = config.is24Hour,
+	)
+	val isCandidateInvalid = isTimeInvalid(timePickerState.hour, timePickerState.minute)
+
+	TimePickerDialog(
+		onDismissRequest = onDismiss,
+		shape = RoundedCornerShape(32.dp),
+		containerColor = colorScheme.surfaceContainerHigh,
+		confirmButton = {
+			DialogConfirmButton(
+				enabled = !isCandidateInvalid,
+				onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
 			)
+		},
+		dismissButton = { DialogDismissButton(onClick = onDismiss) },
+		title = {
+			AlarmTimePickerTitle(
+				title = config.title,
+				titleSpacing = config.titleSpacing,
+				invalidErrorMessage = config.invalidErrorMessage,
+				isInvalid = isCandidateInvalid,
+			)
+		},
+	) {
+		val view = LocalView.current
+		var isFirstRun by remember { mutableStateOf(true) }
+		LaunchedEffect(timePickerState.hour, timePickerState.minute) {
+			if (isFirstRun) {
+				isFirstRun = false
+			} else {
+				view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+			}
 		}
+		TimePicker(
+			state = timePickerState,
+			minHour = config.minTime?.hour,
+			minMinute = config.minTime?.minute,
+			onDisabledTimeSelected = onDisabledTimeSelect,
+		)
+	}
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DialogConfirmButton(enabled: Boolean, onClick: () -> Unit) {
+	val interaction = remember { MutableInteractionSource() }
+	val isPressed by interaction.collectIsPressedAsState()
+	val corner by animateDpAsState(
+		targetValue = if (isPressed) 12.dp else 20.dp,
+		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+		label = "time_picker_confirm_corner",
+	)
+	Button(
+		onClick = onClick,
+		enabled = enabled,
+		interactionSource = interaction,
+		shape = RoundedCornerShape(corner),
+		contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+	) {
+		Text(
+			text = stringResource(R.string.alarm_picker_ok),
+			style = typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+		)
+	}
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DialogDismissButton(onClick: () -> Unit) {
+	val interaction = remember { MutableInteractionSource() }
+	val isPressed by interaction.collectIsPressedAsState()
+	val corner by animateDpAsState(
+		targetValue = if (isPressed) 12.dp else 20.dp,
+		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+		label = "time_picker_dismiss_corner",
+	)
+	FilledTonalButton(
+		onClick = onClick,
+		interactionSource = interaction,
+		shape = RoundedCornerShape(corner),
+		contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+	) {
+		Text(
+			text = stringResource(R.string.alarm_picker_cancel),
+			style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+		)
+	}
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AlarmTimePickerTitle(
+	title: String,
+	titleSpacing: Dp,
+	invalidErrorMessage: String?,
+	isInvalid: Boolean,
+) {
+	val spatialIntSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+	val effectsFloatSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+	Column {
+		Text(
+			text = title,
+			style = typography.titleMedium,
+			color = colorScheme.onSurfaceVariant,
+			maxLines = 1,
+			softWrap = false,
+		)
+		if (invalidErrorMessage != null) {
+			AnimatedVisibility(
+				visible = isInvalid,
+				enter = expandVertically(spatialIntSizeSpec) + fadeIn(effectsFloatSpec),
+				exit = shrinkVertically(spatialIntSizeSpec) + fadeOut(effectsFloatSpec),
+			) {
+				Text(
+					text = invalidErrorMessage,
+					style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+					color = colorScheme.error,
+					modifier = Modifier.padding(top = 6.dp),
+				)
+			}
+		}
+		Spacer(modifier = Modifier.height(titleSpacing))
 	}
 }

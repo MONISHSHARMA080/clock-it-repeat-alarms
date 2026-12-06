@@ -1,8 +1,8 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name">Clock It</string>
+    <string name="common_ok">OK</string>
+    <string name="common_close">Close</string>
     <string name="ad_label">Sponsored</string>
-    <string name="msg_copied_clipboard">Message copied to clipboard</string>
-    <string name="msg_not_present">Alarm message not present</string>
     <string name="update_downloaded_restart">Update downloaded. Restart to install it</string>
     <string name="update_restart_action">Restart</string>
     <string name="settings_content_description">Settings</string>
@@ -12,23 +12,15 @@
     <string name="date_label_today">Today</string>
     <string name="date_label_yesterday">Yesterday</string>
     <string name="date_label_tomorrow">Tomorrow</string>
-    <string name="clip_data_label">alarm message</string>
 
 
     <!-- Alarm Validation Errors -->
     <string name="alarm_error_fix_alarm_time">Choose an end time after <xliff:g id="start_time">%1$s</xliff:g></string>
-    <string name="alarm_error_frequency_range">Enter a value between 1 and 700 minutes</string>
-    <string name="alarm_error_date_mismatch">Start and end times must be on the same day</string>
-    <string name="alarm_error_past_date">Date value must be today or in the future.</string>
-    <string name="alarm_error_no_changes">No changes made. Change something to update the alarm.</string>
 
     <!-- Frequency Preview -->
-    <string name="alarm_picker_frequency_preview">alarm will ring on <xliff:g id="days">%1$s</xliff:g></string>
 
     <!-- Permission Dialog  -->
     <string name="permission_dialog_title">Permission</string>
-    <string name="permission_dialog_description">To ensure your alarm works, the following permissions are needed:</string>
-    <string name="permission_dialog_autostart_advisory">Autostart is advisory. Your alarm will still work, but may not survive a reboot on Xiaomi devices.</string>
     <string name="permission_dialog_btn_done">Done</string>
     <string name="permission_dialog_btn_cancel">Cancel</string>
     <string name="permission_dialog_done_desc">Done</string>
@@ -36,22 +28,17 @@
     <string name="permission_dialog_btn_allow">Allow</string>
 
     <!-- Alarm Picker Screen -->
-    <string name="alarm_picker_title_set">New alarm</string>
-    <string name="alarm_picker_title_edit">Edit alarm</string>
     <string name="alarm_picker_back_desc">Back</string>
     <string name="alarm_picker_btn_set">Set alarm</string>
-    <string name="alarm_picker_btn_change">Change something</string>
     <string name="alarm_picker_btn_fix">Fix the error</string>
     <string name="alarm_picker_repeat_every">Ring every</string>
     <string name="alarm_picker_auto_stop_after">Auto dismiss after</string>
-    <string name="alarm_picker_repeat_days">Repeat</string>
     <string name="alarm_picker_sound">Sound</string>
     <string name="alarm_picker_sound_random">Random</string>
     <string name="alarm_picker_missions">Wake-up missions</string>
     <string name="alarm_picker_missions_none">None</string>
     <string name="alarm_picker_alarm_volume">Alarm volume</string>
-    <string name="alarm_picker_alarm_volume_system">Play alarm at custom volume regardless of the system volume</string>
-    <string name="alarm_picker_alarm_volume_value">alarm will ring at %1$d%%. click x to cancel</string>
+    <string name="alarm_picker_reset_volume_desc">Reset to system volume</string>
     <string name="alarm_picker_message">Message</string>
     <string name="alarm_picker_message_placeholder">Add message</string>
     <string name="alarm_picker_ok">Select</string>
@@ -66,14 +53,7 @@
 
     <!-- Onboarding Permission Screen -->
     <string name="permission_continue">Continue</string>
-    <string name="permission_grant_permissions">Grant permissions</string>
-    <string name="permission_all_set">All set</string>
-    <string name="permission_title">Permissions</string>
-    <string name="permission_btn_settings">Settings</string>
-    <string name="permission_btn_open">Open</string>
-    <string name="permission_btn_allow">Allow</string>
 
-    <string name="onboarding_permission_reason">To send alarm notifications and schedule alarms</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>
@@ -98,16 +78,11 @@
     <string name="perm_fsi_title">Display over other apps</string>
     <string name="perm_fsi_rationale">Required to show the alarm clock on your lock screen.</string>
 
-    <string name="perm_xiaomi_title">Autostart (Xiaomi)</string>
-    <string name="perm_xiaomi_rationale">Xiaomi devices require Autostart to schedule alarms; without this, the app will not function properly</string>
 
     <!-- Feedback Card -->
-    <string name="feedback_card">Feedback</string>
     <string name="feedback_description">Tell us what you love and what needs work. From design tweaks to feature requests and bug fixes, help us improve the app </string>
     <string name="feedback_placeholder">Tell us what you think </string>
     <string name="feedback_char_count">%1$d / %2$d</string>
-    <string name="feedback_btn_maybe_later">Maybe later</string>
-    <string name="feedback_btn_submit">Submit</string>
 
     <!-- In-app review prompt -->
     <string name="in_app_review_rating_title">Feedback</string>
@@ -126,7 +101,6 @@
     <string name="Sound_screen_selected">Now playing</string>
     <string name="Sound_screen_preview">Tap to preview</string>
     <string name="Sound_screen_Random_sound">Plays a different sound for each alarm.</string>
-    <string name="Sound_screen_Random_sound_choosen">Plays a different sound for each alarm.</string>
 
     <!-- Alarm Missions -->
     <string name="alarm_missions_title">Missions</string>
@@ -165,15 +139,11 @@
     <string name="error_title_generic">Error</string>
     <string name="error_title_alarm">Error</string>
     <string name="error_title_database">Error</string>
-    <string name="error_title_internal">Error</string>
 
     <string name="error_generic">Something went wrong. Please try again.</string>
     <string name="error_alarm_schedule_failed">Couldn\'t set the alarm. Please try again.</string>
     <string name="error_alarm_already_exists">An alarm is already set for this time.</string>
-    <string name="error_alarm_not_found">The alarm was not found.</string>
     <string name="error_database_failure">Database operation failed. Please try again.</string>
-    <string name="error_internal">An internal error occurred. Please try again.</string>
-    <string name="error_invalid_settings">The alarm settings are invalid.</string>
 
 
     <!-- Onboarding Struggles Screen -->
@@ -202,8 +172,6 @@
     <string name="onboarding_profile_private_hint">Data stays private and it\'s not sold for ads.</string>
 
     <!-- Onboarding Problem Screen -->
-    <string name="onboarding_problem_btn_set">Set my own</string>
-    <string name="onboarding_problem_btn_fix">Fix this</string>
     <string name="onboarding_problem_wake_up">Wake up</string>
     <string name="onboarding_problem_title">Tired of so many alarms.</string>
     <string name="onboarding_problem_subtitle">Managing multiple alarms for a task takes time and effort.</string>
@@ -227,7 +195,6 @@
     <string name="paywall_fine_print_no_price">%1$s. Cancel anytime.</string>
 
     <!-- Paywall demo card -->
-    <string name="paywall_demo_repeat_badge">Repeat alarm</string>
     <string name="paywall_demo_every_min">Every 1 min · %1$d alarms</string>
     <string name="paywall_demo_notification_app">Alarm · wake up</string>
     <string name="paywall_demo_repeat_count">Alarm %1$d of %2$d</string>

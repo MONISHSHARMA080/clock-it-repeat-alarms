@@ -2,80 +2,43 @@ package com.coolApps.MultipleAlarmClock.presentation.picker
 
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
-import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
-import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardActiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardInactiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmContainerBoundsTransform
@@ -87,620 +50,329 @@ import com.coolApps.MultipleAlarmClock.presentation.AlarmEditorTopBarEnterTransi
 import com.coolApps.MultipleAlarmClock.presentation.AlarmSharedEnterTransition
 import com.coolApps.MultipleAlarmClock.presentation.AlarmSharedExitTransition
 import com.coolApps.MultipleAlarmClock.presentation.AlarmTimeBoundsTransform
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.presentation.util.Permissions.AlarmPermissionDialog
-import java.time.DayOfWeek
-import java.util.Calendar
+import java.time.LocalDate
 
 @OptIn(
 	ExperimentalMaterial3Api::class,
 	ExperimentalMaterial3ExpressiveApi::class,
-	ExperimentalSharedTransitionApi::class
+	ExperimentalSharedTransitionApi::class,
 )
 @Composable
-fun EditAlarmScreen(
-		alarmSetProceed: () -> Unit,
-		onAlarmDeleted: () -> Unit,
-		settingAlarmCancelled: () -> Unit,
-		onNavigateToSoundList: () -> Unit,
-		onNavigateToMissionList: () -> Unit,
-		onShowPaywall: (PaywallTriggerType) -> Unit,
-		alarmData: AlarmData,
-		viewModel: AlarmPickerViewModel,
-		sharedTransitionScope: SharedTransitionScope? = null,
-		animatedVisibilityScope: AnimatedVisibilityScope? = null
+fun AlarmPickerScreen(
+	viewModel: AlarmPickerViewModel,
+	navigation: AlarmPickerNavigation,
+	displayConfig: AlarmPickerDisplayConfig,
+	modifier: Modifier = Modifier,
+	sharedTransitionScope: SharedTransitionScope? = null,
+	animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
 	val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-	val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
 	val selectedSound by viewModel.selectedAlarmSound.collectAsStateWithLifecycle()
 	val view = LocalView.current
 	val context = LocalContext.current
 	var isDeleted by remember { mutableStateOf(false) }
+	var isCalendarVisible by remember { mutableStateOf(false) }
+	val latestNavigation by rememberUpdatedState(navigation)
 
-	LaunchedEffect(uiState, isPremium) {
-		logD("ui state:$uiState")
-		logD("isPremium:$isPremium")
-	}
 	LaunchedEffect(uiState.completedAction) {
-		when (uiState.completedAction) {
+		when (val action = uiState.completedAction) {
 			is AlarmCompletionAction.Saved -> {
 				viewModel.consumeAlarmOperationCompleted()
-				alarmSetProceed()
+				latestNavigation.onAlarmSaved(action.alarmData)
 			}
 			AlarmCompletionAction.Deleted -> {
 				isDeleted = true
 				viewModel.consumeAlarmOperationCompleted()
-				onAlarmDeleted()
+				latestNavigation.onAlarmDeleted()
 			}
 			null -> Unit
 		}
 	}
 	LaunchedEffect(uiState.paywallTriggerType) {
 		uiState.paywallTriggerType?.let { trigger ->
-			onShowPaywall(trigger)
+			latestNavigation.onShowPaywall(trigger)
 			viewModel.consumePaywallTrigger()
 		}
 	}
-
 	LifecycleResumeEffect(Unit) {
 		viewModel.checkPermissions(context)
-		onPauseOrDispose { }
+		onPauseOrDispose {}
 	}
 
-	if (uiState.showPermissionDialog) {
-		AlarmPermissionDialog(
-			uiState.missingSteps,
-			onAllCriticalGranted = { viewModel.dismissPermissionDialog() },
-			onDismiss = { viewModel.dismissPermissionDialog() },
-			onTrackEvent = { event, prop -> viewModel.captureEvent(event, prop) }
-		)
-	}
+	AlarmPickerDialogs(
+		uiState = uiState,
+		isCalendarVisible = isCalendarVisible,
+		onDismissPermissionDialog = viewModel::dismissPermissionDialog,
+		onTrackEvent = viewModel::captureEvent,
+		onDateSelect = viewModel::updateDate,
+		onDismissCalendar = { isCalendarVisible = false },
+	)
 
-	var showCalendar by remember { mutableStateOf(false) }
-	if (showCalendar) {
-		DatePickerModal(
-			onDateSelected = { date ->
-				if (date != null) {
-					val cal = Calendar.getInstance().apply { timeInMillis = date }
-					viewModel.updateDate(cal)
-				}
-				showCalendar = false
-			},
-			onDismiss = { showCalendar = false }
-		)
-	}
+	val onEvent = rememberAlarmPickerEventHandler(viewModel, navigation, displayConfig.isEditMode) { isCalendarVisible = true }
+	AlarmPickerScaffold(
+		uiState = uiState,
+		selectedSoundTitle = selectedSound?.title,
+		displayConfig = displayConfig,
+		isDeleted = isDeleted,
+		actions = AlarmPickerScaffoldParams(
+			onCancel = navigation.onCancel,
+			onDelete = viewModel::onDeleteClicked,
+			onPrimaryClick = { handlePrimaryAlarmAction(uiState, viewModel, view) },
+			onEvent = onEvent,
+			sharedTransitionScope = sharedTransitionScope,
+			animatedVisibilityScope = animatedVisibilityScope,
+		),
+		modifier = modifier,
+	)
+}
 
-	val horizontalPadding = rememberAdaptiveHorizontalPadding()
-	val activeSharedScope = if (isDeleted) null else sharedTransitionScope
-	val activeVisibilityScope = if (isDeleted) null else animatedVisibilityScope
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Immutable
+private data class AlarmPickerScaffoldParams(
+	val onCancel: () -> Unit,
+	val onDelete: () -> Unit,
+	val onPrimaryClick: () -> Unit,
+	val onEvent: (AlarmPickerEvent) -> Unit,
+	val sharedTransitionScope: SharedTransitionScope?,
+	val animatedVisibilityScope: AnimatedVisibilityScope?,
+)
 
-	val scaffoldModifier: Modifier = if (activeSharedScope != null && activeVisibilityScope != null) {
-		val cardCorner = if (uiState.alarmData.isReadyToUse) AlarmCardActiveCorner else AlarmCardInactiveCorner
-		val transitionCorner by activeVisibilityScope.transition.animateDp(
-			transitionSpec = { AlarmCornerSpatialSpec },
-			label = "editScreenTransitionCorner"
-		) { state ->
-			if (state == EnterExitState.Visible) 0.dp else cardCorner
-		}
-		with(activeSharedScope) {
-			Modifier.sharedBounds(
-				sharedContentState = rememberSharedContentState(key = "alarm_card_${alarmData.id}"),
-				animatedVisibilityScope = activeVisibilityScope,
-				enter = AlarmSharedEnterTransition,
-				exit = AlarmSharedExitTransition,
-				boundsTransform = AlarmContainerBoundsTransform,
-				resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-				zIndexInOverlay = AlarmContainerZIndex,
-				clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(transitionCorner.coerceAtLeast(0.dp)))
-			)
-		}
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@Composable
+private fun AlarmPickerScaffold(
+	uiState: AlarmPickerUiState,
+	selectedSoundTitle: String?,
+	displayConfig: AlarmPickerDisplayConfig,
+	isDeleted: Boolean,
+	actions: AlarmPickerScaffoldParams,
+	modifier: Modifier = Modifier,
+) {
+	val activeSharedScope = if (isDeleted) null else actions.sharedTransitionScope
+	val activeVisibilityScope = if (isDeleted) null else actions.animatedVisibilityScope
+	val topBarModifier = Modifier.chromeTransition(activeVisibilityScope, isTopBar = true)
+	val bodyChromeModifier = Modifier.chromeTransition(activeVisibilityScope, isTopBar = false)
+	val lookaheadModifier = if (activeSharedScope != null) {
+		with(activeSharedScope) { Modifier.skipToLookaheadSize() }
 	} else {
 		Modifier
 	}
-
-	val topBarModifier: Modifier = if (activeVisibilityScope != null) {
-		with(activeVisibilityScope) {
-			Modifier.animateEnterExit(
-				enter = AlarmEditorTopBarEnterTransition,
-				exit = AlarmEditorChromeExitTransition
-			)
-		}
-	} else {
-		Modifier
-	}
-
-	val bodyChromeModifier: Modifier = if (activeVisibilityScope != null) {
-		with(activeVisibilityScope) {
-			Modifier.animateEnterExit(
-				enter = AlarmEditorBodyChromeEnterTransition,
-				exit = AlarmEditorChromeExitTransition
-			)
-		}
-	} else {
-		Modifier
-	}
+	val secondaryClick = if (displayConfig.isEditMode) actions.onDelete else actions.onCancel
+	val cancelLabel = displayConfig.cancelLabel ?: stringResource(R.string.alarm_picker_cancel)
 
 	Scaffold(
-		modifier = scaffoldModifier,
+		modifier = modifier.sharedCardBounds(
+			alarmId = displayConfig.alarmId,
+			isReadyToUse = uiState.alarmData.isReadyToUse,
+			sharedTransitionScope = activeSharedScope,
+			animatedVisibilityScope = activeVisibilityScope,
+		),
 		containerColor = colorScheme.surface,
-		contentWindowInsets = WindowInsets.safeDrawing,
+		contentWindowInsets = if (displayConfig.shouldShowTopBar) WindowInsets.safeDrawing else WindowInsets(0),
 		topBar = {
-			ExpressiveAlarmTopBar(
-				onBackClick = { settingAlarmCancelled() },
-				modifier = topBarModifier
-			)
+			if (displayConfig.shouldShowTopBar) {
+				ExpressiveAlarmTopBar(onBackClick = actions.onCancel, modifier = topBarModifier)
+			}
 		},
 		bottomBar = {
-			Box(
-				modifier = Modifier
-					.fillMaxWidth()
-					.then(bodyChromeModifier)
-					.background(colorScheme.surface)
-					.navigationBarsPadding()
-					.padding(16.dp)
-					.padding(bottom = 20.dp),
-				contentAlignment = Alignment.Center
-			) {
-				Row(
-					modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
-					horizontalArrangement = Arrangement.SpaceBetween,
-					verticalAlignment = Alignment.CenterVertically
-				) {
-					CancelAndDeleteButton(
-						isNewAlarm = false,
-						onClick = { viewModel.onDeleteClicked() }
-					)
-
-					val isInactiveEdit = uiState.initialAlarm?.isReadyToUse == false
-					val canSetAlarm = uiState.validationResult == AlarmDataValidationResult.Success || isInactiveEdit
-					PrimaryActionButton(
-						uiState = uiState,
-						onAction = {
-							if (canSetAlarm) {
-								viewModel.onSetAlarmClicked()
-								view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-							}
-						}
-					)
-				}
-			}
-		}
+			AlarmPickerBottomBar(
+				uiState = uiState,
+				isEditMode = displayConfig.isEditMode,
+				shouldShowTopBar = displayConfig.shouldShowTopBar,
+				cancelLabel = cancelLabel,
+				onSecondaryClick = secondaryClick,
+				onPrimaryClick = actions.onPrimaryClick,
+				modifier = bodyChromeModifier,
+			)
+		},
 	) { screenPadding ->
-		val lookaheadModifier = if (activeSharedScope != null) {
-			with(activeSharedScope) { Modifier.skipToLookaheadSize() }
-		} else {
-			Modifier
-		}
 		AlarmEditorBody(
+			uiState = uiState,
+			selectedSoundTitle = selectedSoundTitle,
+			onEvent = actions.onEvent,
 			modifier = Modifier
 				.fillMaxSize()
 				.then(lookaheadModifier)
 				.padding(screenPadding)
 				.consumeWindowInsets(screenPadding)
-				.padding(horizontal = horizontalPadding),
-			uiState = uiState,
-			selectedSoundTitle = selectedSound?.title,
-			onStartTimeChange = viewModel::updateStartTime,
-			onEndTimeChange = viewModel::updateEndTime,
-			onFrequencyChange = viewModel::updateFrequency,
-			onRingDurationChange = viewModel::updateRingDuration,
-			onMessageChange = viewModel::updateMessage,
-			onAlarmVolumeChange = viewModel::updateAlarmVolume,
-			onRepeatDayClick = viewModel::onRepeatDayClicked,
-			onShowCalendar = { showCalendar = true },
-			onNavigateToSoundList = onNavigateToSoundList,
-			onNavigateToMissionList = {
-				viewModel.captureEvent("mission_row_clicked", mapOf("is_edit" to true))
-				onNavigateToMissionList()
-			},
-			alarmId = alarmData.id,
+				.padding(horizontal = rememberAdaptiveHorizontalPadding()),
+			alarmId = displayConfig.alarmId,
 			sharedTransitionScope = activeSharedScope,
 			animatedVisibilityScope = activeVisibilityScope,
 			settingsModifier = bodyChromeModifier,
-			animateScroll = false
+			animateScroll = displayConfig.shouldAnimateScroll,
 		)
 	}
 }
 
-@OptIn(
-	ExperimentalMaterial3Api::class,
-	ExperimentalMaterial3ExpressiveApi::class,
-	ExperimentalSharedTransitionApi::class
-)
-@Composable
-fun NewAlarmScreen(
-		alarmSetProceed: (AlarmData) -> Unit,
-		settingAlarmCancelled: () -> Unit,
-		onNavigateToSoundList: () -> Unit,
-		onNavigateToMissionList: () -> Unit,
-		onShowPaywall: (PaywallTriggerType) -> Unit,
-		viewModel: AlarmPickerViewModel,
-		showTopBar: Boolean = true,
-		cancelLabel: String = stringResource(R.string.alarm_picker_cancel),
+private fun handlePrimaryAlarmAction(
+	uiState: AlarmPickerUiState,
+	viewModel: AlarmPickerViewModel,
+	view: View,
 ) {
-	val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-	val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
-	val selectedSound by viewModel.selectedAlarmSound.collectAsStateWithLifecycle()
-	val view = LocalView.current
-	val context = LocalContext.current
+	val isInactiveEdit = uiState.initialAlarm?.isReadyToUse == false
+	val canSetAlarm = uiState.validationResult == AlarmDataValidationResult.Success || isInactiveEdit
+	if (canSetAlarm) {
+		viewModel.onSetAlarmClicked()
+		view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+	}
+}
 
-	LaunchedEffect(uiState, isPremium) {
-		logD("ui state:$uiState")
-		logD("isPremium:$isPremium")
-	}
-	LaunchedEffect(uiState.completedAction) {
-		when (val action = uiState.completedAction) {
-			is AlarmCompletionAction.Saved -> {
-				viewModel.consumeAlarmOperationCompleted()
-				alarmSetProceed(action.alarmData)
-			}
-			else -> Unit
-		}
-	}
-	LaunchedEffect(uiState.paywallTriggerType) {
-		uiState.paywallTriggerType?.let { trigger ->
-			onShowPaywall(trigger)
-			viewModel.consumePaywallTrigger()
-		}
-	}
-
-	LifecycleResumeEffect(Unit) {
-		viewModel.checkPermissions(context)
-		onPauseOrDispose { }
-	}
-
+@Composable
+private fun AlarmPickerDialogs(
+	uiState: AlarmPickerUiState,
+	isCalendarVisible: Boolean,
+	onDismissPermissionDialog: () -> Unit,
+	onTrackEvent: (String, Map<String, Any>) -> Unit,
+	onDateSelect: (LocalDate) -> Unit,
+	onDismissCalendar: () -> Unit,
+) {
 	if (uiState.showPermissionDialog) {
 		AlarmPermissionDialog(
-			uiState.missingSteps,
-			onAllCriticalGranted = { viewModel.dismissPermissionDialog() },
-			onDismiss = { viewModel.dismissPermissionDialog() },
-			onTrackEvent = { event, prop -> viewModel.captureEvent(event, prop) }
+			missingSteps = uiState.missingSteps,
+			onAllCriticalGranted = onDismissPermissionDialog,
+			onDismiss = onDismissPermissionDialog,
+			onTrackEvent = onTrackEvent,
 		)
 	}
-
-	var showCalendar by remember { mutableStateOf(false) }
-	if (showCalendar) {
+	if (isCalendarVisible) {
 		DatePickerModal(
-			onDateSelected = { date ->
-				if (date != null) {
-					val cal = Calendar.getInstance().apply { timeInMillis = date }
-					viewModel.updateDate(cal)
-				}
-				showCalendar = false
+			onDateSelect = { selectedDate ->
+				onDateSelect(selectedDate)
+				onDismissCalendar()
 			},
-			onDismiss = { showCalendar = false }
-		)
-	}
-
-	val horizontalPadding = rememberAdaptiveHorizontalPadding()
-
-	Scaffold(
-		containerColor = colorScheme.surface,
-		contentWindowInsets = if (showTopBar) WindowInsets.safeDrawing else WindowInsets(0),
-		topBar = {
-			if (showTopBar) {
-				ExpressiveAlarmTopBar(
-					onBackClick = { settingAlarmCancelled() }
-				)
-			}
-		},
-		bottomBar = {
-			Box(
-				modifier = Modifier
-					.fillMaxWidth()
-					.background(colorScheme.surface)
-					.then(if (showTopBar) Modifier.navigationBarsPadding() else Modifier)
-					.padding(16.dp)
-					.padding(bottom = 20.dp),
-				contentAlignment = Alignment.Center
-			) {
-				Row(
-					modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
-					horizontalArrangement = Arrangement.SpaceBetween,
-					verticalAlignment = Alignment.CenterVertically
-				) {
-					CancelAndDeleteButton(
-						isNewAlarm = true,
-						cancelLabel = cancelLabel,
-						onClick = settingAlarmCancelled
-					)
-
-					val isInactiveEdit = uiState.initialAlarm?.isReadyToUse == false
-					val canSetAlarm = uiState.validationResult == AlarmDataValidationResult.Success || isInactiveEdit
-					PrimaryActionButton(
-						uiState = uiState,
-						onAction = {
-							if (canSetAlarm) {
-								viewModel.onSetAlarmClicked()
-								view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-							}
-						}
-					)
-				}
-			}
-		}
-	) { screenPadding ->
-		AlarmEditorBody(
-			modifier = Modifier
-				.fillMaxSize()
-				.padding(screenPadding)
-				.consumeWindowInsets(screenPadding)
-				.padding(horizontal = horizontalPadding),
-			uiState = uiState,
-			selectedSoundTitle = selectedSound?.title,
-			onStartTimeChange = viewModel::updateStartTime,
-			onEndTimeChange = viewModel::updateEndTime,
-			onFrequencyChange = viewModel::updateFrequency,
-			onRingDurationChange = viewModel::updateRingDuration,
-			onMessageChange = viewModel::updateMessage,
-			onAlarmVolumeChange = viewModel::updateAlarmVolume,
-			onRepeatDayClick = viewModel::onRepeatDayClicked,
-			onShowCalendar = { showCalendar = true },
-			onNavigateToSoundList = onNavigateToSoundList,
-			onNavigateToMissionList = {
-				viewModel.captureEvent("mission_row_clicked", mapOf("is_edit" to false))
-				onNavigateToMissionList()
-			},
-			alarmId = null,
-			sharedTransitionScope = null,
-			animatedVisibilityScope = null,
-			animateScroll = true
+			onDismiss = onDismissCalendar,
 		)
 	}
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExpressiveAlarmTopBar(
-	onBackClick: () -> Unit,
-	modifier: Modifier = Modifier,
-	title: String = ""
-) {
-	val view = LocalView.current
-
-	CenterAlignedTopAppBar(
-		modifier = modifier
-			.fillMaxWidth()
-			.padding(horizontal = 8.dp),
-		colors = TopAppBarDefaults.topAppBarColors(
-			containerColor = Color.Transparent,
-			scrolledContainerColor = Color.Transparent
-		),
-		title = {
-			if (title.isNotEmpty()) {
-				Text(
-					text = title,
-					style = typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-					color = colorScheme.onSurface
-				)
-			}
-		},
-		navigationIcon = {
-			IconButton(
-				onClick = {
-					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-					onBackClick()
+private fun rememberAlarmPickerEventHandler(
+	viewModel: AlarmPickerViewModel,
+	navigation: AlarmPickerNavigation,
+	isEditMode: Boolean,
+	onShowCalendar: () -> Unit,
+): (AlarmPickerEvent) -> Unit {
+	val latestNavigation by rememberUpdatedState(navigation)
+	val latestOnShowCalendar by rememberUpdatedState(onShowCalendar)
+	return remember(viewModel, isEditMode) {
+		{ event: AlarmPickerEvent ->
+			when (event) {
+				is AlarmPickerEvent.StartTimeChanged -> viewModel.updateStartTime(hour = event.hour, minute = event.minute)
+				is AlarmPickerEvent.EndTimeChanged -> viewModel.updateEndTime(hour = event.hour, minute = event.minute)
+				is AlarmPickerEvent.DateSelected -> viewModel.updateDate(event.date)
+				is AlarmPickerEvent.FrequencyChanged -> viewModel.updateFrequency(event.frequencyInMin)
+				is AlarmPickerEvent.RingDurationChanged -> viewModel.updateRingDuration(event.durationInMin)
+				is AlarmPickerEvent.MessageChanged -> viewModel.updateMessage(event.message)
+				is AlarmPickerEvent.AlarmVolumeChanged -> viewModel.updateAlarmVolume(event.volume)
+				is AlarmPickerEvent.RepeatDayClicked -> viewModel.onRepeatDayClicked(event.day)
+				AlarmPickerEvent.ShowCalendar -> latestOnShowCalendar()
+				AlarmPickerEvent.NavigateToSoundList -> latestNavigation.onNavigateToSoundList()
+				AlarmPickerEvent.NavigateToMissionList -> {
+					viewModel.captureEvent("mission_row_clicked", mapOf("is_edit" to isEditMode))
+					latestNavigation.onNavigateToMissionList()
 				}
-			) {
-				Icon(
-					imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-					contentDescription = stringResource(R.string.alarm_picker_back_desc)
-				)
 			}
 		}
-	)
+	}
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.sharedCardBounds(
+	alarmId: Int?,
+	isReadyToUse: Boolean,
+	sharedTransitionScope: SharedTransitionScope?,
+	animatedVisibilityScope: AnimatedVisibilityScope?,
+): Modifier {
+	if (alarmId == null || sharedTransitionScope == null || animatedVisibilityScope == null) {
+		return this
+	}
+	val cardCorner = if (isReadyToUse) AlarmCardActiveCorner else AlarmCardInactiveCorner
+	val transitionCorner by animatedVisibilityScope.transition.animateDp(
+		transitionSpec = { AlarmCornerSpatialSpec },
+		label = "editScreenTransitionCorner",
+	) { state ->
+		if (state == EnterExitState.Visible) 0.dp else cardCorner
+	}
+	return with(sharedTransitionScope) {
+		this@sharedCardBounds.sharedBounds(
+			sharedContentState = rememberSharedContentState(key = "alarm_card_$alarmId"),
+			animatedVisibilityScope = animatedVisibilityScope,
+			enter = AlarmSharedEnterTransition,
+			exit = AlarmSharedExitTransition,
+			boundsTransform = AlarmContainerBoundsTransform,
+			resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+			zIndexInOverlay = AlarmContainerZIndex,
+			clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(transitionCorner.coerceAtLeast(0.dp))),
+		)
+	}
+}
+
+private fun Modifier.chromeTransition(
+	animatedVisibilityScope: AnimatedVisibilityScope?,
+	isTopBar: Boolean,
+): Modifier {
+	if (animatedVisibilityScope == null) return this
+	return with(animatedVisibilityScope) {
+		this@chromeTransition.animateEnterExit(
+			enter = if (isTopBar) AlarmEditorTopBarEnterTransition else AlarmEditorBodyChromeEnterTransition,
+			exit = AlarmEditorChromeExitTransition,
+		)
+	}
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun AlarmEditorBody(
-		uiState: AlarmPickerUiState,
-		selectedSoundTitle: String?,
-		onStartTimeChange: (Calendar) -> Unit,
-		onEndTimeChange: (Calendar) -> Unit,
-		onFrequencyChange: (Long) -> Unit,
-		onRingDurationChange: (Long) -> Unit,
-		onMessageChange: (String) -> Unit,
-		onAlarmVolumeChange: (Float?) -> Unit,
-		onRepeatDayClick: (DayOfWeek) -> Unit,
-		onShowCalendar: () -> Unit,
-		onNavigateToSoundList: () -> Unit,
-		onNavigateToMissionList: () -> Unit,
-		modifier: Modifier = Modifier,
-		alarmId: Int? = null,
-		sharedTransitionScope: SharedTransitionScope? = null,
-		animatedVisibilityScope: AnimatedVisibilityScope? = null,
-		settingsModifier: Modifier = Modifier,
-		animateScroll: Boolean = true,
+	uiState: AlarmPickerUiState,
+	selectedSoundTitle: String?,
+	onEvent: (AlarmPickerEvent) -> Unit,
+	modifier: Modifier = Modifier,
+	alarmId: Int? = null,
+	sharedTransitionScope: SharedTransitionScope? = null,
+	animatedVisibilityScope: AnimatedVisibilityScope? = null,
+	settingsModifier: Modifier = Modifier,
+	animateScroll: Boolean = true,
 ) {
 	val view = LocalView.current
 
 	Box(
 		modifier = modifier,
-		contentAlignment = Alignment.TopCenter
+		contentAlignment = Alignment.TopCenter,
 	) {
 		Column(
 			modifier = Modifier
 				.widthIn(max = 600.dp)
 				.fillMaxSize(),
-			horizontalAlignment = Alignment.CenterHorizontally
+			horizontalAlignment = Alignment.CenterHorizontally,
 		) {
 			Spacer(modifier = Modifier.weight(0.44f))
 			TimeRow(
 				uiState = uiState,
-				onStartTimeChange = onStartTimeChange,
-				onEndTimeChange = onEndTimeChange,
+				onStartTimeChange = { hour, minute ->
+					onEvent(AlarmPickerEvent.StartTimeChanged(hour, minute))
+				},
+				onEndTimeChange = { hour, minute ->
+					onEvent(AlarmPickerEvent.EndTimeChanged(hour, minute))
+				},
 				onDisabledTimeSelected = { onDisabledTimeSelected(view) },
 				sharedTransitionScope = sharedTransitionScope,
 				animatedVisibilityScope = animatedVisibilityScope,
 				alarmId = alarmId,
-				boundsTransform = AlarmTimeBoundsTransform
+				boundsTransform = AlarmTimeBoundsTransform,
 			)
 			Spacer(modifier = Modifier.weight(0.45f))
 			SettingsCard(
 				uiState = uiState,
-				updateFrequency = onFrequencyChange,
-				updateRingDuration = onRingDurationChange,
-				messageValueChanged = onMessageChange,
-				updateAlarmVolume = onAlarmVolumeChange,
-				calenderButtonClicked = onShowCalendar,
-				selectSoundButtonClicked = onNavigateToSoundList,
-				selectMissionButtonClicked = onNavigateToMissionList,
-				repeatDayToggled = onRepeatDayClick,
 				selectedSoundName = selectedSoundTitle ?: stringResource(R.string.alarm_picker_sound_random),
-				modifier = Modifier.weight(1f, fill = false).then(settingsModifier),
-				animateScroll = animateScroll
+				onEvent = onEvent,
+				modifier = Modifier
+					.weight(1f, fill = false)
+					.then(settingsModifier),
+				animateScroll = animateScroll,
 			)
 			Spacer(modifier = Modifier.weight(0.04f))
 		}
 	}
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun CancelAndDeleteButton(
-	isNewAlarm: Boolean,
-	modifier: Modifier = Modifier,
-	cancelLabel: String = stringResource(R.string.alarm_picker_cancel),
-	onClick: () -> Unit,
-) {
-	val interactionSource = remember { MutableInteractionSource() }
-	val isPressed by interactionSource.collectIsPressedAsState()
-	val cornerRadius by animateDpAsState(
-		targetValue = if (isPressed) 16.dp else 28.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "cancel_delete_corner",
-	)
-	val scale by animateFloatAsState(
-		targetValue = if (isPressed) 0.96f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "cancel_delete_scale",
-	)
-
-	if (!isNewAlarm) {
-		TextButton(
-			onClick = onClick,
-			interactionSource = interactionSource,
-			modifier = modifier
-				.height(56.dp)
-				.graphicsLayer {
-					scaleX = scale
-					scaleY = scale
-				},
-			contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
-			shape = RoundedCornerShape(cornerRadius),
-			colors = ButtonDefaults.textButtonColors(
-				containerColor = colorScheme.errorContainer.copy(alpha = 0.45f),
-				contentColor = colorScheme.error,
-			),
-		) {
-			Text(
-				text = stringResource(R.string.alarm_picker_delete_alarm),
-				style = typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-			)
-		}
-	} else {
-		OutlinedButton(
-			onClick = onClick,
-			interactionSource = interactionSource,
-			modifier = modifier
-				.height(56.dp)
-				.graphicsLayer {
-					scaleX = scale
-					scaleY = scale
-				},
-			contentPadding = PaddingValues(horizontal = 28.dp, vertical = 0.dp),
-			shape = RoundedCornerShape(cornerRadius),
-		) {
-			Text(
-				text = cancelLabel,
-				style = typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-			)
-		}
-	}
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun PrimaryActionButton(
-	uiState: AlarmPickerUiState,
-	onAction: () -> Unit,
-	modifier: Modifier = Modifier,
-) {
-	val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-	val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-
-	val interactionSource = remember { MutableInteractionSource() }
-	val isPressed by interactionSource.collectIsPressedAsState()
-	val cornerRadius by animateDpAsState(
-		targetValue = if (isPressed) 16.dp else 28.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "primary_cta_corner",
-	)
-	val scale by animateFloatAsState(
-		targetValue = if (isPressed) 0.96f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "primary_cta_scale",
-	)
-
-	val isInactiveEdit = uiState.initialAlarm?.isReadyToUse == false
-	val canSetAlarm = uiState.validationResult == AlarmDataValidationResult.Success || isInactiveEdit
-	val containerColor by animateColorAsState(
-		targetValue = when {
-			canSetAlarm -> colorScheme.primary
-			uiState.validationResult.isFailure() -> colorScheme.errorContainer
-			else -> colorScheme.primary
-		},
-		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-		label = "primary_cta_container_color",
-	)
-	val contentColor by animateColorAsState(
-		targetValue = when {
-			canSetAlarm -> colorScheme.onPrimary
-			uiState.validationResult.isFailure() -> colorScheme.onErrorContainer
-			else -> colorScheme.onPrimary
-		},
-		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-		label = "primary_cta_content_color",
-	)
-
-	Button(
-		onClick = onAction,
-		interactionSource = interactionSource,
-		colors = ButtonDefaults.buttonColors(
-			containerColor = containerColor,
-			contentColor = contentColor,
-		),
-		modifier = modifier
-			.height(56.dp)
-			.graphicsLayer {
-				scaleX = scale
-				scaleY = scale
-			},
-		contentPadding = PaddingValues(horizontal = 36.dp, vertical = 0.dp),
-		shape = RoundedCornerShape(cornerRadius),
-	) {
-		AnimatedContent(
-			targetState = canSetAlarm,
-			transitionSpec = {
-				fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec) using SizeTransform { _, _ -> spatialSpec }
-			},
-			label = "button_text",
-		) { isValid ->
-			Text(
-				text = stringResource(if (isValid) R.string.alarm_picker_btn_set else R.string.alarm_picker_btn_fix),
-				style = typography.bodyLarge.copy(fontWeight = FontWeight.ExtraBold),
-			)
-		}
-	}
-}
-
-fun onDisabledTimeSelected(view: View) {
-	view.performHapticFeedback(HapticFeedbackConstants.REJECT)
-}
-
-@Composable fun rememberAdaptiveHorizontalPadding(percent: Float = 0.0066f, min: Dp = 14.dp, max: Dp = 30.dp): Dp {
-  val density = LocalDensity.current
-  val screenWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-  return (screenWidthDp * percent).coerceIn(min, max)
 }

@@ -1,11 +1,14 @@
 package com.coolApps.MultipleAlarmClock.receiver
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.BadParcelableException
 import android.util.Log
 import androidx.core.content.IntentCompat
 import com.coolApps.MultipleAlarmClock.ErrorHandling.ErrorHandler
+import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
 import com.coolApps.MultipleAlarmClock.domain.usecase.ScheduleNextAlarmInSeriesUseCase
@@ -16,9 +19,9 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.android.BroadcastReceiverKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @Inject
@@ -33,39 +36,29 @@ class AlarmReceiver(
 ) : BroadcastReceiver() {
 
 	override fun onReceive(context: Context, intent: Intent) {
-		logD("onReceive: intent action = ${intent.action}")
+		startAlarmService(context, intent)
+
 		val pendingResult = goAsync()
 		applicationScope.launch(ioDispatcher) {
 			try {
-				coroutineScope {
-					launch {
-						startAlarmService(context, intent)
-					}
-
-					launch {
-						val intentData = IntentCompat.getParcelableExtra(
-							intent,
-							"intentData",
-							AlarmActivityIntentData::class.java,
-						) ?: return@launch
-						val result = scheduleNextAlarmInSeries(
-							alarmId = intentData.alarmIdInDb,
-							alarmTriggerTime = intentData.alarmTriggerTime,
-						)
-						if (result is Result.Failure) {
-							errorHandler.handleError(result)
-						}
-					}
-				}
-			} catch (e: Exception) {
-				logD("Error in onReceive: ${e.message}")
-				analytics.captureEvent(
-					"Error in AlarmReceiver",
-					mapOf(
-						"exception" to e.toString(),
-						"stackTrace" to e.stackTraceToString()
-					)
+				val intentData = IntentCompat.getParcelableExtra(
+					intent,
+					"intentData",
+					AlarmActivityIntentData::class.java,
+				) ?: return@launch
+				val result = scheduleNextAlarmInSeries(
+					alarmId = intentData.alarmIdInDb,
+					alarmTriggerTime = intentData.alarmTriggerTime,
 				)
+				if (result is Result.Failure) {
+					errorHandler.handleError(result)
+				}
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: BadParcelableException) {
+				reportReceiverError(e)
+			} catch (e: IllegalStateException) {
+				reportReceiverError(e)
 			} finally {
 				pendingResult.finish()
 			}
@@ -74,18 +67,49 @@ class AlarmReceiver(
 
 	private fun startAlarmService(context: Context, intent: Intent) {
 		try {
-			logD("Starting AlarmService")
 			val serviceIntent = Intent(context, AlarmService::class.java).apply {
 				putExtras(intent)
 				action = AlarmService.ACTION_START_ALARM
 			}
 			context.startForegroundService(serviceIntent)
-		} catch (e: Exception) {
-			logD("Failed to start AlarmService: $e")
+		} catch (e: ForegroundServiceStartNotAllowedException) {
+			reportFgsStartFailure(context, e)
+		} catch (e: SecurityException) {
+			reportFgsStartFailure(context, e)
+		} catch (e: IllegalStateException) {
+			reportFgsStartFailure(context, e)
 		}
 	}
 
-	private fun logD(message: String) {
-		Log.d("AAAAA", "[AlarmReceiver] $message")
+	private fun reportFgsStartFailure(context: Context, error: Throwable) {
+		Log.e(TAG, "Failed to start AlarmService", error)
+		analytics.captureEvent(
+			"alarm_service_start_failed",
+			mapOf(
+				"exception" to error.toString(),
+				"stackTrace" to error.stackTraceToString(),
+			)
+		)
+		errorHandler.handleError(
+			displayMessage = context.getString(R.string.error_generic),
+			displayTitle = context.getString(R.string.error_title_generic),
+			internalErrorMessage = "Failed to start AlarmService: $error",
+			errorClassName = TAG,
+		)
+	}
+
+	private fun reportReceiverError(error: Throwable) {
+		Log.e(TAG, "Error in onReceive", error)
+		analytics.captureEvent(
+			"Error in AlarmReceiver",
+			mapOf(
+				"exception" to error.toString(),
+				"stackTrace" to error.stackTraceToString(),
+			)
+		)
+	}
+
+	private companion object {
+		const val TAG = "AlarmReceiver"
 	}
 }

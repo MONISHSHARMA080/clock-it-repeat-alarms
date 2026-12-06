@@ -13,40 +13,43 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmEditorMode
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerDisplayConfig
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerNavigation
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerViewModel
-import com.coolApps.MultipleAlarmClock.presentation.picker.NewAlarmScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.listAlarmRingtone.ListAlarmSoundScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.AlarmMissionListScreen
-import com.coolApps.MultipleAlarmClock.presentation.picker.missions.MissionSelectionGating
+import com.coolApps.MultipleAlarmClock.presentation.picker.buildMissionSelectionGating
+import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 
 private enum class CreateFirstAlarmStep {
 	Picker,
 	SoundList,
-	MissionList
+	MissionList,
 }
 
 @Composable
 fun CreateFirstAlarmScreen(
-		onAlarmSetProceed: (AlarmData) -> Unit,
-		modifier: Modifier = Modifier,
-		onShowPaywall: (PaywallTriggerType) -> Unit = {},
-		editorMode: AlarmEditorMode = AlarmEditorMode.Create(),
-		alarmPickerViewModel: AlarmPickerViewModel = assistedMetroViewModel<AlarmPickerViewModel, AlarmPickerViewModel.Factory> {
-			create(editorMode)
-		},
-		onBackOverrideChanged: ((() -> Unit)?) -> Unit = {},
-		onCancelled: () -> Unit = {}
+	onAlarmSetProceed: (AlarmData) -> Unit,
+	modifier: Modifier = Modifier,
+	onShowPaywall: (PaywallTriggerType) -> Unit = {},
+	editorMode: AlarmEditorMode = AlarmEditorMode.Create(),
+	onBackOverrideChanged: ((() -> Unit)?) -> Unit = {},
+	onCancelled: () -> Unit = {},
 ) {
+	val alarmPickerViewModel = assistedMetroViewModel<AlarmPickerViewModel, AlarmPickerViewModel.Factory> {
+		create(editorMode)
+	}
 	var currentStep by rememberSaveable { mutableStateOf(CreateFirstAlarmStep.Picker) }
 	val selected by alarmPickerViewModel.selectedAlarmSound.collectAsStateWithLifecycle()
 	val previewing by alarmPickerViewModel.previewingSound.collectAsStateWithLifecycle()
@@ -57,7 +60,7 @@ fun CreateFirstAlarmScreen(
 				{ currentStep = CreateFirstAlarmStep.Picker }
 			} else {
 				null
-			}
+			},
 		)
 	}
 	DisposableEffect(Unit) {
@@ -70,6 +73,24 @@ fun CreateFirstAlarmScreen(
 		currentStep = CreateFirstAlarmStep.Picker
 	}
 
+	val cancelLabel = stringResource(R.string.alarm_picker_previous)
+	val pickerNavigation = remember(onAlarmSetProceed, onCancelled, onShowPaywall) {
+		AlarmPickerNavigation(
+			onAlarmSaved = onAlarmSetProceed,
+			onCancel = onCancelled,
+			onNavigateToSoundList = { currentStep = CreateFirstAlarmStep.SoundList },
+			onNavigateToMissionList = { currentStep = CreateFirstAlarmStep.MissionList },
+			onShowPaywall = onShowPaywall,
+		)
+	}
+	val pickerDisplayConfig = remember(cancelLabel) {
+		AlarmPickerDisplayConfig(
+			isEditMode = false,
+			shouldShowTopBar = false,
+			cancelLabel = cancelLabel,
+		)
+	}
+
 	AnimatedContent(
 		targetState = currentStep,
 		modifier = modifier,
@@ -78,37 +99,28 @@ fun CreateFirstAlarmScreen(
 			if (isForward) {
 				(slideIntoContainer(
 					towards = AnimatedContentTransitionScope.SlideDirection.Left,
-					animationSpec = tween(320, easing = FastOutSlowInEasing)
+					animationSpec = tween(320, easing = FastOutSlowInEasing),
 				) + fadeIn(tween(250))) togetherWith (slideOutOfContainer(
 					towards = AnimatedContentTransitionScope.SlideDirection.Left,
-					animationSpec = tween(220, easing = FastOutSlowInEasing)
+					animationSpec = tween(220, easing = FastOutSlowInEasing),
 				) + fadeOut(tween(190)))
 			} else {
 				(slideIntoContainer(
 					towards = AnimatedContentTransitionScope.SlideDirection.Right,
-					animationSpec = tween(320, easing = FastOutSlowInEasing)
+					animationSpec = tween(320, easing = FastOutSlowInEasing),
 				) + fadeIn(tween(250))) togetherWith (slideOutOfContainer(
 					towards = AnimatedContentTransitionScope.SlideDirection.Right,
-					animationSpec = tween(220, easing = FastOutSlowInEasing)
+					animationSpec = tween(220, easing = FastOutSlowInEasing),
 				) + fadeOut(tween(190)))
 			}
 		},
 	) { step ->
 		when (step) {
 			CreateFirstAlarmStep.Picker -> {
-				NewAlarmScreen(
-					alarmSetProceed = onAlarmSetProceed,
+				AlarmPickerScreen(
 					viewModel = alarmPickerViewModel,
-					onNavigateToSoundList = {
-						currentStep = CreateFirstAlarmStep.SoundList
-					},
-					onNavigateToMissionList = {
-						currentStep = CreateFirstAlarmStep.MissionList
-					},
-					settingAlarmCancelled = onCancelled,
-					onShowPaywall = onShowPaywall,
-					showTopBar = false,
-					cancelLabel = stringResource(R.string.alarm_picker_previous),
+					navigation = pickerNavigation,
+					displayConfig = pickerDisplayConfig,
 				)
 			}
 
@@ -122,14 +134,10 @@ fun CreateFirstAlarmScreen(
 					alarmPickerViewModel,
 					previewingUri = previewing?.soundUri,
 					selectedUri = selected?.soundUri,
-					onBack = {
-						currentStep = CreateFirstAlarmStep.Picker
-					},
-					onProceed = { sound ->
-						alarmPickerViewModel.onAlarmSoundSelected(sound)
-					},
+					onBack = { currentStep = CreateFirstAlarmStep.Picker },
+					onProceed = alarmPickerViewModel::onAlarmSoundSelected,
 					showTopBar = false,
-					onShowPaywall = onShowPaywall
+					onShowPaywall = onShowPaywall,
 				)
 			}
 
@@ -137,22 +145,12 @@ fun CreateFirstAlarmScreen(
 				val pickerState by alarmPickerViewModel.uiState.collectAsStateWithLifecycle()
 				val lockedMissions by alarmPickerViewModel.lockedMissions.collectAsStateWithLifecycle()
 				AlarmMissionListScreen(
-					onBack = {
-						currentStep = CreateFirstAlarmStep.Picker
-					},
-					onTrackEvent = { event, props -> alarmPickerViewModel.captureEvent(event, props) },
+					onBack = { currentStep = CreateFirstAlarmStep.Picker },
+					onTrackEvent = alarmPickerViewModel::captureEvent,
 					initialMission = pickerState.alarmData.mission,
 					onConfirmMission = alarmPickerViewModel::onMissionSelected,
 					showTopBar = false,
-					gating = MissionSelectionGating(
-						premiumMissions = lockedMissions,
-						paywallTriggerType = pickerState.paywallTriggerType,
-						onConsumePaywallTrigger = alarmPickerViewModel::consumePaywallTrigger,
-						onShowPaywall = onShowPaywall,
-						isSelectionCompleted = pickerState.isMissionSelectionCompleted,
-						onConsumeSelectionCompleted = alarmPickerViewModel::consumeMissionSelectionCompleted,
-						onClearPendingMission = alarmPickerViewModel::clearPendingMission,
-					),
+					gating = buildMissionSelectionGating(pickerState, lockedMissions, alarmPickerViewModel, onShowPaywall),
 				)
 			}
 		}
