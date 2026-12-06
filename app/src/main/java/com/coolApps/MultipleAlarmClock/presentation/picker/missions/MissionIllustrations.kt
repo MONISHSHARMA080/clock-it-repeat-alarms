@@ -27,7 +27,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +60,7 @@ import kotlin.math.sin
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AlarmMission.expressiveBackdropShape(): Shape = when (this) {
+	AlarmMission.RANDOM -> MaterialShapes.VerySunny.toShape()
 	AlarmMission.SHAKE -> MaterialShapes.SoftBurst.toShape()
 	AlarmMission.TYPING -> MaterialShapes.Clover4Leaf.toShape()
 	AlarmMission.MATH -> MaterialShapes.Cookie6Sided.toShape()
@@ -67,7 +71,7 @@ fun AlarmMission.expressiveBackdropShape(): Shape = when (this) {
 
 @Composable
 fun AlarmMission.expressiveAccentContainerColor(): Color = when (this) {
-	AlarmMission.SHAKE, AlarmMission.STEPS -> MaterialTheme.colorScheme.primaryContainer
+	AlarmMission.RANDOM, AlarmMission.SHAKE, AlarmMission.STEPS -> MaterialTheme.colorScheme.primaryContainer
 	AlarmMission.TYPING, AlarmMission.ITEM_HUNT -> MaterialTheme.colorScheme.secondaryContainer
 	AlarmMission.MATH, AlarmMission.PUSH_UPS -> MaterialTheme.colorScheme.tertiaryContainer
 }
@@ -79,6 +83,7 @@ fun MissionIllustration(
 	modifier: Modifier = Modifier
 ) {
 	when (mission) {
+		AlarmMission.RANDOM -> RandomMissionIllustration(isSelected = isSelected, modifier = modifier)
 		AlarmMission.SHAKE -> ShakeMissionIllustration(isSelected = isSelected, modifier = modifier)
 		AlarmMission.TYPING -> TypingMissionIllustration(isSelected = isSelected, modifier = modifier)
 		AlarmMission.MATH -> MathMissionIllustration(isSelected = isSelected, modifier = modifier)
@@ -790,5 +795,68 @@ private fun PushUpsMissionIllustration(
 			radius = 6.dp.toPx(),
 			center = headCenter
 		)
+	}
+}
+
+private const val RANDOM_CARD_BASE_TILT = 12f
+private const val RANDOM_CARD_TILT_FACTOR = 0.4f
+private const val RANDOM_CARD_BOB_DP = 3f
+private const val RANDOM_CARD_TILT_DEG = 6f
+
+@Composable
+private fun RandomMissionIllustration(
+	isSelected: Boolean,
+	modifier: Modifier = Modifier
+) {
+	val transition = rememberInfiniteTransition(label = "random_mission")
+	val floatPhaseState = transition.animateFloat(
+		initialValue = 0f,
+		targetValue = (2f * PI).toFloat(),
+		animationSpec = infiniteRepeatable(
+			animation = tween(durationMillis = 2400, easing = LinearEasing),
+			repeatMode = RepeatMode.Restart
+		),
+		label = "random_float_phase"
+	)
+	val cardColor = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceContainerHigh
+	val accentCards = listOf(
+		Triple(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f), -1f, (-10).dp to (-4).dp),
+		Triple(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f), 1f, 10.dp to 4.dp),
+	)
+	Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+		accentCards.forEach { (color, direction, offset) ->
+			Surface(
+				shape = RoundedCornerShape(16.dp),
+				color = color,
+				modifier = Modifier
+					.size(48.dp)
+					.offset(x = offset.first, y = offset.second)
+					.graphicsLayer {
+						val tilt = sin(floatPhaseState.value.toDouble()).toFloat() * RANDOM_CARD_TILT_DEG
+						rotationZ = direction * (RANDOM_CARD_BASE_TILT + tilt * RANDOM_CARD_TILT_FACTOR)
+					}
+			) {}
+		}
+		Surface(
+			shape = RoundedCornerShape(18.dp),
+			color = cardColor,
+			tonalElevation = 2.dp,
+			modifier = Modifier
+				.size(54.dp)
+				.graphicsLayer {
+					val wave = sin(floatPhaseState.value.toDouble()).toFloat()
+					translationY = (wave * RANDOM_CARD_BOB_DP).dp.toPx()
+					rotationZ = wave * RANDOM_CARD_TILT_DEG
+				}
+		) {
+			Box(contentAlignment = Alignment.Center) {
+				Icon(
+					imageVector = Icons.Rounded.Shuffle,
+					contentDescription = null,
+					tint = MaterialTheme.colorScheme.primary,
+					modifier = Modifier.size(28.dp)
+				)
+			}
+		}
 	}
 }

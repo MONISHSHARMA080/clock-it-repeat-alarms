@@ -10,6 +10,7 @@ import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.domain.mission.ShakeDetector
 import com.coolApps.MultipleAlarmClock.domain.mission.generateMathProblems
 import com.coolApps.MultipleAlarmClock.domain.mission.isTypingMatch
+import com.coolApps.MultipleAlarmClock.domain.mission.resolveForRing
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -227,5 +228,103 @@ class AlarmRingingViewModelTest {
 			viewModel.onMathSubmit()
 		}
 		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.Dismissed)
+	}
+
+	@Test
+	fun randomMission_resolvesToConcreteMissionAndFallsBackWhenSensorUnavailable() = runTest(testDispatcher) {
+		val repo: AlarmRepository = mockk {
+			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.RANDOM)
+		}
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { null },
+			TypingPhraseProvider { listOf("Rise and shine") },
+		)
+		viewModel.missionRandom = object : Random() {
+			private val values = intArrayOf(0, 1)
+			private var idx = 0
+			override fun nextBits(bitCount: Int): Int = 0
+			override fun nextInt(until: Int): Int = values.getOrElse(idx++) { 0 } % until
+		}
+
+		viewModel.loadAlarm(7, triggerTime = 1_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		runCurrent()
+		val firstRingState = viewModel.uiState.value
+		assertThat(
+			firstRingState is AlarmRingingUiState.MathMission ||
+				firstRingState is AlarmRingingUiState.TypingMission
+		).isTrue()
+
+		viewModel.loadAlarm(7, triggerTime = 1_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		runCurrent()
+		assertThat(viewModel.uiState.value).isEqualTo(firstRingState)
+	}
+
+	@Test
+	fun randomMission_fallsBackWhenShakeStreamCompletesImmediately() = runTest(testDispatcher) {
+		val repo: AlarmRepository = mockk {
+			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.RANDOM)
+		}
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { emptyFlow() },
+			TypingPhraseProvider { listOf("Rise and shine") },
+		)
+		viewModel.missionRandom = object : Random() {
+			private val values = intArrayOf(0, 0)
+			private var idx = 0
+			override fun nextBits(bitCount: Int): Int = 0
+			override fun nextInt(until: Int): Int = values.getOrElse(idx++) { 0 } % until
+		}
+
+		viewModel.loadAlarm(7, triggerTime = 1_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		runCurrent()
+		assertThat(
+			viewModel.uiState.value is AlarmRingingUiState.MathMission ||
+				viewModel.uiState.value is AlarmRingingUiState.TypingMission
+		).isTrue()
+	}
+
+	@Test
+	fun randomMission_picksConcreteMissionPerRingInSeries() = runTest(testDispatcher) {
+		val repo: AlarmRepository = mockk {
+			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.RANDOM)
+		}
+		val samples = MutableSharedFlow<AccelSample>()
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { samples },
+			TypingPhraseProvider { listOf("Rise and shine") },
+		)
+		viewModel.missionRandom = object : Random() {
+			private val picks = intArrayOf(0, 1, 2)
+			private var idx = 0
+			override fun nextBits(bitCount: Int): Int = 0
+			override fun nextInt(until: Int): Int = picks.getOrElse(idx++) { 0 } % until
+		}
+
+		viewModel.loadAlarm(7, triggerTime = 1_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		runCurrent()
+		assertThat(viewModel.uiState.value).isInstanceOf(AlarmRingingUiState.ShakeMission::class.java)
+
+		viewModel.loadAlarm(7, triggerTime = 301_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		runCurrent()
+		assertThat(viewModel.uiState.value).isInstanceOf(AlarmRingingUiState.MathMission::class.java)
+
+		viewModel.loadAlarm(7, triggerTime = 601_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		runCurrent()
+		assertThat(viewModel.uiState.value).isInstanceOf(AlarmRingingUiState.TypingMission::class.java)
+	}
+
+	@Test
+	fun resolveForRing_neverReturnsRandomAndRespectsExclusions() {
+		repeat(25) { seed ->
+			val resolved = MissionType.RANDOM.resolveForRing(Random(seed), exclude = setOf(MissionType.SHAKE))
+			assertThat(resolved).isIn(listOf(MissionType.MATH, MissionType.TYPING))
+		}
+		assertThat(MissionType.SHAKE.resolveForRing(Random(0), exclude = setOf(MissionType.SHAKE)))
+			.isEqualTo(MissionType.SHAKE)
+		assertThat(MissionType.RANDOM.resolveForRing(Random(0), exclude = MissionType.playableMissions.toSet()))
+			.isIn(MissionType.playableMissions)
 	}
 }

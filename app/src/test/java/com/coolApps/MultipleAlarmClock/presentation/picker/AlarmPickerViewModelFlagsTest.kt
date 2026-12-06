@@ -13,7 +13,9 @@ import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 import com.coolApps.MultipleAlarmClock.domain.usecase.DeleteAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
 import com.coolApps.MultipleAlarmClock.util.Analytics
+import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.util.FeatureFlagsData
+import com.coolApps.MultipleAlarmClock.util.parseFreeMissionsPayload
 import com.google.common.truth.Truth.assertThat
 import io.mockk.Runs
 import io.mockk.every
@@ -56,8 +58,9 @@ class AlarmPickerViewModelFlagsTest {
 	)
 
 	private fun createViewModel(
-		isSnoozePremium: Boolean,
-		isSoundPickerPremium: Boolean,
+		isSnoozePremium: Boolean = false,
+		isSoundPickerPremium: Boolean = false,
+		freeMissions: Set<MissionType> = MissionType.entries.toSet(),
 		premium: MutableStateFlow<Boolean> = MutableStateFlow(false),
 	): Harness {
 		val context: Context = ApplicationProvider.getApplicationContext()
@@ -66,6 +69,7 @@ class AlarmPickerViewModelFlagsTest {
 				FeatureFlagsData(
 					isSnoozePremium = isSnoozePremium,
 					isSoundPickerPremium = isSoundPickerPremium,
+					freeMissions = freeMissions,
 				)
 			)
 			every { captureEvent(any(), any()) } just Runs
@@ -239,5 +243,133 @@ class AlarmPickerViewModelFlagsTest {
 		assertThat(state.alarmData.sound).isEqualTo(sound.soundUri.toString())
 		assertThat(state.pendingSound).isNull()
 		assertThat(state.paywallTriggerType).isNull()
+	}
+
+	@Test
+	fun `random and shake free while math and typing require premium`() {
+		val harness = createViewModel(freeMissions = setOf(MissionType.RANDOM, MissionType.SHAKE))
+
+		assertThat(harness.viewModel.lockedMissions.value)
+			.containsExactly(MissionType.MATH, MissionType.TYPING)
+
+		harness.viewModel.onMissionSelected(MissionType.RANDOM)
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.RANDOM)
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isNull()
+		assertThat(harness.viewModel.uiState.value.isMissionSelectionCompleted).isTrue()
+		harness.viewModel.consumeMissionSelectionCompleted()
+
+		harness.viewModel.onMissionSelected(MissionType.SHAKE)
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.SHAKE)
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isNull()
+
+		harness.viewModel.onMissionSelected(MissionType.MATH)
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isEqualTo(PaywallTriggerType.PremiumFeature)
+		assertThat(harness.viewModel.uiState.value.pendingMission).isEqualTo(MissionType.MATH)
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.SHAKE)
+	}
+
+	@Test
+	fun `only random free gates shake math and typing`() {
+		val harness = createViewModel(freeMissions = setOf(MissionType.RANDOM))
+
+		harness.viewModel.onMissionSelected(MissionType.SHAKE)
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isEqualTo(PaywallTriggerType.PremiumFeature)
+		assertThat(harness.viewModel.uiState.value.pendingMission).isEqualTo(MissionType.SHAKE)
+
+		harness.viewModel.consumePaywallTrigger()
+		harness.viewModel.onMissionSelected(MissionType.RANDOM)
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.RANDOM)
+		assertThat(harness.viewModel.uiState.value.pendingMission).isNull()
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isNull()
+	}
+
+	@Test
+	fun `only math free gates random shake and typing and pending applies on unlock`() {
+		val harness = createViewModel(freeMissions = setOf(MissionType.MATH))
+
+		harness.viewModel.onMissionSelected(MissionType.MATH)
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.MATH)
+
+		harness.viewModel.onMissionSelected(MissionType.TYPING)
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isEqualTo(PaywallTriggerType.PremiumFeature)
+		assertThat(harness.viewModel.uiState.value.pendingMission).isEqualTo(MissionType.TYPING)
+
+		harness.premium.value = true
+		val state = harness.viewModel.uiState.value
+		assertThat(state.alarmData.mission).isEqualTo(MissionType.TYPING)
+		assertThat(state.pendingMission).isNull()
+		assertThat(state.paywallTriggerType).isNull()
+		assertThat(state.isMissionSelectionCompleted).isTrue()
+		assertThat(harness.viewModel.lockedMissions.value).isEmpty()
+	}
+
+	@Test
+	fun `premium user can select paywalled mission immediately`() {
+		val harness = createViewModel(freeMissions = setOf(MissionType.RANDOM))
+		harness.premium.value = true
+
+		assertThat(harness.viewModel.lockedMissions.value).isEmpty()
+		harness.viewModel.onMissionSelected(MissionType.MATH)
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.MATH)
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isNull()
+		assertThat(harness.viewModel.uiState.value.isMissionSelectionCompleted).isTrue()
+	}
+
+	@Test
+	fun `abandoned pending mission does not overwrite selection when premium unlocks later`() {
+		val harness = createViewModel(freeMissions = setOf(MissionType.RANDOM))
+
+		harness.viewModel.onMissionSelected(MissionType.MATH)
+		assertThat(harness.viewModel.uiState.value.pendingMission).isEqualTo(MissionType.MATH)
+		harness.viewModel.consumePaywallTrigger()
+
+		harness.viewModel.onMissionSelected(MissionType.RANDOM)
+		harness.viewModel.consumeMissionSelectionCompleted()
+		assertThat(harness.viewModel.uiState.value.pendingMission).isNull()
+
+		harness.premium.value = true
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.RANDOM)
+		assertThat(harness.viewModel.uiState.value.isMissionSelectionCompleted).isFalse()
+
+		harness.premium.value = false
+		harness.viewModel.onMissionSelected(MissionType.TYPING)
+		harness.viewModel.clearPendingMission()
+		harness.premium.value = true
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.RANDOM)
+		assertThat(harness.viewModel.uiState.value.isMissionSelectionCompleted).isFalse()
+	}
+
+	@Test
+	fun `clearing mission is always free even when all missions are premium`() {
+		val harness = createViewModel(freeMissions = emptySet())
+		harness.viewModel.onMissionSelected(null)
+		assertThat(harness.viewModel.uiState.value.alarmData.mission).isNull()
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isNull()
+		assertThat(harness.viewModel.uiState.value.isMissionSelectionCompleted).isTrue()
+	}
+
+	@Test
+	fun `parseFreeMissionsPayload handles list string map json array and fallback payloads`() {
+		assertThat(parseFreeMissionsPayload(listOf("random", "shake")))
+			.containsExactly(MissionType.RANDOM, MissionType.SHAKE)
+		assertThat(parseFreeMissionsPayload(emptyList<String>())).isEmpty()
+		assertThat(parseFreeMissionsPayload("math, typing"))
+			.containsExactly(MissionType.MATH, MissionType.TYPING)
+		assertThat(parseFreeMissionsPayload(" Random , SHAKE , unknown "))
+			.containsExactly(MissionType.RANDOM, MissionType.SHAKE)
+		assertThat(parseFreeMissionsPayload("""["random", "shake"]"""))
+			.containsExactly(MissionType.RANDOM, MissionType.SHAKE)
+		assertThat(parseFreeMissionsPayload("[]")).isEmpty()
+		assertThat(parseFreeMissionsPayload("")).isEmpty()
+		assertThat(parseFreeMissionsPayload("unrecognized_only")).isNull()
+		assertThat(parseFreeMissionsPayload(mapOf("random" to true, "shake" to false, "math" to true)))
+			.containsExactly(MissionType.RANDOM, MissionType.MATH)
+		assertThat(parseFreeMissionsPayload(mapOf("free_missions" to listOf("random"))))
+			.containsExactly(MissionType.RANDOM)
+		assertThat(parseFreeMissionsPayload(mapOf("free" to listOf("math"))))
+			.containsExactly(MissionType.MATH)
+		assertThat(parseFreeMissionsPayload(42)).isNull()
+		assertThat(parseFreeMissionsPayload(true)).isNull()
+		assertThat(parseFreeMissionsPayload(null)).isNull()
 	}
 }
