@@ -72,19 +72,11 @@ class AndroidAlarmScheduler(
 		return Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
 		) {
-			val currentTime = System.currentTimeMillis()
-			alarm.alarmTimeSequence()
-				.dropWhile { it < currentTime }
-				.take(MAX_CANCEL_ATTEMPTS)
-				.forEach { alarmIterVal ->
-					val intent = intentAsAlarmActionData(
-						alarmData = alarm,
-						alarmTriggerTime = alarmIterVal,
-						receiverClass = AlarmReceiver::class.java,
-					)
-					cancelPendingIntentReceiver(intent, alarm.id)
-					cancelPendingIntentReceiver(intent, alarmIterVal.toInt())
-				}
+			val receiverIntent = Intent(ALARM_ACTION).setClass(context, AlarmReceiver::class.java)
+			cancelPendingIntentReceiver(receiverIntent, alarm.id)
+
+			val infoIntent = Intent(ALARM_ACTION).setClass(context, AlarmInfoNotification::class.java)
+			cancelPendingIntentReceiver(infoIntent, alarm.id)
 		}
 	}
 
@@ -112,7 +104,7 @@ class AndroidAlarmScheduler(
 			}
 			val pendingIntentForAlarmInfo = PendingIntent.getBroadcast(
 				context,
-				alarmTriggerTime.toInt(),
+				alarmData.id,
 				intentForAlarmMetaData,
 				PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
 			)
@@ -130,7 +122,10 @@ class AndroidAlarmScheduler(
 			baseIntent,
 			PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
 		)
-		pendingIntent?.let { alarmManager.cancel(it) }
+		pendingIntent?.let { intentToCancel ->
+			alarmManager.cancel(intentToCancel)
+			intentToCancel.cancel()
+		}
 	}
 
 	private fun intentAsAlarmActionData(
@@ -152,9 +147,5 @@ class AndroidAlarmScheduler(
 		intent.putExtra("intentData", intentData)
 		intent.putExtra("alarmIdInDb", alarmData.id)
 		return intent
-	}
-
-	private companion object {
-		const val MAX_CANCEL_ATTEMPTS = 5
 	}
 }

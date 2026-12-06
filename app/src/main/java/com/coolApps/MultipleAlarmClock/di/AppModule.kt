@@ -18,7 +18,6 @@ import com.coolApps.MultipleAlarmClock.data.local.MIGRATION_5_6
 import com.coolApps.MultipleAlarmClock.data.local.MIGRATION_6_7
 import com.coolApps.MultipleAlarmClock.data.preferences.Settings
 import com.coolApps.MultipleAlarmClock.data.preferences.SettingsSerializer
-import com.coolApps.MultipleAlarmClock.util.Analytics
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
@@ -41,6 +40,10 @@ annotation class IoDispatcher
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class DefaultDispatcher
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MainDispatcher
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -68,7 +71,7 @@ object StorageModule {
 		return DataStoreFactory.create(
 			serializer = SettingsSerializer,
 			produceFile = { context.dataStoreFile("user_settings.pb") },
-			corruptionHandler = ReplaceFileCorruptionHandler { Settings.getDefaultInstance() },
+			corruptionHandler = ReplaceFileCorruptionHandler { SettingsSerializer.defaultValue },
 		)
 	}
 }
@@ -83,15 +86,6 @@ object AppModule {
 	@Provides
 	fun provideAlarmManager(@ApplicationContext context: Context): AlarmManager {
 		return context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-	}
-
-	@Provides
-	@SingleIn(AppScope::class)
-	fun provideAnalytics(
-		@ApplicationContext context: Context,
-		settingsDataStore: DataStore<Settings>,
-	): Analytics {
-		return Analytics(context, settingsDataStore)
 	}
 }
 
@@ -109,6 +103,12 @@ object DispatcherModule {
 	@Suppress("InjectDispatcher")
 	fun provideDefaultDispatcher(): CoroutineDispatcher =
 		Dispatchers.Default
+
+	@Provides
+	@MainDispatcher
+	@Suppress("InjectDispatcher")
+	fun provideMainDispatcher(): CoroutineDispatcher =
+		Dispatchers.Main
 
 	@Provides
 	@SingleIn(AppScope::class)
