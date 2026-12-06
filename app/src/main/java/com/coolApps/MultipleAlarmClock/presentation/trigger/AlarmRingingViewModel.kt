@@ -12,6 +12,7 @@ import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.domain.mission.ShakeDetector
 import com.coolApps.MultipleAlarmClock.domain.mission.generateMathProblems
 import com.coolApps.MultipleAlarmClock.domain.mission.isTypingMatch
+import com.coolApps.MultipleAlarmClock.domain.mission.resolveForRing
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.minutes
 
 internal const val MAX_MATH_INPUT_LENGTH = 6
@@ -40,6 +42,8 @@ class AlarmRingingViewModel(
 
 	private val _uiState = MutableStateFlow<AlarmRingingUiState>(AlarmRingingUiState.Loading)
 	val uiState: StateFlow<AlarmRingingUiState> = _uiState.asStateFlow()
+
+	internal var missionRandom: Random = Random.Default
 
 	private var loadedRingKey: Pair<Int, Long>? = null
 	private var loadJob: Job? = null
@@ -79,26 +83,26 @@ class AlarmRingingViewModel(
 		mission: MissionType?,
 		message: String,
 	) {
-		when (mission) {
+		val resolved = mission?.resolveForRing(random = missionRandom)
+		when (resolved) {
 			null -> _uiState.value = AlarmRingingUiState.NormalRinging(message)
-			MissionType.SHAKE -> startShakeMission(message)
-			MissionType.MATH -> startMathMission(message)
+			MissionType.SHAKE -> startShakeMission(message = message, allowRandomFallback = mission == MissionType.RANDOM)
+			MissionType.MATH -> {
+				mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS)
+				_uiState.value = AlarmRingingUiState.MathMission(
+					message = message,
+					currentProblemIndex = 0,
+					totalProblems = mathProblems.size,
+					expression = mathProblems.first().expression,
+				)
+			}
 			MissionType.TYPING -> startTypingMission(message)
+			MissionType.RANDOM -> _uiState.value = AlarmRingingUiState.NormalRinging(message)
 		}
 	}
 
-	private fun startMathMission(message: String) {
-		mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS)
-		_uiState.value = AlarmRingingUiState.MathMission(
-			message = message,
-			currentProblemIndex = 0,
-			totalProblems = mathProblems.size,
-			expression = mathProblems.first().expression,
-		)
-	}
-
 	private fun startTypingMission(message: String) {
-		typingPhrases = typingPhraseProvider.phrases().shuffled().take(DEFAULT_TYPING_PHRASES)
+		typingPhrases = typingPhraseProvider.phrases().shuffled(missionRandom).take(DEFAULT_TYPING_PHRASES)
 		_uiState.value = if (typingPhrases.isEmpty()) {
 			AlarmRingingUiState.NormalRinging(message)
 		} else {
@@ -166,10 +170,13 @@ class AlarmRingingViewModel(
 		}
 	}
 
-	private fun startShakeMission(message: String) {
+	private fun startShakeMission(
+		message: String,
+		allowRandomFallback: Boolean,
+	) {
 		val samples = shakeSensorSource.accelerometerSamples()
 		if (samples == null) {
-			_uiState.value = AlarmRingingUiState.NormalRinging(message)
+			handleUnavailableShakeSensor(message = message, allowRandomFallback = allowRandomFallback)
 			return
 		}
 		_uiState.value = AlarmRingingUiState.ShakeMission(message, currentShakes = 0, targetShakes = DEFAULT_SHAKES)
@@ -186,8 +193,23 @@ class AlarmRingingViewModel(
 				}
 			}
 			if (_uiState.value is AlarmRingingUiState.ShakeMission) {
-				_uiState.value = AlarmRingingUiState.NormalRinging(message)
+				handleUnavailableShakeSensor(message = message, allowRandomFallback = allowRandomFallback)
 			}
+		}
+	}
+
+	private fun handleUnavailableShakeSensor(
+		message: String,
+		allowRandomFallback: Boolean,
+	) {
+		if (allowRandomFallback) {
+			val fallbackMission = MissionType.RANDOM.resolveForRing(
+				random = missionRandom,
+				exclude = setOf(MissionType.SHAKE),
+			)
+			startMission(fallbackMission, message)
+		} else {
+			_uiState.value = AlarmRingingUiState.NormalRinging(message)
 		}
 	}
 

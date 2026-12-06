@@ -125,11 +125,19 @@ class AlarmActivity(
 				LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
 					isDeviceLocked = keyguardManager?.isKeyguardLocked == true
 				}
+				val ringingActions = remember(viewModel) {
+					AlarmActivity.RingingActions(
+						onStopNormalAlarm = viewModel::onStopNormalAlarm,
+						onMathInputChange = viewModel::onMathInputChanged,
+						onMathSubmit = viewModel::onMathSubmit,
+						onTypingInputChange = viewModel::onTypingInputChanged,
+					)
+				}
 				AlarmRingingContent(
 					uiState = uiState,
 					shouldShowAds = shouldShowBannerAds && !isDeviceLocked,
 					analytics = analytics,
-					viewModel = viewModel,
+					actions = ringingActions,
 				)
 			}
 		}
@@ -173,23 +181,67 @@ class AlarmActivity(
 		setShowWhenLocked(true)
 		setTurnScreenOn(true)
 	}
+
+	internal data class RingingActions(
+		val onStopNormalAlarm: () -> Unit,
+		val onMathInputChange: (String) -> Unit,
+		val onMathSubmit: () -> Unit,
+		val onTypingInputChange: (String) -> Unit,
+	)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AlarmRingingContent(
 	uiState: AlarmRingingUiState,
 	shouldShowAds: Boolean,
 	analytics: Analytics,
-	viewModel: AlarmRingingViewModel,
+	actions: AlarmActivity.RingingActions,
 ) {
-	when (uiState) {
+	val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+	val enterEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+	val exitEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
+	AnimatedContent(
+		targetState = uiState,
+		contentKey = { state -> state::class },
+		transitionSpec = {
+			val enter = fadeIn(animationSpec = enterEffectsSpec) + scaleIn(
+				initialScale = 0.94f,
+				animationSpec = spatialSpec,
+			)
+			val exit = fadeOut(animationSpec = exitEffectsSpec)
+			enter togetherWith exit
+		},
+		label = "alarmRingingStateTransition",
+		modifier = Modifier
+			.fillMaxSize()
+			.background(MaterialTheme.colorScheme.surface),
+	) { state ->
+		AlarmRingingStage(
+			state = state,
+			shouldShowAds = shouldShowAds,
+			analytics = analytics,
+			actions = actions,
+		)
+	}
+}
+
+@Composable
+private fun AlarmRingingStage(
+	state: AlarmRingingUiState,
+	shouldShowAds: Boolean,
+	analytics: Analytics,
+	actions: AlarmActivity.RingingActions,
+) {
+	when (state) {
 		AlarmRingingUiState.Loading,
 		AlarmRingingUiState.Dismissed -> Box(
 			Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
 		)
 		is AlarmRingingUiState.NormalRinging -> TimeDisplay(
-			onFinish = viewModel::onStopNormalAlarm,
-			message = uiState.message,
+			onFinish = actions.onStopNormalAlarm,
+			message = state.message,
 			shouldShowAds = shouldShowAds,
 			onAdLoaded = {
 				analytics.captureEvent(
@@ -215,15 +267,15 @@ private fun AlarmRingingContent(
 				)
 			},
 		)
-		is AlarmRingingUiState.ShakeMission -> ShakeMissionScreen(state = uiState)
+		is AlarmRingingUiState.ShakeMission -> ShakeMissionScreen(state = state)
 		is AlarmRingingUiState.MathMission -> MathMissionScreen(
-			state = uiState,
-			onInputChange = viewModel::onMathInputChanged,
-			onSubmit = viewModel::onMathSubmit,
+			state = state,
+			onInputChange = actions.onMathInputChange,
+			onSubmit = actions.onMathSubmit,
 		)
 		is AlarmRingingUiState.TypingMission -> TypingMissionScreen(
-			state = uiState,
-			onInputChange = viewModel::onTypingInputChanged,
+			state = state,
+			onInputChange = actions.onTypingInputChange,
 		)
 	}
 }
