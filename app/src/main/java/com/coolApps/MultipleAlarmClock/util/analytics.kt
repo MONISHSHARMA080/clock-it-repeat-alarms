@@ -6,6 +6,9 @@ import androidx.core.content.edit
 import androidx.datastore.core.DataStore
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.data.preferences.Settings
+import com.coolApps.MultipleAlarmClock.di.ApplicationContext
+import com.coolApps.MultipleAlarmClock.di.ApplicationScope
+import com.coolApps.MultipleAlarmClock.di.IoDispatcher
 import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.google.android.gms.appset.AppSet
 import com.google.android.gms.appset.AppSetIdInfo
@@ -16,13 +19,17 @@ import com.posthog.android.PostHogAndroid
 import com.posthog.android.PostHogAndroidConfig
 import com.posthog.logs.PostHogLogSeverity
 import com.revenuecat.purchases.Purchases
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 
@@ -50,12 +57,16 @@ object FeatureFlagKeys {
 	const val PUSH_NOTIFICATION_TIME_SLOT = "push_notification_time_slot"
 }
 
-
+@Inject
+@SingleIn(AppScope::class)
 class Analytics(
-		val context: Context,
-		private val settingsDataStore: DataStore<Settings>? = null,
-	){
+	@ApplicationContext val context: Context,
+	private val settingsDataStore: DataStore<Settings>,
+	@ApplicationScope private val coroutineScope: CoroutineScope,
+	@IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+) {
 	private var isFeatureFlagsLoaded = false
+
 	companion object {
 		const val POSTHOG_HOST = "https://us.i.posthog.com"
 
@@ -85,12 +96,10 @@ class Analytics(
 			BuildConfig.POSTHOG_API_KEY.isNotBlank() &&
 			!isRunningOnEmulator()
 
-	private val _featureFlagsData  = MutableStateFlow<FeatureFlagsData?>(null)
-	// null means not loaded
+	private val _featureFlagsData = MutableStateFlow<FeatureFlagsData?>(null)
 	val featureFlagsData: StateFlow<FeatureFlagsData?> = _featureFlagsData.asStateFlow()
 
 	var config: PostHogAndroidConfig? = null
-	val coroutineScope = CoroutineScope(Dispatchers.IO)
 
 	init {
 		logD("Analytics isEnabled=$isEnabled (debug=${BuildConfig.DEBUG}, skipPostHog=${BuildConfig.SKIP_POSTHOG}, keyPresent=${BuildConfig.POSTHOG_API_KEY.isNotBlank()}, emulator=${isRunningOnEmulator()})")
@@ -102,9 +111,9 @@ class Analytics(
 				captureScreenViews = true
 				personProfiles = PersonProfiles.ALWAYS
 				errorTrackingConfig.autoCapture = true
-				sessionReplayConfig.maskAllTextInputs = false
+				sessionReplayConfig.maskAllTextInputs = true
 				sessionReplayConfig.maskAllImages = false
-				sessionReplayConfig.captureLogcat = true
+				sessionReplayConfig.captureLogcat = BuildConfig.DEBUG
 				sessionReplay = true
 			}
 			PostHogAndroid.setup(context, postHogConfig)
@@ -113,16 +122,15 @@ class Analytics(
 			PostHog.onFeatureFlags(
 				PostHogFeatureFlagsCallback {
 					isFeatureFlagsLoaded = true
-					coroutineScope.launch {
+					coroutineScope.launch(ioDispatcher) {
 						loadFeatureFlagsFromPostHog()
 					}
 				}
 			)
-			coroutineScope.launch {
+			coroutineScope.launch(ioDispatcher) {
 				identifyAnonymousUser()
 			}
 		} else {
-			// Provide fallback default feature flags so app doesn't hang in debug / emulator
 			_featureFlagsData.value = FeatureFlagsData(
 				inAppReviewEnabled = false,
 				minAlarmsCreated = 3,
@@ -143,12 +151,11 @@ class Analytics(
 		if (!isEnabled) return null
 		val value = PostHog.getFeatureFlagResult(key, sendFeatureFlagEvent = isEnabled) ?: return null
 		return when (val payload = value.payload) {
-			is Number -> payload.toInt()   // remote config numbers come back as Double from JSON
+			is Number -> payload.toInt()
 			is String -> payload.toIntOrNull()
 			else -> null
 		}
 	}
-
 
 	private fun loadFeatureFlagsFromPostHog() {
 		if (!isEnabled) return
@@ -171,7 +178,8 @@ class Analytics(
 
 		logD("loading feature flags from PostHog: reviewEnabled=$enabled, minAlarms=$minAlarms, reviewCooldownDays=$cooldownDays, minDaysSinceInstall=$minDaysSinceInstall, feedbackEnabled=$feedbackEnabled, feedbackStartDay=$feedbackStartDay, feedbackCooldownDays=$feedbackCooldownDays, hardPaywall=$isHardPaywall, weeklyRepeatPremium=$isWeeklyRepeatPremium, snoozePremium=$isSnoozePremium, soundPickerPremium=$isSoundPickerPremium, customAlarmVolumePremium=$isCustomAlarmVolumePremium, bannerAdsEnabled=$isBannerAdsEnabled, interstitialAdsEnabled=$isInterstitialAdsEnabled")
 		if (minAlarms == null || cooldownDays == null || minDaysSinceInstall == null) {
-			this.captureEvent( "loading_featureFlags_failed",
+			this.captureEvent(
+				"loading_featureFlags_failed",
 				mapOf(
 					"minAlarms" to minAlarms.toString(),
 					"coolDownDays" to cooldownDays.toString(),
@@ -220,11 +228,6 @@ class Analytics(
 				FeatureFlagKeys.PUSH_NOTIFICATION_INACTIVE_DAYS
 			)?.toLong() ?: 3L
 
-		val cooldownDays =
-			getIntFeatureFlag(
-				FeatureFlagKeys.PUSH_NOTIFICATION_COOLDOWN_DAYS
-			)?.toLong() ?: 7L
-
 		val checkIntervalHours =
 			getIntFeatureFlag(
 				FeatureFlagKeys.PUSH_NOTIFICATION_INTERVAL_HOURS
@@ -233,29 +236,24 @@ class Analytics(
 		val slot =
 			getIntFeatureFlag(
 				FeatureFlagKeys.PUSH_NOTIFICATION_TIME_SLOT
-			)?: 3
+			) ?: 3
 
-
-		val timeSlot = when(slot){
-			1-> OfflineNotificationTimeSlot.Morning
-			2-> OfflineNotificationTimeSlot.Evening
-			else-> OfflineNotificationTimeSlot.Night
+		val timeSlot = when (slot) {
+			1 -> OfflineNotificationTimeSlot.Morning
+			2 -> OfflineNotificationTimeSlot.Evening
+			else -> OfflineNotificationTimeSlot.Night
 		}
 
 		return EngagementConfig(
 			enabled = enabled,
 			inactiveDays = inactiveDays,
-//			cooldownDays = cooldownDays,
 			checkIntervalHours = checkIntervalHours,
 			notificationTimeSlot = timeSlot
 		)
 	}
 
-	fun captureEvent(event: String, properties: Map<String, Any>): Unit {
-		if (!isEnabled) {
-//			logD("PostHog disabled: skipping captureEvent($event)")
-			return
-		}
+	fun captureEvent(event: String, properties: Map<String, Any>) {
+		if (!isEnabled) return
 		PostHog.capture(
 			event = event,
 			properties = properties
@@ -274,17 +272,16 @@ class Analytics(
 		}
 	}
 
-
 	fun setFcmToken(fid: String) {
 		if (!isEnabled) return
 		PostHog.capture(
 			event = "fcm_token_updated",
 			properties = mapOf("fcm_token" to fid),
-			userProperties = mapOf("fcm_token" to fid) // maps to $set under the hood
+			userProperties = mapOf("fcm_token" to fid)
 		)
 	}
 
-	fun screen(screenName: String, properties: Map<String, Any>? = null){
+	fun screen(screenName: String, properties: Map<String, Any>? = null) {
 		if (!isEnabled) {
 			logD("PostHog disabled: skipping screen($screenName)")
 			return
@@ -292,60 +289,63 @@ class Analytics(
 		PostHog.screen(screenName, properties)
 	}
 
-	 fun identifyAnonymousUser() {
+	fun identifyAnonymousUser() {
+		if (!isEnabled) return
 
-		 if (!isEnabled) return
+		val prefs = context.getSharedPreferences("alarm_app_prefs", Context.MODE_PRIVATE)
 
-		 val prefs = context.getSharedPreferences("alarm_app_prefs", Context.MODE_PRIVATE)
+		AppSet.getClient(context).appSetIdInfo.addOnCompleteListener { task ->
+			val info = if (task.isSuccessful) task.result else null
 
-		 AppSet.getClient(context).appSetIdInfo.addOnCompleteListener { task ->
-			 val info = if (task.isSuccessful) task.result else null
+			val id: String = info?.id
+				?: prefs.getString("anonymous_user_id", null)
+				?: UUID.randomUUID().toString().also { newId ->
+					prefs.edit { putString("anonymous_user_id", newId) }
+				}
 
-			 // App Set ID if available, otherwise a persisted UUID fallback
-			 val id: String = info?.id
-				 ?: prefs.getString("anonymous_user_id", null)
-				 ?: UUID.randomUUID().toString().also { newId ->
-					 prefs.edit { putString("anonymous_user_id", newId) }
-				 }
+			coroutineScope.launch(ioDispatcher) {
+				val storedInstallMs = try {
+					settingsDataStore.data.first().installEpochTimeMs
+				} catch (e: IOException) {
+					logD("Failed to read installEpochTimeMs: ${e.message.orEmpty()}")
+					0L
+				}
+				val installEpochMs = if (storedInstallMs > 0L) storedInstallMs else getFirstInstallTimeMs(context)
+				val installedAtIso = if (installEpochMs > 0L) {
+					Instant.ofEpochMilli(installEpochMs).toString()
+				} else {
+					Instant.now().toString()
+				}
 
-			 coroutineScope.launch {
-				 val storedInstallMs = runCatching {
-					 settingsDataStore?.data?.first()?.installEpochTimeMs ?: 0L
-				 }.getOrDefault(0L)
-				 val installEpochMs = if (storedInstallMs > 0L) storedInstallMs else getFirstInstallTimeMs(context)
-				 val installedAtIso = if (installEpochMs > 0L) {
-					 Instant.ofEpochMilli(installEpochMs).toString()
-				 } else {
-					 Instant.now().toString()
-				 }
+				PostHog.identify(
+					distinctId = id,
+					userProperties = if (info != null) {
+						mapOf(
+							"app_set_id_scope" to if (info.scope == AppSetIdInfo.SCOPE_APP) "app" else "developer",
+							"id_source" to "app_set_id"
+						)
+					} else {
+						mapOf("id_source" to "uuid_fallback")
+					},
+					userPropertiesSetOnce = mapOf(
+						"installed_at" to installedAtIso
+					)
+				)
+				if (Purchases.isConfigured) {
+					val purchases = Purchases.sharedInstance
 
-				 PostHog.identify(
-					 distinctId = id,
-					 userProperties = if (info != null) mapOf(
-						 "app_set_id_scope" to if (info.scope == AppSetIdInfo.SCOPE_APP) "app" else "developer",
-						 "id_source" to "app_set_id"
-					 ) else mapOf("id_source" to "uuid_fallback"),
-					 userPropertiesSetOnce = mapOf(
-						 "installed_at" to installedAtIso
-					 )
-				 )
-				 // ---- RevenueCat link ----
-				 if (Purchases.isConfigured) {
-					 val purchases = Purchases.sharedInstance
+					purchases.setPostHogUserId(id)
 
-					 purchases.setPostHogUserId(id)
-
-					 // Past RC events were sent under RC's own ID, so merge that person into this one (once)
-					 val rcId = purchases.appUserID
-					 val aliasKey = "rc_aliased_$rcId"
-					 if (!prefs.getBoolean(aliasKey, false)) {
-						 PostHog.alias(rcId)
-						 prefs.edit { putBoolean(aliasKey, true) }
-					 }
-				 } else {
-					 logD("RevenueCat not configured, skipping link")
-				 }
-			 }
-		 }
+					val rcId = purchases.appUserID
+					val aliasKey = "rc_aliased_$rcId"
+					if (!prefs.getBoolean(aliasKey, false)) {
+						PostHog.alias(rcId)
+						prefs.edit { putBoolean(aliasKey, true) }
+					}
+				} else {
+					logD("RevenueCat not configured, skipping link")
+				}
+			}
+		}
 	}
 }
