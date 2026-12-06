@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +64,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -72,9 +72,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager.RevenueCatEntitlements
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
-import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEvent
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.CreateFirstAlarmScreen
@@ -86,10 +84,12 @@ import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.UserPr
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.UserStrugglesScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.components.PixelLockScreenPreviewScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.components.WakeUpTimeScreen
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OnboardingScreen4(
+	modifier: Modifier = Modifier,
 	startVariant: OnboardingStartVariant = OnboardingStartVariant.Direct,
 	onShowPaywall: (PaywallTriggerType) -> Unit = {},
 ) {
@@ -163,6 +163,7 @@ fun OnboardingScreen4(
 	)
 
 	Scaffold(
+		modifier = modifier,
 		topBar = {
 			if (currentRoute != Onboarding4Route.OnboardingPaywall) {
 				Row(
@@ -211,34 +212,34 @@ fun OnboardingScreen4(
 					rememberViewModelStoreNavEntryDecorator(),
 				),
 				transitionSpec = {
-					slideInHorizontally(stepSpatialSpec) { it } togetherWith
-						slideOutHorizontally(stepSpatialSpec) { -it }
+					slideInHorizontally(stepSpatialSpec) { fullWidth -> fullWidth } togetherWith
+						slideOutHorizontally(stepSpatialSpec) { fullWidth -> -fullWidth }
 				},
 				popTransitionSpec = {
-					slideInHorizontally(stepSpatialSpec) { -it } togetherWith
-						slideOutHorizontally(stepSpatialSpec) { it }
+					slideInHorizontally(stepSpatialSpec) { fullWidth -> -fullWidth } togetherWith
+						slideOutHorizontally(stepSpatialSpec) { fullWidth -> fullWidth }
 				},
 				predictivePopTransitionSpec = {
-					slideInHorizontally(stepSpatialSpec) { -it } togetherWith
-						slideOutHorizontally(stepSpatialSpec) { it }
+					slideInHorizontally(stepSpatialSpec) { fullWidth -> -fullWidth } togetherWith
+						slideOutHorizontally(stepSpatialSpec) { fullWidth -> fullWidth }
 				},
 				entryProvider = entryProvider {
 					entry<Onboarding4Route.Problem> {
 						ProblemScreen(
-							onButtonStateChange = { buttonState = it },
+							onButtonStateChange = { state -> buttonState = state },
 						)
 					}
 
 					entry<Onboarding4Route.Problem3> {
 						ProblemScreen3(
-							onButtonStateChange = { buttonState = it },
+							onButtonStateChange = { state -> buttonState = state },
 						)
 					}
 
 					entry<Onboarding4Route.UserStruggles> {
 						UserStrugglesScreen(
 							initialSelectedStruggles = uiState.selectedStruggles,
-							onButtonStateChange = { buttonState = it },
+							onButtonStateChange = { state -> buttonState = state },
 							onStrugglesSelected = viewModel::onStrugglesSelected,
 						)
 					}
@@ -246,7 +247,7 @@ fun OnboardingScreen4(
 					entry<Onboarding4Route.UserProfile> {
 						UserProfileScreen(
 							initialSelectedProfile = uiState.selectedProfile,
-							onButtonStateChange = { buttonState = it },
+							onButtonStateChange = { state -> buttonState = state },
 							onProfileSelected = viewModel::onProfileSelected,
 						)
 					}
@@ -257,7 +258,7 @@ fun OnboardingScreen4(
 							initialMinute = uiState.wakeUpMinute,
 							personalization = personalization,
 							onTimeChanged = viewModel::onWakeUpTimeChanged,
-							onButtonStateChange = { buttonState = it },
+							onButtonStateChange = { state -> buttonState = state },
 						)
 					}
 
@@ -272,7 +273,7 @@ fun OnboardingScreen4(
 							},
 							onShowPaywall = onShowPaywall,
 							editorMode = editorMode,
-							onBackOverrideChanged = { childBackOverride = it },
+							onBackOverrideChanged = { override -> childBackOverride = override },
 							onCancelled = onCancelled,
 						)
 					}
@@ -280,8 +281,9 @@ fun OnboardingScreen4(
 					entry<Onboarding4Route.AlarmPreview> {
 						PixelLockScreenPreviewScreen(
 							alarmData = uiState.alarmData,
+							alarmTimes = uiState.previewAlarmTimes,
 							personalization = personalization,
-							onButtonStateChange = { buttonState = it },
+							onButtonStateChange = { state -> buttonState = state },
 						)
 					}
 
@@ -292,7 +294,7 @@ fun OnboardingScreen4(
 						}
 						when (val billingOffering = onboardingOffering) {
 							OfferingState.Loading -> OfferingsPlaceholderScreen4(
-								onButtonStateChange = { buttonState = it },
+								onButtonStateChange = { state -> buttonState = state },
 							)
 							is OfferingState.Loaded -> {
 								val currentOffering = billingOffering.offering
@@ -300,7 +302,7 @@ fun OnboardingScreen4(
 									HardPaywallScreen(
 										offering = currentOffering,
 										onContinue = onContinue,
-										onButtonStateChange = { buttonState = it },
+										onButtonStateChange = { state -> buttonState = state },
 									)
 								} else {
 									LaunchedEffect(Unit) { skipPrePaywall() }
@@ -313,7 +315,6 @@ fun OnboardingScreen4(
 					}
 
 					entry<Onboarding4Route.OnboardingPaywall> {
-						var shouldRestoreAlarmOnFinish by remember { mutableStateOf(false) }
 						val hasPaywallOffering = (onboardingOffering as? OfferingState.Loaded)?.offering != null
 						val onBackPress = dropUnlessResumed {
 							navigateBack()
@@ -330,28 +331,13 @@ fun OnboardingScreen4(
 							is OfferingState.Loaded -> OnboardingPaywallScreen(
 								isHardPaywall = isHardPaywall,
 								onBackPress = onBackPress,
-								onFinished = {
-									viewModel.finishedOnboarding(
-										restoreAlarm = if (shouldRestoreAlarmOnFinish) uiState.alarmData else null,
-									)
-								},
+								onFinished = viewModel::finishedOnboarding,
 								offering = billingOffering.offering,
-								onEvent = { event ->
-									val unlockedPremium = when (event) {
-										is PaywallEvent.PurchaseCompleted -> true
-										is PaywallEvent.RestoreCompleted ->
-											event.customerInfo.entitlements[RevenueCatEntitlements.PREMIUM]?.isActive == true
-										else -> false
-									}
-									if (isHardPaywall && unlockedPremium) {
-										shouldRestoreAlarmOnFinish = true
-									}
-									viewModel.onPaywallEvent(event)
-								},
-								onButtonStateChange = { buttonState = it },
+								onEvent = viewModel::onPaywallEvent,
+								onButtonStateChange = { state -> buttonState = state },
 							)
 							OfferingState.Loading -> OfferingsPlaceholderScreen4(
-								onButtonStateChange = { buttonState = it },
+								onButtonStateChange = { state -> buttonState = state },
 							)
 							OfferingState.Failed -> {
 								LaunchedEffect(Unit) { viewModel.finishedOnboarding() }
@@ -467,8 +453,9 @@ private fun LockBadge4() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OfferingsPlaceholderScreen4(onButtonStateChange: (ButtonState) -> Unit) {
+	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
 	LaunchedEffect(Unit) {
-		onButtonStateChange(ButtonState.Hidden)
+		latestOnButtonStateChange(ButtonState.Hidden)
 	}
 	Box(
 		modifier = Modifier.fillMaxSize(),
