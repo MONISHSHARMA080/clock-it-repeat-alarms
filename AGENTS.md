@@ -6,7 +6,7 @@
 - If your assumptions about the solution differ significantly (>65%), stop and ask before proceeding — unless the user wouldn't know either.
 - Use the latest docs/APIs, not outdated ones.
 - Follow modern app architecture: layered + adaptive, unidirectional data flow (UDF) in all layers, UI state holders, coroutines/flows, DI best practices.
-- Never run git commands except to read files from older commits — no commits, pushes, or git config changes; the user handles those.
+
 
 ## Architecture
 
