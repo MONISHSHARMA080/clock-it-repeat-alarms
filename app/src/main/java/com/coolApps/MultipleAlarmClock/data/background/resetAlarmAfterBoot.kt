@@ -20,6 +20,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -43,8 +44,6 @@ class ResetAlarmAfterBoot(
 	}
 
 	override suspend fun doWork(): Result {
-		rescheduleTrialReminderIfNeeded()
-
 		val allAlarmsInDb = alarmRepository.getAllAlarms()
 		val enabledAlarms: List<AlarmData> = allAlarmsInDb.filter { it.isReadyToUse }
 
@@ -55,13 +54,15 @@ class ResetAlarmAfterBoot(
 				"allAlarmsInDb" to allAlarmsInDb.toString(),
 				"isPackageReplaced" to inputData.getBoolean("isPackageReplaced", false),
 				"isBootCompleted" to inputData.getBoolean("isBootCompleted", false),
+				"isTimeChanged" to inputData.getBoolean("isTimeChanged", false),
+				"isTimezoneChanged" to inputData.getBoolean("isTimezoneChanged", false),
 				"class" to "ResetAlarmAfterBoot",
 			)
 		)
 
 		val results = coroutineScope {
 			enabledAlarms.map { alarmData ->
-				async { rescheduleAlarm(alarmData) }
+				async { rescheduleAlarm(alarmData, disableOnFailure = false) }
 			}.awaitAll()
 		}
 		val hasError = results.any { it.isErr() }
@@ -74,17 +75,36 @@ class ResetAlarmAfterBoot(
 				}
 			)
 		}
-		return if (hasError) Result.failure() else Result.success()
+
+		rescheduleTrialReminderIfNeeded()
+
+		return when {
+			!hasError -> Result.success()
+			runAttemptCount < MAX_RETRIES -> Result.retry()
+			else -> Result.failure()
+		}
 	}
 
 	private suspend fun rescheduleTrialReminderIfNeeded() {
 		try {
 			val customerInfo = Purchases.sharedInstance.awaitCustomerInfo()
 			TrialReminderScheduler.scheduleIfOnTrial(applicationContext, customerInfo)
+		} catch (e: CancellationException) {
+			throw e
 		} catch (e: PurchasesException) {
-			Log.w("ResetAlarmAfterBoot", "Skipping trial reminder reschedule", e)
+			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
 		} catch (e: UninitializedPropertyAccessException) {
-			Log.w("ResetAlarmAfterBoot", "Skipping trial reminder reschedule", e)
+			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
+		} catch (e: IllegalStateException) {
+			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
+		} catch (e: SecurityException) {
+			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
 		}
+	}
+
+	private companion object {
+		const val TAG = "ResetAlarmAfterBoot"
+		const val SKIP_TRIAL_REMINDER_LOG = "Skipping trial reminder reschedule"
+		const val MAX_RETRIES = 3
 	}
 }

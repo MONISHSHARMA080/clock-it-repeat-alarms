@@ -1,7 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.onboarding.components
 
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
-
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,106 +32,130 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 
 data class StruggleOption(
-    val stringResId: Int,
-    val analyticsString: String
+	val stringResId: Int,
+	val analyticsString: String,
+)
+
+private val StruggleOptions = listOf(
+	StruggleOption(R.string.onboarding_struggle_waking_up, "Waking up on time"),
+	StruggleOption(R.string.onboarding_struggle_being_on_time, "Being on time"),
+	StruggleOption(R.string.onboarding_struggle_heavy_sleeper, "Heavy sleeper"),
+	StruggleOption(R.string.onboarding_struggle_ignoring_alarms, "Ignoring alarms"),
+	StruggleOption(R.string.onboarding_struggle_forgetting, "Forgetting things"),
+)
+
+private val StringSetSaver: Saver<Set<String>, ArrayList<String>> = Saver(
+	save = { ArrayList(it) },
+	restore = { it.toSet() },
 )
 
 @Composable
 fun UserStrugglesScreen(
-    onButtonStateChange: (ButtonState) -> Unit,
-    onStrugglesSelected: (Set<String>) -> Unit,
-    initialSelectedStruggles: Set<String> = emptySet(),
+	onButtonStateChange: (ButtonState) -> Unit,
+	onStrugglesSelected: (Set<String>) -> Unit,
+	modifier: Modifier = Modifier,
+	initialSelectedStruggles: Set<String> = emptySet(),
 ) {
+	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
+	val latestOnStrugglesSelected by rememberUpdatedState(onStrugglesSelected)
+
 	LaunchedEffect(Unit) {
-		onButtonStateChange(ButtonState.Enabled)
+		latestOnButtonStateChange(ButtonState.Enabled)
 	}
-	val struggles = listOf(
-        StruggleOption(R.string.onboarding_struggle_waking_up, "Waking up on time"),
-        StruggleOption(R.string.onboarding_struggle_being_on_time, "Being on time"),
-        StruggleOption(R.string.onboarding_struggle_heavy_sleeper, "Heavy sleeper"),
-        StruggleOption(R.string.onboarding_struggle_ignoring_alarms, "Ignoring alarms"),
-        StruggleOption(R.string.onboarding_struggle_forgetting, "Forgetting things"),
-    )
 
-    var selectedStruggles by remember { mutableStateOf(initialSelectedStruggles) }
+	var selectedStruggles by rememberSaveable(stateSaver = StringSetSaver) {
+		mutableStateOf(initialSelectedStruggles)
+	}
 
-    LaunchedEffect(selectedStruggles) {
-        onStrugglesSelected(selectedStruggles)
-    }
+	LaunchedEffect(selectedStruggles) {
+		latestOnStrugglesSelected(selectedStruggles)
+	}
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.height(32.dp))
-        Text(
-            text = stringResource(id = R.string.onboarding_struggles_title),
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(id = R.string.onboarding_struggles_subtitle),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(32.dp))
+	Column(
+		modifier = modifier
+			.fillMaxSize()
+			.padding(24.dp),
+		horizontalAlignment = Alignment.CenterHorizontally,
+	) {
+		Spacer(modifier = Modifier.height(32.dp))
+		Text(
+			text = stringResource(id = R.string.onboarding_struggles_title),
+			style = MaterialTheme.typography.headlineMedium,
+			textAlign = TextAlign.Center,
+		)
+		Spacer(modifier = Modifier.height(8.dp))
+		Text(
+			text = stringResource(id = R.string.onboarding_struggles_subtitle),
+			style = MaterialTheme.typography.bodyLarge,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+			textAlign = TextAlign.Center,
+		)
+		Spacer(modifier = Modifier.height(32.dp))
 
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 340.dp),
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 140.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            items(struggles) { option ->
-                val stringResId = option.stringResId
-                val analyticsString = option.analyticsString
-                val isSelected = selectedStruggles.contains(analyticsString)
-                val localizedText = stringResource(id = stringResId)
+		LazyVerticalGrid(
+			columns = GridCells.Adaptive(minSize = 340.dp),
+			modifier = Modifier.fillMaxWidth(),
+			contentPadding = PaddingValues(bottom = 140.dp),
+			horizontalArrangement = Arrangement.spacedBy(14.dp),
+			verticalArrangement = Arrangement.spacedBy(14.dp),
+		) {
+			items(
+				items = StruggleOptions,
+				key = { it.analyticsString },
+			) { option ->
+				val analyticsString = option.analyticsString
+				val isSelected = selectedStruggles.contains(analyticsString)
+				val localizedText = stringResource(id = option.stringResId)
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                    ),
-                    border = if (isSelected) null else androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    onClick = {
-                        selectedStruggles = if (isSelected) {
-                            selectedStruggles - analyticsString
-                        } else {
-                            selectedStruggles + analyticsString
-                        }
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = localizedText,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = null // handled by card click
-                        )
-                    }
-                }
-            }
-        }
-    }
+				Card(
+					modifier = Modifier.fillMaxWidth(),
+					shape = MaterialTheme.shapes.medium,
+					colors = CardDefaults.cardColors(
+						containerColor = if (isSelected) {
+							MaterialTheme.colorScheme.secondaryContainer
+						} else {
+							MaterialTheme.colorScheme.surface
+						},
+					),
+					border = if (isSelected) {
+						null
+					} else {
+						BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+					},
+					onClick = {
+						selectedStruggles = if (isSelected) {
+							selectedStruggles - analyticsString
+						} else {
+							selectedStruggles + analyticsString
+						}
+					},
+				) {
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(16.dp),
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						Text(
+							text = localizedText,
+							style = MaterialTheme.typography.bodyLarge,
+							color = if (isSelected) {
+								MaterialTheme.colorScheme.onSecondaryContainer
+							} else {
+								MaterialTheme.colorScheme.onSurface
+							},
+							modifier = Modifier.weight(1f),
+						)
+						Checkbox(
+							checked = isSelected,
+							onCheckedChange = null,
+						)
+					}
+				}
+			}
+		}
+	}
 }

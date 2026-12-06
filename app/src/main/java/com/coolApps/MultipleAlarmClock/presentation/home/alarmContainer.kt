@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -67,9 +68,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,20 +78,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewFontScale
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
@@ -102,6 +102,7 @@ import com.coolApps.MultipleAlarmClock.presentation.ads.AlarmListBannerAdCard
 import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.util.AppUpdateChecker
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
+import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
 import com.google.android.play.core.install.model.ActivityResult
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
@@ -113,19 +114,25 @@ import com.google.android.play.core.ktx.isImmediateUpdateAllowed
 import com.google.android.play.core.ktx.launchReview
 import com.google.android.play.core.ktx.requestReview
 import com.google.android.play.core.ktx.updatePriority
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import java.util.Calendar
-
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable fun AlarmContainer(
+@Composable
+fun AlarmContainer(
 	onNavigateToEdit: (AlarmData) -> Unit,
 	onNavigateToCreate: () -> Unit,
 	onNavigateToSettings: () -> Unit,
 	sharedTransitionScope: SharedTransitionScope,
-	animatedVisibilityScope: AnimatedVisibilityScope
+	animatedVisibilityScope: AnimatedVisibilityScope,
+	modifier: Modifier = Modifier,
 ) {
 	val alarmContainerViewModel: AlarmContainerViewModel = metroViewModel()
 	val snackBarHostState = remember { SnackbarHostState() }
@@ -148,13 +155,17 @@ import java.util.Calendar
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val layoutDirection = LocalLayoutDirection.current
 
-	val todayStartMs = remember {
-		Calendar.getInstance().apply {
-			set(Calendar.HOUR_OF_DAY, 0)
-			set(Calendar.MINUTE, 0)
-			set(Calendar.SECOND, 0)
-			set(Calendar.MILLISECOND, 0)
-		}.timeInMillis
+	var todayStartMs by remember { mutableLongStateOf(currentDayStartMillis()) }
+	LifecycleResumeEffect(Unit) {
+		todayStartMs = currentDayStartMillis()
+		onPauseOrDispose {}
+	}
+	LaunchedEffect(todayStartMs) {
+		val now = ZonedDateTime.now()
+		val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+		val delayMs = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
+		delay(delayMs)
+		todayStartMs = currentDayStartMillis()
 	}
 
 	LaunchedEffect(inAppReviewState) {
@@ -202,15 +213,18 @@ import java.util.Calendar
 			.map { it.toAppUpdateState() }
 			.onEach { state ->
 				if (state is AppUpdateState.Available) {
-					alarmContainerViewModel.captureEvent("app_update_available", mapOf(
-						"staleness_days" to (state.stalenessDays ?: -1),
-						"update_priority" to state.updatePriority,
-					))
+					alarmContainerViewModel.captureEvent(
+						"app_update_available",
+						mapOf(
+							"staleness_days" to (state.stalenessDays ?: -1),
+							"update_priority" to state.updatePriority,
+						),
+					)
 				}
 			}
 	}.collectAsStateWithLifecycle(initialValue = AppUpdateState.Idle)
 	val updateLauncher = rememberLauncherForActivityResult(
-		ActivityResultContracts.StartIntentSenderForResult()
+		ActivityResultContracts.StartIntentSenderForResult(),
 	) { result ->
 		val outcome = when (result.resultCode) {
 			Activity.RESULT_OK -> "accepted"
@@ -232,12 +246,15 @@ import java.util.Calendar
 				appUpdateChecker.startFlexibleUpdate(available.info, updateLauncher)
 			}
 			updateFlowStarted = started
-			alarmContainerViewModel.captureEvent("app_update_prompt_started", mapOf(
-				"type" to if (isImmediate) "immediate" else "flexible",
-				"started" to started,
-				"staleness_days" to (available.stalenessDays ?: -1),
-				"update_priority" to available.updatePriority,
-			))
+			alarmContainerViewModel.captureEvent(
+				"app_update_prompt_started",
+				mapOf(
+					"type" to if (isImmediate) "immediate" else "flexible",
+					"started" to started,
+					"staleness_days" to (available.stalenessDays ?: -1),
+					"update_priority" to available.updatePriority,
+				),
+			)
 		}
 	}
 
@@ -268,10 +285,40 @@ import java.util.Calendar
 			}
 		}
 	}
+	val onBannerAdLoaded = remember(alarmContainerViewModel) {
+		{
+			alarmContainerViewModel.analytics.captureEvent(
+				"ad_banner_loaded",
+				mapOf("placement" to AdManager.PLACEMENT_HOME_LIST, "ad_format" to "banner"),
+			)
+		}
+	}
+	val onBannerAdImpression = remember(alarmContainerViewModel) {
+		{
+			alarmContainerViewModel.analytics.captureEvent(
+				"ad_banner_impression",
+				mapOf("placement" to AdManager.PLACEMENT_HOME_LIST, "ad_format" to "banner"),
+			)
+		}
+	}
+	val onBannerAdFailedToLoad = remember(alarmContainerViewModel) {
+		{ error: LoadAdError ->
+			alarmContainerViewModel.analytics.captureEvent(
+				"ad_banner_load_failed",
+				mapOf(
+					"placement" to AdManager.PLACEMENT_HOME_LIST,
+					"ad_format" to "banner",
+					"error_code" to error.code.name,
+					"error_message" to error.message,
+				),
+			)
+		}
+	}
 	val itemFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 	val itemPlacementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
 
 	Scaffold(
+		modifier = modifier,
 		containerColor = colorScheme.surface,
 		contentWindowInsets = WindowInsets.safeDrawing,
 		topBar = {
@@ -281,19 +328,19 @@ import java.util.Calendar
 					.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
 					.padding(end = 10.dp, top = 8.dp, bottom = 8.dp),
 				horizontalArrangement = Arrangement.End,
-				verticalAlignment = Alignment.CenterVertically
+				verticalAlignment = Alignment.CenterVertically,
 			) {
 				val settingsInteractionSource = remember { MutableInteractionSource() }
 				val isSettingsPressed by settingsInteractionSource.collectIsPressedAsState()
 				val settingsCorner by animateDpAsState(
 					targetValue = if (isSettingsPressed) 10.dp else 16.dp,
 					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-					label = "settingsCorner"
+					label = "settingsCorner",
 				)
 				val settingsScale by animateFloatAsState(
 					targetValue = if (isSettingsPressed) 0.92f else 1f,
 					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-					label = "settingsScale"
+					label = "settingsScale",
 				)
 
 				FilledTonalIconButton(
@@ -308,16 +355,16 @@ import java.util.Calendar
 							scaleX = settingsScale
 							scaleY = settingsScale
 						},
-					shape = RoundedCornerShape(settingsCorner)
+					shape = RoundedCornerShape(settingsCorner),
 				) {
 					Icon(
 						imageVector = Icons.Outlined.Settings,
 						contentDescription = stringResource(R.string.settings_content_description),
-						modifier = Modifier.size(24.dp)
+						modifier = Modifier.size(24.dp),
 					)
 				}
 			}
-		}
+		},
 	) { edgeToEdgePadding ->
 		Box(modifier = Modifier.fillMaxSize()) {
 			SnackbarHost(
@@ -326,14 +373,14 @@ import java.util.Calendar
 					.align(Alignment.BottomCenter)
 					.padding(bottom = 112.dp, start = 16.dp, end = 16.dp)
 					.widthIn(max = 560.dp)
-					.zIndex(10f)
+					.zIndex(10f),
 			) { snackBarData ->
 				Snackbar(
 					snackbarData = snackBarData,
 					shape = MaterialTheme.shapes.large,
 					containerColor = colorScheme.inverseSurface,
 					contentColor = colorScheme.inverseOnSurface,
-					modifier = Modifier.fillMaxWidth()
+					modifier = Modifier.fillMaxWidth(),
 				)
 			}
 			if (feedbackPrompt.isVisible) {
@@ -356,10 +403,10 @@ import java.util.Calendar
 					start = edgeToEdgePadding.calculateStartPadding(layoutDirection) + 6.dp,
 					top = edgeToEdgePadding.calculateTopPadding() + 8.dp,
 					end = edgeToEdgePadding.calculateEndPadding(layoutDirection) + 6.dp,
-					bottom = edgeToEdgePadding.calculateBottomPadding() + 155.dp
+					bottom = edgeToEdgePadding.calculateBottomPadding() + 155.dp,
 				),
 				horizontalArrangement = Arrangement.spacedBy(8.dp),
-				verticalArrangement = Arrangement.spacedBy(4.dp)
+				verticalArrangement = Arrangement.spacedBy(4.dp),
 			) {
 				items?.let { list ->
 					items(
@@ -368,12 +415,12 @@ import java.util.Calendar
 						span = { item ->
 							GridItemSpan(if (item is AlarmListItem.Ad) maxLineSpan else 1)
 						},
-						contentType = { it::class }
+						contentType = { it::class },
 					) { item ->
 						val itemModifier = Modifier.animateItem(
 							fadeInSpec = itemFadeSpec,
 							fadeOutSpec = itemFadeSpec,
-							placementSpec = itemPlacementSpec
+							placementSpec = itemPlacementSpec,
 						)
 						when (item) {
 							is AlarmListItem.Alarm -> {
@@ -385,37 +432,17 @@ import java.util.Calendar
 									onDelete = alarmContainerViewModel::deleteAlarm,
 									sharedTransitionScope = sharedTransitionScope,
 									animatedVisibilityScope = animatedVisibilityScope,
-									modifier = itemModifier
+									modifier = itemModifier,
 								)
 							}
 							is AlarmListItem.Ad -> {
 								AlarmListBannerAdCard(
 									adUnitId = BuildConfig.ADMOB_BANNER_HOME_AD_UNIT_ID,
 									placement = AdManager.PLACEMENT_HOME_LIST,
-									onAdLoaded = {
-										alarmContainerViewModel.analytics.captureEvent(
-											"ad_banner_loaded",
-											mapOf("placement" to AdManager.PLACEMENT_HOME_LIST, "ad_format" to "banner"),
-										)
-									},
-									onAdImpression = {
-										alarmContainerViewModel.analytics.captureEvent(
-											"ad_banner_impression",
-											mapOf("placement" to AdManager.PLACEMENT_HOME_LIST, "ad_format" to "banner"),
-										)
-									},
-									onAdFailedToLoad = { error ->
-										alarmContainerViewModel.analytics.captureEvent(
-											"ad_banner_load_failed",
-											mapOf(
-												"placement" to AdManager.PLACEMENT_HOME_LIST,
-												"ad_format" to "banner",
-												"error_code" to error.code.name,
-												"error_message" to error.message,
-											),
-										)
-									},
-									modifier = itemModifier
+									onAdLoaded = onBannerAdLoaded,
+									onAdImpression = onBannerAdImpression,
+									onAdFailedToLoad = onBannerAdFailedToLoad,
+									modifier = itemModifier,
 								)
 							}
 						}
@@ -428,29 +455,29 @@ import java.util.Calendar
 					modifier = Modifier
 						.fillMaxSize()
 						.padding(edgeToEdgePadding)
-						.padding(bottom = 100.dp)
+						.padding(bottom = 100.dp),
 				)
 			}
 
 			Box(
 				modifier = Modifier
 					.align(Alignment.BottomCenter)
-					.padding(bottom = edgeToEdgePadding.calculateBottomPadding() + 20.dp)
+					.padding(bottom = edgeToEdgePadding.calculateBottomPadding() + 20.dp),
 			) {
 				AnimatedVisibility(
 					visible = items != null,
 					enter = scaleIn(
 						initialScale = 0.8f,
-						animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+						animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
 					) + fadeIn(
-						animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()
+						animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
 					),
 					exit = scaleOut(
 						targetScale = 0.8f,
-						animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+						animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
 					) + fadeOut(
-						animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()
-					)
+						animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+					),
 				) {
 					AddAlarmButton(
 						onClick = {
@@ -464,6 +491,8 @@ import java.util.Calendar
 	}
 }
 
+private fun currentDayStartMillis(): Long =
+	LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
 private fun AppUpdateResult.toAppUpdateState(): AppUpdateState {
 	return when (this) {
@@ -500,7 +529,7 @@ private fun AppUpdateResult.toAppUpdateState(): AppUpdateState {
 				installState.bytesDownloaded().toFloat() / installState.totalBytesToDownload()
 			} else {
 				0f
-			}
+			},
 		)
 		is AppUpdateResult.Downloaded -> AppUpdateState.ReadyToInstall
 		AppUpdateResult.NotAvailable -> AppUpdateState.Idle
@@ -516,21 +545,21 @@ fun EmptyAlarmsView(modifier: Modifier = Modifier) {
 		targetValue = 6f,
 		animationSpec = infiniteRepeatable(
 			animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-			repeatMode = RepeatMode.Reverse
+			repeatMode = RepeatMode.Reverse,
 		),
-		label = "EmptyStateIconOffset"
+		label = "EmptyStateIconOffset",
 	)
 
 	Box(
 		modifier = modifier,
-		contentAlignment = Alignment.Center
+		contentAlignment = Alignment.Center,
 	) {
 		Column(
 			modifier = Modifier
 				.widthIn(max = 420.dp)
 				.padding(horizontal = 32.dp),
 			verticalArrangement = Arrangement.Center,
-			horizontalAlignment = Alignment.CenterHorizontally
+			horizontalAlignment = Alignment.CenterHorizontally,
 		) {
 			Icon(
 				imageVector = Icons.Outlined.Alarm,
@@ -538,7 +567,7 @@ fun EmptyAlarmsView(modifier: Modifier = Modifier) {
 				modifier = Modifier
 					.size(120.dp)
 					.graphicsLayer { translationY = dy.dp.toPx() },
-				tint = colorScheme.primary.copy(alpha = 0.6f)
+				tint = colorScheme.primary.copy(alpha = 0.6f),
 			)
 
 			Spacer(modifier = Modifier.height(24.dp))
@@ -547,7 +576,7 @@ fun EmptyAlarmsView(modifier: Modifier = Modifier) {
 				text = stringResource(R.string.empty_state_title),
 				style = MaterialTheme.typography.headlineLarge,
 				textAlign = TextAlign.Center,
-				color = colorScheme.onSurface
+				color = colorScheme.onSurface,
 			)
 
 			Spacer(modifier = Modifier.height(8.dp))
@@ -557,7 +586,7 @@ fun EmptyAlarmsView(modifier: Modifier = Modifier) {
 				style = MaterialTheme.typography.bodyLarge,
 				textAlign = TextAlign.Center,
 				color = colorScheme.onSurfaceVariant,
-				modifier = Modifier.padding(horizontal = 16.dp)
+				modifier = Modifier.padding(horizontal = 16.dp),
 			)
 		}
 	}
@@ -565,63 +594,61 @@ fun EmptyAlarmsView(modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AddAlarmButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun AddAlarmButton(
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
 	val interactionSource = remember { MutableInteractionSource() }
 	val isPressed by interactionSource.collectIsPressedAsState()
 	val scale by animateFloatAsState(
 		targetValue = if (isPressed) 0.94f else 1f,
 		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "fabScale"
+		label = "fabScale",
 	)
 	val cornerRadius by animateDpAsState(
 		targetValue = if (isPressed) 16.dp else 37.dp,
 		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "fabCornerRadius"
+		label = "fabCornerRadius",
 	)
 	val colorScheme = colorScheme
-	val currentDensity = LocalDensity.current
-	val fixedFontDensity = remember(currentDensity.density) {
-		Density(density = currentDensity.density, fontScale = 1f)
-	}
 
-	CompositionLocalProvider(LocalDensity provides fixedFontDensity) {
-		ExtendedFloatingActionButton(
-			onClick = onClick,
-			modifier = modifier
-				.padding(bottom = 24.dp, end = 16.dp, start = 16.dp)
-				.graphicsLayer {
-					scaleX = scale
-					scaleY = scale
-				}
-				.height(74.dp)
-				.widthIn(min = 196.dp)
-				.zIndex(5f),
-			interactionSource = interactionSource,
-			shape = RoundedCornerShape(cornerRadius),
-			containerColor = colorScheme.tertiaryContainer,
-			contentColor = colorScheme.onTertiaryContainer,
-			elevation = FloatingActionButtonDefaults.elevation(
-				defaultElevation = 6.dp,
-				pressedElevation = 8.dp
-			),
-			icon = {
-				Icon(
-					imageVector = Icons.Default.AlarmAdd,
-					contentDescription = null,
-					modifier = Modifier.size(28.dp)
-				)
-			},
-			text = {
-				Text(
-					text = stringResource(R.string.add_alarm_button_text),
-					style = MaterialTheme.typography.titleMedium,
-					fontWeight = FontWeight.ExtraBold,
-					letterSpacing = 0.2.sp,
-					maxLines = 1
-				)
+	ExtendedFloatingActionButton(
+		onClick = onClick,
+		modifier = modifier
+			.padding(bottom = 24.dp, end = 16.dp, start = 16.dp)
+			.graphicsLayer {
+				scaleX = scale
+				scaleY = scale
 			}
-		)
-	}
+			.heightIn(min = 74.dp)
+			.widthIn(min = 196.dp)
+			.zIndex(5f),
+		interactionSource = interactionSource,
+		shape = RoundedCornerShape(cornerRadius),
+		containerColor = colorScheme.tertiaryContainer,
+		contentColor = colorScheme.onTertiaryContainer,
+		elevation = FloatingActionButtonDefaults.elevation(
+			defaultElevation = 6.dp,
+			pressedElevation = 8.dp,
+		),
+		icon = {
+			Icon(
+				imageVector = Icons.Default.AlarmAdd,
+				contentDescription = null,
+				modifier = Modifier.size(28.dp),
+			)
+		},
+		text = {
+			Text(
+				text = stringResource(R.string.add_alarm_button_text),
+				style = MaterialTheme.typography.titleMedium,
+				fontWeight = FontWeight.ExtraBold,
+				letterSpacing = 0.2.sp,
+				maxLines = 2,
+				overflow = TextOverflow.Ellipsis,
+			)
+		},
+	)
 }
 
 @PreviewFontScale

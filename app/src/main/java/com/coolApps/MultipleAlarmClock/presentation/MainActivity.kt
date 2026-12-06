@@ -10,9 +10,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
+import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.data.background.EngagementScheduler
+import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationStack
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationViewModel
 import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
@@ -37,59 +42,60 @@ class MainActivity(
 ) : ComponentActivity() {
 
 	private val navViewModel: NavigationViewModel by viewModels { metroViewModelFactory }
+	private var deepLinkScreen by mutableStateOf<Screen?>(null)
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		val splashScreen = installSplashScreen()
 		super.onCreate(savedInstanceState)
-		val deepLinkScreen: Screen? = parseDeepLinkIntent(intent)
+		splashScreen.setKeepOnScreenCondition {
+			val isFirstLaunch = navViewModel.firstLaunchState.value
+			isFirstLaunch == null ||
+				(isFirstLaunch && navViewModel.onboardingFlow.value == OnboardingFlow.ONBOARDING_FLOW_UNSPECIFIED)
+		}
+		deepLinkScreen = parseDeepLinkIntent(intent)
 
 		lifecycleScope.launch {
 			notificationHandler.createNotificationChannels()
 			EngagementScheduler.ensureScheduled(this@MainActivity, analytics.getEngagementConfig())
 		}
 
-		try {
-			enableEdgeToEdge()
-
-			setContent {
-				CompositionLocalProvider(LocalMetroViewModelFactory provides metroViewModelFactory) {
-					ExpressiveAlarmTheme {
-						NavigationStack(
-							navViewModel = navViewModel,
-							deepLinkScreen = deepLinkScreen
-						)
-					}
+		enableEdgeToEdge()
+		setContent {
+			CompositionLocalProvider(LocalMetroViewModelFactory provides metroViewModelFactory) {
+				ExpressiveAlarmTheme {
+					NavigationStack(
+						navViewModel = navViewModel,
+						deepLinkScreen = deepLinkScreen,
+						onConsumeDeepLink = { deepLinkScreen = null },
+					)
 				}
 			}
-		} catch (e: Exception) {
-			logD(" \n\n\n\n\n\n [FATAL] --> error occurred in the onCreate, and it is ${e}\n}")
-			analytics.captureEvent("main activity class got error", mapOf(
-				"error Exception" to e.toString()
-			))
 		}
 	}
 
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
 		setIntent(intent)
+		parseDeepLinkIntent(intent)?.let { deepLinkScreen = it }
 	}
 
 	fun parseDeepLinkIntent(intent: Intent?): Screen? {
 		if (intent == null || intent.action != Intent.ACTION_VIEW) return null
 		val data: Uri = intent.data ?: return null
-		logD("Deep link is data:$data and intent.data:${intent.data} intent.action: ${intent.action} and intent:$intent")
-		return when (data.scheme) {
-			"alarmapp" if data.host == "home" -> Screen.AlarmContainer
-			"alarmapp" if data.host == "settings" -> Screen.SettingsScreen
-			"alarmapp" if data.host == "create" -> Screen.AlarmCreateRoute
-			"alarmapp" if data.host == "onboarding" -> Screen.OnboardingScreen
-			"alarmapp" if data.host == "onboarding3" -> Screen.OnboardingScreen3
-			"alarmapp" if data.host == "onboarding4" -> Screen.OnboardingScreen4
+		if (data.scheme != "alarmapp") return null
+		logD("Deep link data=$data")
+		return when (data.host) {
+			"home" -> Screen.AlarmContainer
+			"settings" -> Screen.SettingsScreen
+			"create" -> Screen.AlarmCreateRoute
+			"onboarding" -> Screen.OnboardingScreen
+			"onboarding3" -> Screen.OnboardingScreen3
+			"onboarding4" -> Screen.OnboardingScreen4
 			else -> null
 		}
 	}
 }
 
-fun logD(message: String): Unit {
-	Log.d("AAAAA", message)
+fun logD(message: String) {
+	if (BuildConfig.DEBUG) Log.d("AAAAA", message)
 }

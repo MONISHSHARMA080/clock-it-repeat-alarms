@@ -18,7 +18,19 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 
 val MIGRATION_3_4 = object : Migration(3, 4) {
 	override suspend fun migrate(connection: SQLiteConnection) {
-		connection.execSQL("ALTER TABLE AlarmData ADD COLUMN is_force_loud_volume INTEGER NOT NULL DEFAULT 0")
+		val hasForceLoudColumn = connection.prepare("PRAGMA table_info(AlarmData)").use { stmt ->
+			var hasColumn = false
+			while (stmt.step()) {
+				if (stmt.getText(1) == "is_force_loud_volume") {
+					hasColumn = true
+					break
+				}
+			}
+			hasColumn
+		}
+		if (!hasForceLoudColumn) {
+			connection.execSQL("ALTER TABLE AlarmData ADD COLUMN is_force_loud_volume INTEGER NOT NULL DEFAULT 0")
+		}
 	}
 }
 

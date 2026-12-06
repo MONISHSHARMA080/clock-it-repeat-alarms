@@ -8,18 +8,18 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.util.UiText
 import kotlinx.serialization.Serializable
-import java.text.SimpleDateFormat
+import java.time.Instant
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 @Serializable
-@Entity(indices = [Index(value = ["startTime", "endTime"])], )
+@Entity(indices = [Index(value = ["startTime", "endTime"])])
 data class AlarmData(
 	@PrimaryKey(autoGenerate = true) val id: Int = 0,
-	// this start time and end time denotes the time on say day,
 	@ColumnInfo(name = "startTime") val startTime: Long,
 	@ColumnInfo(name = "endTime") val endTime: Long,
 	@ColumnInfo(name = "message") val message: String,
@@ -29,8 +29,8 @@ data class AlarmData(
 	@ColumnInfo(name = "repeat_days", defaultValue = "NULL") val repeatDays: RepeatDays? = null,
 	@ColumnInfo(name = "alarm_volume", defaultValue = "NULL") val alarmVolume: Float? = null,
 	@ColumnInfo(name = "ring_duration_in_min", defaultValue = "2") val ringDurationInMin: Long = 2,
-	@ColumnInfo(name = "mission", defaultValue = "NULL") val mission: MissionType? = null
-){
+	@ColumnInfo(name = "mission", defaultValue = "NULL") val mission: MissionType? = null,
+) {
 	/**
 	 * SQLite on API 33 cannot drop columns, so the retired max-volume column stays mapped for
 	 * Room's schema check. Nothing reads or writes it.
@@ -46,146 +46,180 @@ data class AlarmData(
 
 	val endTimeCalendar: Calendar get() = Calendar.getInstance().apply { timeInMillis = endTime }
 
-	fun rollOverIfTimeIntervalPassed(nowEpochMillis: Long): AlarmData =
-		rollOverIfTimeIntervalPassed(Calendar.getInstance().apply { timeInMillis = nowEpochMillis })
-
-	fun rollOverIfTimeIntervalPassed(now: Calendar = Calendar.getInstance()): AlarmData{
-		// Keep advancing a full day at a time until the interval's end is no longer in the past.
-		// This lets an alarm that's several days stale jump straight to
-		// the right date in one shot (today, if today's slot hasn't passed yet -
-		// otherwise tomorrow) instead of needing one call per day of drift.
-		val durationMillis = endTime - startTime
-		val startCalendar = Calendar.getInstance().apply { timeInMillis = startTime }
-		while (startCalendar.timeInMillis + durationMillis < now.timeInMillis) {
-			startCalendar.add(Calendar.DAY_OF_YEAR, 1)
-		}
-		// Step 2: if repeat days are set, keep advancing until we land on one of them.
-		// Bounded to at most 6 extra iterations since RepeatDays can never be empty.
-		repeatDays?.let { days ->
-				val landedOn = startCalendar.toLocalDate()
-				val nextValid = days.nextRepeatDate(landedOn) ?: landedOn
-				val deltaDays = ChronoUnit.DAYS.between(landedOn, nextValid).toInt()
-				if (deltaDays > 0) {
-					startCalendar.add(Calendar.DAY_OF_YEAR, deltaDays)
-				}
-		}
-
-		val candidateEnd = (startCalendar.clone() as Calendar).apply {
-			timeInMillis = startCalendar.timeInMillis + durationMillis
-		}
+	@Suppress("DataClassContainsFunctions")
+	fun withLocalDate(targetDate: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): AlarmData {
+		val startLocalTime = Instant.ofEpochMilli(startTime).atZone(zoneId).toLocalTime()
+		val rawEndLocalTime = Instant.ofEpochMilli(endTime).atZone(zoneId).toLocalTime()
+		val endLocalTime = if (rawEndLocalTime.isBefore(startLocalTime)) END_OF_DAY_TIME else rawEndLocalTime
+		val newStart = targetDate.atTime(startLocalTime).atZone(zoneId).toInstant().toEpochMilli()
+		val newEnd = targetDate.atTime(endLocalTime).atZone(zoneId).toInstant().toEpochMilli()
 		return copy(
-			startTime = startCalendar.timeInMillis,
-			endTime = candidateEnd.timeInMillis,
+			startTime = newStart,
+			endTime = newEnd,
 		)
 	}
 
+	@Suppress("DataClassContainsFunctions")
+	fun rollOverIfTimeIntervalPassed(
+		nowEpochMillis: Long = System.currentTimeMillis(),
+		zoneId: ZoneId = ZoneId.systemDefault(),
+	): AlarmData {
+		if (frequencyInMin <= 0L || startTime >= endTime) return this
+
+		val nowDate = Instant.ofEpochMilli(nowEpochMillis).atZone(zoneId).toLocalDate()
+		var targetDate = Instant.ofEpochMilli(startTime).atZone(zoneId).toLocalDate()
+		val isCurrentValid = repeatDays?.isSet(targetDate.dayOfWeek) != false &&
+			getNextAlarmTriggerTime(nowEpochMillis) != null
+		if (isCurrentValid) return this
+
+		if (targetDate.isBefore(nowDate)) {
+			targetDate = nowDate
+		}
+
+		repeat(MAX_ROLLOVER_SEARCH_DAYS) {
+			val alignedDate = repeatDays?.nextRepeatDate(targetDate) ?: targetDate
+			val candidate = withLocalDate(alignedDate, zoneId)
+			if (candidate.startTime < candidate.endTime && candidate.getNextAlarmTriggerTime(nowEpochMillis) != null) {
+				return candidate
+			}
+			targetDate = alignedDate.plusDays(1)
+		}
+
+		return this
+	}
+
+	@Suppress("DataClassContainsFunctions")
 	fun alarmTimeSequence(): Sequence<Long> = sequence {
+		val stepMillis = getFreqInMillisecond()
+		if (stepMillis <= 0L) return@sequence
 		var current = startTime
 		while (current <= endTime) {
 			yield(current)
-			current += getFreqInMillisecond()
+			current += stepMillis
 		}
 	}
 
-	// long means that the time is not found
-	fun getNextAlarmTriggerTime(nowEpochMillis: Long): Long? =
-		getNextAlarmTriggerTime(Calendar.getInstance().apply { timeInMillis = nowEpochMillis })
-
-	fun getNextAlarmTriggerTime(now: Calendar = Calendar.getInstance()): Long? {
-		return alarmTimeSequence().firstOrNull{ it > now.timeInMillis }
-
+	@Suppress("DataClassContainsFunctions")
+	fun getNextAlarmTriggerTime(nowEpochMillis: Long = System.currentTimeMillis()): Long? {
+		return alarmTimeSequence().firstOrNull { it > nowEpochMillis }
 	}
 
+	@Suppress("DataClassContainsFunctions")
 	fun getFreqInMillisecond(): Long {
-		return this.frequencyInMin * 60000
+		return this.frequencyInMin * MILLIS_PER_MINUTE
 	}
 
+	@Suppress("DataClassContainsFunctions")
+	fun validate(
+		nowEpochMillis: Long = System.currentTimeMillis(),
+		zoneId: ZoneId = ZoneId.systemDefault(),
+	): AlarmDataValidationResult {
+		val rangeError = validateBasicRanges(this)
+		if (rangeError != null) return rangeError
 
-	fun validate():AlarmDataValidationResult {
-		if ( startTime >= endTime ) {
-			return AlarmDataValidationResult.TimeIntervalError(
-				errorMessage = "StartTime:${formatTimeForUserDisplay(startTime)} must be less than endTime:${formatTimeForUserDisplay(endTime)}.",
-				errorMessageToDisplayToUser = UiText.StringResource(
-					resId = R.string.alarm_error_fix_alarm_time,
-					args = arrayOf(formatTimeForUserDisplay(startTime))
-				)
+		val startZdt = Instant.ofEpochMilli(startTime).atZone(zoneId)
+		val endZdt = Instant.ofEpochMilli(endTime).atZone(zoneId)
+
+		if (startZdt.toLocalDate() != endZdt.toLocalDate()) {
+			return AlarmDataValidationResult.DifferentDate(
+				"StartTime:${timeFormatted(startTime, zoneId)} and endTime:${timeFormatted(endTime, zoneId)} must have same date"
 			)
 		}
-		if (frequencyInMin !in 1..700) {
-			return AlarmDataValidationResult.Frequency("Expected a value between 1 to 700 minutes, but Got $frequencyInMin")
-		}
-		if (ringDurationInMin !in 1..30) {
-			return AlarmDataValidationResult.RingDuration("Expected a value between 1 to 30 minutes, but Got $ringDurationInMin")
-		}
-		val now = Calendar.getInstance()
-		val startCalendar = Calendar.getInstance().apply { timeInMillis = startTime }
-		val endCalendar = Calendar.getInstance().apply { timeInMillis = endTime }
 
-		if (startCalendar.get(Calendar.DAY_OF_YEAR) != endCalendar.get(Calendar.DAY_OF_YEAR) || startCalendar.get(Calendar.YEAR) != endCalendar.get(Calendar.YEAR)) {
-			return AlarmDataValidationResult.DifferentDate("StartTime:${timeFormatted(startTime)} and endTime:${timeFormatted(endTime)} must have same date")
+		if (endTime < nowEpochMillis) {
+			return AlarmDataValidationResult.IntervalNotInFuture(
+				"StartTime:${timeFormatted(startTime, zoneId)} should be in future ahead of now:${timeFormatted(nowEpochMillis, zoneId)}."
+			)
 		}
-
-		// 9:00 - 11:00 and now is 10:00, 8:00, 11:30
-		if (endCalendar.timeInMillis < now.timeInMillis){
-			return AlarmDataValidationResult.IntervalNotInFuture("StartTime:${timeFormatted(startTime)} should be in future ahead of now:${ timeFormatted(now.timeInMillis) }.")
-		}
-		// maybe for the weekday check is the bit a day of week, for future
 
 		if (repeatDays != null) {
-			val localDate = startCalendar.toLocalDate()
+			val localDate = startZdt.toLocalDate()
 			if (!repeatDays.isSet(localDate.dayOfWeek)) {
-				return AlarmDataValidationResult.WeekdayMismatch("Start date weekday (${localDate.dayOfWeek}) is not in configured repeatDays ($repeatDays)")
+				return AlarmDataValidationResult.WeekdayMismatch(
+					"Start date weekday (${localDate.dayOfWeek}) is not in configured repeatDays ($repeatDays)"
+				)
 			}
 		}
 
 		return AlarmDataValidationResult.Success
 	}
 
+	private companion object {
+		const val MILLIS_PER_MINUTE = 60_000L
+		const val MAX_ROLLOVER_SEARCH_DAYS = 366
+		const val END_OF_DAY_HOUR = 23
+		const val END_OF_DAY_MINUTE = 59
+		val END_OF_DAY_TIME: LocalTime = LocalTime.of(END_OF_DAY_HOUR, END_OF_DAY_MINUTE)
+	}
 }
 
-private fun getDateTimeFormatted(time: Long): String {
-	return SimpleDateFormat("hh:mm a dd/MM/yyyy", Locale.getDefault()).format(time)
+private const val MIN_FREQUENCY_MIN = 1L
+private const val MAX_FREQUENCY_MIN = 700L
+private const val MIN_RING_DURATION_MIN = 1L
+private const val MAX_RING_DURATION_MIN = 30L
+
+private fun validateBasicRanges(alarm: AlarmData): AlarmDataValidationResult? {
+	if (alarm.startTime >= alarm.endTime) {
+		return AlarmDataValidationResult.TimeIntervalError(
+			errorMessage = "StartTime:${formatTimeForUserDisplay(alarm.startTime)} must be less than endTime:${formatTimeForUserDisplay(alarm.endTime)}.",
+			errorMessageToDisplayToUser = UiText.StringResource(
+				resId = R.string.alarm_error_fix_alarm_time,
+				args = arrayOf(formatTimeForUserDisplay(alarm.startTime))
+			)
+		)
+	}
+	if (alarm.frequencyInMin !in MIN_FREQUENCY_MIN..MAX_FREQUENCY_MIN) {
+		return AlarmDataValidationResult.Frequency("Expected a value between 1 to 700 minutes, but Got ${alarm.frequencyInMin}")
+	}
+	if (alarm.ringDurationInMin !in MIN_RING_DURATION_MIN..MAX_RING_DURATION_MIN) {
+		return AlarmDataValidationResult.RingDuration("Expected a value between 1 to 30 minutes, but Got ${alarm.ringDurationInMin}")
+	}
+	return null
 }
 
-private fun Calendar.toLocalDate(): LocalDate =
-	LocalDate.of(get(Calendar.YEAR), get(Calendar.MONTH) + 1, get(Calendar.DAY_OF_MONTH))
-
-private fun formatTimeForUserDisplay(x: Long): String {
-	return SimpleDateFormat("h:mm:ss a", Locale.getDefault()).format(Date(x))
+private fun getDateTimeFormatted(time: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
+	val formatter = DateTimeFormatter.ofPattern("hh:mm a dd/MM/yyyy", Locale.getDefault())
+	return Instant.ofEpochMilli(time).atZone(zoneId).format(formatter)
 }
 
-private fun timeFormatted(x: Long): String {
-	return SimpleDateFormat("h:mm:ss a yyyy-MM-dd", Locale.getDefault()).format(Date(x))
+private fun formatTimeForUserDisplay(x: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
+	val formatter = DateTimeFormatter.ofPattern("h:mm:ss a", Locale.getDefault())
+	return Instant.ofEpochMilli(x).atZone(zoneId).format(formatter)
 }
 
+private fun timeFormatted(x: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
+	val formatter = DateTimeFormatter.ofPattern("h:mm:ss a yyyy-MM-dd", Locale.getDefault())
+	return Instant.ofEpochMilli(x).atZone(zoneId).format(formatter)
+}
 
 /**[IntervalNotInFuture]-increment the date to fix that*/
 sealed class AlarmDataValidationResult(
-		private val errorMessage: String? = null
-){
-	data object Success: AlarmDataValidationResult()
+	private val errorMessage: String? = null,
+) {
+	data object Success : AlarmDataValidationResult()
+
 	/** startTime must be less than end time*/
 	data class TimeIntervalError(
-			val errorMessage: String,
-			val  errorMessageToDisplayToUser: UiText.StringResource
+		val errorMessage: String,
+		val errorMessageToDisplayToUser: UiText.StringResource,
 	) : AlarmDataValidationResult(errorMessage)
-	data class IntervalNotInFuture( val errorMessage: String) : AlarmDataValidationResult(errorMessage)
-	data class DifferentDate( val errorMessage: String) : AlarmDataValidationResult(errorMessage)
-	data class Frequency( val errorMessage: String) : AlarmDataValidationResult(errorMessage)
-	data class RingDuration( val errorMessage: String) : AlarmDataValidationResult(errorMessage)
-	data class WeekdayMismatch( val errorMessage: String) : AlarmDataValidationResult(errorMessage)
+
+	data class IntervalNotInFuture(val errorMessage: String) : AlarmDataValidationResult(errorMessage)
+	data class DifferentDate(val errorMessage: String) : AlarmDataValidationResult(errorMessage)
+	data class Frequency(val errorMessage: String) : AlarmDataValidationResult(errorMessage)
+	data class RingDuration(val errorMessage: String) : AlarmDataValidationResult(errorMessage)
+	data class WeekdayMismatch(val errorMessage: String) : AlarmDataValidationResult(errorMessage)
 
 	override fun toString(): String {
-		var err = errorMessage
-		err = if (err?.isEmpty() == true){
+		val err = if (errorMessage.isNullOrEmpty()) {
 			""
-		}else{
-			"ErrorMessage: $err"
+		} else {
+			"ErrorMessage: $errorMessage"
 		}
-		val className = when(this){
-			Success ->"Success"
+		val className = when (this) {
+			Success -> "Success"
 			is TimeIntervalError -> "TimeIntervalError"
-			is IntervalNotInFuture ->"IntervalNotInFuture"
+			is IntervalNotInFuture -> "IntervalNotInFuture"
 			is DifferentDate -> "DifferentDate"
 			is Frequency -> "Frequency"
 			is RingDuration -> "RingDuration"
@@ -194,17 +228,17 @@ sealed class AlarmDataValidationResult(
 		return "$className, $err "
 	}
 
-	fun isFailure(): Boolean{
+	fun isFailure(): Boolean {
 		return this !is Success
 	}
 
-	fun errorMessage():String{
-		return when(this){
-			Success ->""
+	fun errorMessage(): String {
+		return when (this) {
+			Success -> ""
 			is TimeIntervalError -> this.errorMessage
 			is IntervalNotInFuture -> this.errorMessage
-			is DifferentDate ->this.errorMessage
-			is Frequency ->this.errorMessage
+			is DifferentDate -> this.errorMessage
+			is Frequency -> this.errorMessage
 			is RingDuration -> this.errorMessage
 			is WeekdayMismatch -> this.errorMessage
 		}

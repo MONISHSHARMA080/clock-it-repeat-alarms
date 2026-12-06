@@ -1,6 +1,7 @@
 package com.coolApps.MultipleAlarmClock.util
 
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
+import java.util.Locale
 
 enum class MissionPaywallTier(
 	val variantKey: String,
@@ -31,7 +32,7 @@ enum class MissionPaywallTier(
 
 	companion object {
 		fun fromVariant(variant: String?): MissionPaywallTier {
-			val normalized = variant?.trim()?.lowercase() ?: return ALL_FREE
+			val normalized = variant?.trim()?.lowercase(Locale.ROOT) ?: return ALL_FREE
 			return entries.firstOrNull { it.variantKey == normalized } ?: ALL_FREE
 		}
 	}

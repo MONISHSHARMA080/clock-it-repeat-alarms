@@ -17,6 +17,7 @@ class ScheduleNextAlarmInSeriesUseCase(
 	suspend operator fun invoke(
 		alarmId: Int,
 		alarmTriggerTime: Long,
+		nowEpochMillis: Long = System.currentTimeMillis(),
 	): Result<Unit, AlarmControllerError> {
 		return Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
@@ -28,13 +29,15 @@ class ScheduleNextAlarmInSeriesUseCase(
 					)
 				)
 
-			val nextAlarmTime = alarmTriggerTime + alarmData.getFreqInMillisecond()
-			val error = when {
-				nextAlarmTime <= alarmData.endTime -> scheduleWithinWindow(alarmData, nextAlarmTime)
-				alarmData.repeatDays != null -> rollOverToNextRepeatDay(alarmData)
-				else -> markSeriesFinished(alarmData)
+			if (alarmData.isReadyToUse) {
+				val nextAlarmTime = alarmData.getNextAlarmTriggerTime(maxOf(a = nowEpochMillis, b = alarmTriggerTime))
+				val error = when {
+					nextAlarmTime != null -> scheduleWithinWindow(alarmData, nextAlarmTime)
+					alarmData.repeatDays != null -> rollOverToNextRepeatDay(alarmData, nowEpochMillis)
+					else -> markSeriesFinished(alarmData)
+				}
+				if (error != null) return Result.Failure(error)
 			}
-			if (error != null) return Result.Failure(error)
 		}
 	}
 
@@ -53,9 +56,14 @@ class ScheduleNextAlarmInSeriesUseCase(
 		)
 	}
 
-	private suspend fun rollOverToNextRepeatDay(alarmData: AlarmData): AlarmControllerError? {
-		val newAlarm = alarmData.rollOverIfTimeIntervalPassed(alarmData.endTime + 1).copy(isReadyToUse = true)
-		val validationResult = newAlarm.validate()
+	private suspend fun rollOverToNextRepeatDay(
+		alarmData: AlarmData,
+		nowEpochMillis: Long,
+	): AlarmControllerError? {
+		val newAlarm = alarmData.rollOverIfTimeIntervalPassed(
+			maxOf(a = nowEpochMillis, b = alarmData.endTime + 1)
+		).copy(isReadyToUse = true)
+		val validationResult = newAlarm.validate(nowEpochMillis)
 		if (validationResult != AlarmDataValidationResult.Success) {
 			alarmRepository.updateAlarm(alarmData.copy(isReadyToUse = false))
 			return AlarmControllerErrorSet.ValidationFailed(
