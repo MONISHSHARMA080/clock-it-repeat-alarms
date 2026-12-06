@@ -4,24 +4,27 @@ import androidx.navigation3.runtime.NavKey
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import kotlinx.serialization.Serializable
 
-
 @Serializable
 sealed interface Screen : NavKey {
 	val screenName: String
+	val isOnboarding: Boolean get() = false
 
 	@Serializable
 	data object OnboardingScreen : Screen {
 		override val screenName = "OnboardingScreen"
+		override val isOnboarding = true
 	}
 
 	@Serializable
 	data object OnboardingScreen3 : Screen {
 		override val screenName = "OnboardingScreen3"
+		override val isOnboarding = true
 	}
 
 	@Serializable
 	data object OnboardingScreen4 : Screen {
 		override val screenName = "OnboardingScreen4"
+		override val isOnboarding = true
 	}
 
 	@Serializable
@@ -31,7 +34,7 @@ sealed interface Screen : NavKey {
 
 	@Serializable
 	data class AlarmEditRoute(
-			val alarmData: AlarmData
+		val alarmData: AlarmData
 	) : Screen {
 		override val screenName = "AlarmEditRoute"
 	}
@@ -47,27 +50,23 @@ sealed interface Screen : NavKey {
 	}
 
 	@Serializable
-	data object Paywall : Screen {
-		override val screenName = "Paywall"
-	}
-
-	@Serializable
 	data object CustomerCenter : Screen {
 		override val screenName = "CustomerCenter"
 	}
 }
 
 @Serializable
- sealed interface AlarmFlowRoute : NavKey {
+sealed interface AlarmFlowRoute : NavKey {
 	val screenName: String
+
 	@Serializable
-	data object AlarmPicker : AlarmFlowRoute{
-		override val screenName ="AlarmPicker"
+	data object AlarmPicker : AlarmFlowRoute {
+		override val screenName = "AlarmPicker"
 	}
 
 	@Serializable
-	data object AlarmSoundListScreen : AlarmFlowRoute{
-		override val screenName ="AlarmSoundListScreen"
+	data object AlarmSoundListScreen : AlarmFlowRoute {
+		override val screenName = "AlarmSoundListScreen"
 	}
 
 	@Serializable

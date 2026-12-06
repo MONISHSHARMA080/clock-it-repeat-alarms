@@ -1,5 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -19,6 +20,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +39,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
+import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEvent
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.presentation.AlarmScreenEnterTransition
@@ -42,36 +47,42 @@ import com.coolApps.MultipleAlarmClock.presentation.AlarmScreenExitTransition
 import com.coolApps.MultipleAlarmClock.presentation.home.AlarmContainer
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingScreen4
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingStartVariant
-import com.coolApps.MultipleAlarmClock.presentation.picker.EditAlarmFlowScreen
-import com.coolApps.MultipleAlarmClock.presentation.picker.NewAlarmFlowScreen
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmEditorMode
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowScreen
 import com.coolApps.MultipleAlarmClock.presentation.settings.PremiumPaywallDialog
 import com.coolApps.MultipleAlarmClock.presentation.settings.SettingsScreen
-import com.revenuecat.purchases.ui.revenuecatui.Paywall
-import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
 
+private val PaywallTriggerSaver: Saver<PaywallTriggerType?, String> = Saver(
+	save = { trigger -> trigger?.placementId.orEmpty() },
+	restore = { placementId ->
+		when (placementId) {
+			PaywallTriggerType.OnboardingEnd.placementId -> PaywallTriggerType.OnboardingEnd
+			PaywallTriggerType.PremiumFeature.placementId -> PaywallTriggerType.PremiumFeature
+			else -> null
+		}
+	},
+)
+
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable fun NavigationStack(navViewModel: NavigationViewModel, deepLinkScreen: Screen?) {
+@Composable
+fun NavigationStack(
+	navViewModel: NavigationViewModel,
+	deepLinkScreen: Screen?,
+	onConsumeDeepLink: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
 	val isFirstLaunch by navViewModel.firstLaunchState.collectAsStateWithLifecycle()
 	val onboardingFlow by navViewModel.onboardingFlow.collectAsStateWithLifecycle()
 	if (isFirstLaunch == null) return
 	if (isFirstLaunch == true && onboardingFlow == OnboardingFlow.ONBOARDING_FLOW_UNSPECIFIED) return
 
-	// Synthetic back stack (Home below deep-linked screen) so Back/Up always has a destination.
-	val startKeys = remember(deepLinkScreen, isFirstLaunch, onboardingFlow) {
-		when {
-			deepLinkScreen != null && deepLinkScreen != Screen.AlarmContainer ->
-				listOf(Screen.AlarmContainer, deepLinkScreen)
-			deepLinkScreen != null -> listOf(deepLinkScreen)
-			isFirstLaunch == true -> listOf(
-				when (onboardingFlow) {
-					OnboardingFlow.ONBOARDING_FLOW_VARIANT_V3 -> Screen.OnboardingScreen3
-					OnboardingFlow.ONBOARDING_FLOW_VARIANT_V4 -> Screen.OnboardingScreen4
-					else -> Screen.OnboardingScreen
-				}
-			)
-			else -> listOf<Screen>(Screen.AlarmContainer)
-		}
+	val startKeys = remember(isFirstLaunch, onboardingFlow) {
+		buildInitialKeys(
+			deepLinkScreen = deepLinkScreen,
+			isFirstLaunch = isFirstLaunch == true,
+			onboardingFlow = onboardingFlow,
+		)
 	}
 	val backStack = rememberNavBackStack(*startKeys.toTypedArray())
 
@@ -79,19 +90,41 @@ import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
 		if (backStack.size > 1) backStack.removeLastOrNull()
 	}
 
-	var paywallTriggerType by remember { mutableStateOf<PaywallTriggerType?>(null) }
+	var paywallTriggerType by rememberSaveable(stateSaver = PaywallTriggerSaver) {
+		mutableStateOf(null)
+	}
 	val offeringsByPlacement by navViewModel.offeringsByPlacement.collectAsStateWithLifecycle()
-
 	val billingState = paywallTriggerType
 		?.let { trigger -> offeringsByPlacement[trigger.placementId] }
 		?: OfferingState.Loading
 
+	var isPreviousFirstLaunch by rememberSaveable { mutableStateOf(isFirstLaunch) }
 	LaunchedEffect(isFirstLaunch) {
-		if (isFirstLaunch == false && deepLinkScreen == null) {
+		val isOnOnboarding = (backStack.lastOrNull() as? Screen)?.isOnboarding == true
+		val hasTransitionedFromOnboarding = isPreviousFirstLaunch == true && isFirstLaunch == false
+		isPreviousFirstLaunch = isFirstLaunch
+		if (isFirstLaunch == false && (isOnOnboarding || hasTransitionedFromOnboarding)) {
 			backStack.clear()
 			backStack.add(Screen.AlarmContainer)
 		}
 	}
+
+	val latestConsumeDeepLink by rememberUpdatedState(onConsumeDeepLink)
+	LaunchedEffect(deepLinkScreen) {
+		val target = deepLinkScreen ?: return@LaunchedEffect
+		if (backStack.lastOrNull() != target) {
+			backStack.clear()
+			when {
+				target == Screen.AlarmContainer || target.isOnboarding -> backStack.add(target)
+				else -> {
+					backStack.add(Screen.AlarmContainer)
+					backStack.add(target)
+				}
+			}
+		}
+		latestConsumeDeepLink()
+	}
+
 	val currentScreen = backStack.lastOrNull() as? Screen
 	LaunchedEffect(currentScreen) {
 		currentScreen?.let { navViewModel.screen(it.screenName) }
@@ -105,51 +138,54 @@ import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
 		when (billingState) {
 			is OfferingState.Loaded -> if (billingState.offering == null) paywallTriggerType = null
 			OfferingState.Failed -> paywallTriggerType = null
-			OfferingState.Loading -> {}
+			OfferingState.Loading -> Unit
 		}
 	}
-	Surface(
-		modifier = Modifier.fillMaxSize(),
-		color = MaterialTheme.colorScheme.background
-	) {
 
+	val dismissPaywall = remember(navViewModel) {
+		{
+			paywallTriggerType = null
+			navViewModel.captureEvent("paywall_dismissed", emptyMap())
+		}
+	}
+	BackHandler(enabled = paywallTriggerType != null, onBack = dismissPaywall)
+
+	Surface(
+		modifier = modifier.fillMaxSize(),
+		color = MaterialTheme.colorScheme.background,
+	) {
 		SharedTransitionLayout {
 			val sharedTransitionScope = this
-
 			NavDisplay(
 				backStack = backStack,
 				onBack = popBackStack,
-
 				entryDecorators = listOf(
 					rememberSaveableStateHolderNavEntryDecorator(),
 					rememberViewModelStoreNavEntryDecorator(),
-					rememberResultEventBusNavEntryDecorator()
+					rememberResultEventBusNavEntryDecorator(),
 				),
-
 				transitionSpec = { NavTransitions.forward() },
 				popTransitionSpec = { NavTransitions.pop() },
 				predictivePopTransitionSpec = { NavTransitions.pop() },
-
 				entryProvider = entryProvider {
-
 					entry<Screen.OnboardingScreen> {
 						OnboardingScreen4(
 							startVariant = OnboardingStartVariant.ClassicProblem,
-							onShowPaywall = { paywallTriggerType = it },
+							onShowPaywall = { trigger -> paywallTriggerType = trigger },
 						)
 					}
 
 					entry<Screen.OnboardingScreen3> {
 						OnboardingScreen4(
 							startVariant = OnboardingStartVariant.RepeatingAlarmProblem,
-							onShowPaywall = { paywallTriggerType = it },
+							onShowPaywall = { trigger -> paywallTriggerType = trigger },
 						)
 					}
 
 					entry<Screen.OnboardingScreen4> {
 						OnboardingScreen4(
 							startVariant = OnboardingStartVariant.Direct,
-							onShowPaywall = { paywallTriggerType = it },
+							onShowPaywall = { trigger -> paywallTriggerType = trigger },
 						)
 					}
 
@@ -160,10 +196,8 @@ import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
 						}
 						SettingsScreen(
 							onNavigateBack = onBack,
-							onShowPaywall = {
-								paywallTriggerType = it
-							},
-							onNavigateToCustomerCenter = onOpenCustomerCenter
+							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onNavigateToCustomerCenter = onOpenCustomerCenter,
 						)
 					}
 
@@ -176,7 +210,7 @@ import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
 							if (initialState.key is Screen.AlarmEditRoute) {
 								AlarmScreenEnterTransition togetherWith AlarmScreenExitTransition
 							} else null
-						}
+						},
 					) {
 						val lifecycleOwner = LocalLifecycleOwner.current
 						val onNavigateToEdit = remember(lifecycleOwner, backStack) {
@@ -197,7 +231,7 @@ import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
 							onNavigateToCreate = onNavigateToCreate,
 							onNavigateToSettings = onNavigateToSettings,
 							sharedTransitionScope = sharedTransitionScope,
-							animatedVisibilityScope = LocalNavAnimatedContentScope.current
+							animatedVisibilityScope = LocalNavAnimatedContentScope.current,
 						)
 					}
 
@@ -208,72 +242,94 @@ import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
 							AlarmScreenEnterTransition togetherWith AlarmScreenExitTransition
 						} + NavDisplay.predictivePopTransitionSpec {
 							AlarmScreenEnterTransition togetherWith AlarmScreenExitTransition
-						}
+						},
 					) { key ->
 						val onClose = dropUnlessResumed { popBackStack() }
-						EditAlarmFlowScreen(
-							alarmData = key.alarmData,
+						AlarmFlowScreen(
+							mode = AlarmEditorMode.Edit(key.alarmData),
 							onCloseFlow = onClose,
-							onShowPaywall = { paywallTriggerType = it },
+							onShowPaywall = { trigger -> paywallTriggerType = trigger },
 							sharedTransitionScope = sharedTransitionScope,
-							animatedVisibilityScope = LocalNavAnimatedContentScope.current
+							animatedVisibilityScope = LocalNavAnimatedContentScope.current,
 						)
 					}
 
 					entry<Screen.AlarmCreateRoute> {
 						val onClose = dropUnlessResumed { popBackStack() }
-						NewAlarmFlowScreen(
+						AlarmFlowScreen(
+							mode = AlarmEditorMode.Create(),
 							onCloseFlow = onClose,
-							onShowPaywall = { paywallTriggerType = it }
-						)
-					}
-
-					entry<Screen.Paywall> {
-						val onDismiss = dropUnlessResumed { popBackStack() }
-						Paywall(
-							options = PaywallOptions.Builder(
-								dismissRequest = onDismiss
-							).build()
+							onShowPaywall = { trigger -> paywallTriggerType = trigger },
 						)
 					}
 
 					entry<Screen.CustomerCenter> {
 						val onDismiss = dropUnlessResumed { popBackStack() }
-						CustomerCenter(
-							onDismiss = onDismiss
-						)
+						CustomerCenter(onDismiss = onDismiss)
 					}
-				}
+				},
 			)
 		}
 	}
+
+	PaywallOverlay(
+		isVisible = paywallTriggerType != null,
+		billingState = billingState,
+		onPaywallEvent = navViewModel::onPaywallEvent,
+		onDismiss = dismissPaywall,
+	)
+}
+
+private fun buildInitialKeys(
+	deepLinkScreen: Screen?,
+	isFirstLaunch: Boolean,
+	onboardingFlow: OnboardingFlow,
+): List<Screen> = when {
+	deepLinkScreen != null && deepLinkScreen != Screen.AlarmContainer && !deepLinkScreen.isOnboarding ->
+		listOf(Screen.AlarmContainer, deepLinkScreen)
+	deepLinkScreen != null -> listOf(deepLinkScreen)
+	isFirstLaunch -> listOf(
+		when (onboardingFlow) {
+			OnboardingFlow.ONBOARDING_FLOW_VARIANT_V3 -> Screen.OnboardingScreen3
+			OnboardingFlow.ONBOARDING_FLOW_VARIANT_V4 -> Screen.OnboardingScreen4
+			else -> Screen.OnboardingScreen
+		},
+	)
+	else -> listOf(Screen.AlarmContainer)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PaywallOverlay(
+	isVisible: Boolean,
+	billingState: OfferingState,
+	onPaywallEvent: (PaywallEvent) -> Unit,
+	onDismiss: () -> Unit,
+) {
 	AnimatedVisibility(
-		paywallTriggerType != null,
+		visible = isVisible,
 		enter = slideInVertically(
 			animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-			initialOffsetY = { it }
+			initialOffsetY = { it },
 		) + fadeIn(
-			animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()
+			animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
 		),
 		exit = slideOutVertically(
 			animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-			targetOffsetY = { it }
+			targetOffsetY = { it },
 		) + fadeOut(
-			animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()
-		)
+			animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+		),
 	) {
 		when (billingState) {
 			is OfferingState.Loaded -> {
 				val offering = billingState.offering
 				if (offering != null) {
 					PremiumPaywallDialog(
-						isPlus = false,
 						offering = offering,
-						onEvent = navViewModel::onPaywallEvent
-					) {
-						paywallTriggerType = null
-						navViewModel.captureEvent("paywall_dismissed", emptyMap())
-					}
+						onEvent = onPaywallEvent,
+						onDismiss = onDismiss,
+					)
 				} else {
 					PaywallLoaderScreen()
 				}
@@ -288,7 +344,7 @@ import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
 private fun PaywallLoaderScreen() {
 	Box(
 		modifier = Modifier.fillMaxSize(),
-		contentAlignment = Alignment.Center
+		contentAlignment = Alignment.Center,
 	) {
 		CircularWavyProgressIndicator()
 	}
