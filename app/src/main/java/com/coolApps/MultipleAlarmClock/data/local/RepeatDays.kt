@@ -16,9 +16,15 @@ value class RepeatDays(val bits: Int) {
 	override fun toString(): String {
 		return "RepeatDays(bit):$bits"
 	}
+
     fun isSet(day: DayOfWeek): Boolean = (bits and bitFor(day)) != 0
     fun with(day: DayOfWeek): RepeatDays = RepeatDays(bits or bitFor(day))
-    fun without(day: DayOfWeek): RepeatDays = RepeatDays(bits and bitFor(day).inv())
+
+    fun without(day: DayOfWeek): RepeatDays? {
+        val remaining = bits and bitFor(day).inv()
+        return if (remaining == 0) null else RepeatDays(remaining)
+    }
+
     fun toSet(): Set<DayOfWeek> = DayOfWeek.entries.filter { isSet(it) }.toSet()
 
     /** Next date (today included) whose weekday is set, searching forward from [from]. */
