@@ -52,7 +52,10 @@ enum class AlarmMission(
 	);
 
 	companion object {
-		fun fromType(type: MissionType): AlarmMission =
-			entries.first { it.missionType == type }
+		fun fromType(type: MissionType): AlarmMission = when (type) {
+			MissionType.SHAKE -> SHAKE
+			MissionType.TYPING -> TYPING
+			MissionType.MATH -> MATH
+		}
 	}
 }
