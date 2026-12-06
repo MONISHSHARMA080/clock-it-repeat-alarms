@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.coolApps.MultipleAlarmClock.R
@@ -106,10 +107,8 @@ internal fun getRandomAlarmUri(context: Context): Uri {
 	val ringtoneManager = RingtoneManager(context).apply {
 		setType(RingtoneManager.TYPE_ALARM)
 	}
-	val count = ringtoneManager.cursor.use { cursor -> cursor.count }
-	return if (count > 0) {
-		ringtoneManager.getRingtoneUri(Random.nextInt(count))
-	} else {
-		RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+	val randomUri = ringtoneManager.cursor.use { cursor ->
+		if (cursor.count > 0) ringtoneManager.getRingtoneUri(Random.nextInt(cursor.count)) else null
 	}
+	return randomUri ?: Settings.System.DEFAULT_ALARM_ALERT_URI
 }
