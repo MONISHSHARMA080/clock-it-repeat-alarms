@@ -122,12 +122,21 @@ class AlarmService(
         intentHashMap.putIfAbsent(alarmIntentData.alarmIdInDb, intent)
         logD("c,  and hashMapSize:${intentHashMap.size}")
 
+        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val playbackContext = PlayAlarm.PlaybackContext(
+            isForegroundService = true,
+            foregroundServiceType = foregroundServiceType,
+            canUseFullScreenIntent = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                notificationManager.canUseFullScreenIntent(),
+            areNotificationsEnabled = notificationManager.areNotificationsEnabled(),
+        )
+
         coroutineScope.launch {
             val alarmData = alarmDao.getAlarmById(alarmIntentData.alarmIdInDb)
             val soundUri = alarmData?.sound?.toUri() ?: getRandomAlarm()
             val alarmVolume = alarmData?.alarmVolume
             withContext(Dispatchers.Main){
-                playAlarm.play(soundUri, alarmVolume)
+                playAlarm.play(soundUri, alarmVolume, playbackContext)
             }
         }
         return START_REDELIVER_INTENT
