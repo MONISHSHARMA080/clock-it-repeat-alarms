@@ -7,6 +7,7 @@ sealed interface AlarmRingingUiState {
 		val message: String,
 		val currentShakes: Int,
 		val targetShakes: Int,
+		val shakeTick: Int = 0,
 	) : AlarmRingingUiState
 	data class MathMission(
 		val message: String,
@@ -15,6 +16,8 @@ sealed interface AlarmRingingUiState {
 		val expression: String,
 		val input: String = "",
 		val isWrongAnswer: Boolean = false,
+		val correctCount: Int = 0,
+		val errorAttemptCount: Int = 0,
 	) : AlarmRingingUiState
 	data class TypingMission(
 		val message: String,
@@ -22,6 +25,8 @@ sealed interface AlarmRingingUiState {
 		val totalPhrases: Int,
 		val targetPhrase: String,
 		val input: String = "",
+		val matchedTick: Int = 0,
+		val errorAttemptCount: Int = 0,
 	) : AlarmRingingUiState
 	data object Dismissed : AlarmRingingUiState
 }

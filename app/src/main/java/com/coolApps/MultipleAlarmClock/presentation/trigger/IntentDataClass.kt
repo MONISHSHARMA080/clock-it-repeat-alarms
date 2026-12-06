@@ -7,14 +7,17 @@ import kotlinx.parcelize.Parcelize
 @Keep
 @Parcelize
 data class AlarmActivityIntentData(
-		val alarmIdInDb: Int,
-		val startTimeForDb: Long,
-		val alarmTriggerTime: Long,
-		val endTime: Long,
-		val message: String,
-		val ringDurationInMin: Long = 2,
-		val hasMission: Boolean = false,
+	val alarmIdInDb: Int,
+	val startTimeForDb: Long,
+	val alarmTriggerTime: Long,
+	val endTime: Long,
+	val message: String,
+	val ringDurationInMin: Long = 2,
+	val hasMission: Boolean = false,
 ) : Parcelable {
+	val ringKey: Pair<Int, Long>
+		get() = alarmIdInDb to alarmTriggerTime
+
 	override fun toString(): String {
 		return "AlarmActivityIntentData: alarmIdInDb=$alarmIdInDb, startTimeForDb=$startTimeForDb, alarmTriggerTime=$alarmTriggerTime, endTime=$endTime, message:$message, ringDurationInMin:$ringDurationInMin, hasMission:$hasMission"
 	}
