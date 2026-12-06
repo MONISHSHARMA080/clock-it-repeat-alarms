@@ -6,12 +6,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.coolApps.MultipleAlarmClock.ErrorHandling.ErrorHandler
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
+import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.data.repository.AlarmSoundRepository
 import com.coolApps.MultipleAlarmClock.di.TestAlarmApp
-import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 import com.coolApps.MultipleAlarmClock.domain.usecase.DeleteAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
+import com.coolApps.MultipleAlarmClock.receiver.PlayAlarm
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.FeatureFlagsData
 import com.google.common.truth.Truth.assertThat
@@ -66,7 +67,7 @@ class AlarmPickerViewModelFlagsTest {
 				FeatureFlagsData(
 					isSnoozePremium = isSnoozePremium,
 					isSoundPickerPremium = isSoundPickerPremium,
-				)
+				),
 			)
 			every { captureEvent(any(), any()) } just Runs
 			every { screen(any(), any()) } just Runs
@@ -82,6 +83,7 @@ class AlarmPickerViewModelFlagsTest {
 		val alarmSoundRepository: AlarmSoundRepository = mockk {
 			every { getAlarmSoundsStream() } returns flowOf(emptyList())
 		}
+		val playAlarm: PlayAlarm = mockk(relaxed = true)
 		val viewModel = AlarmPickerViewModel(
 			analytics = analytics,
 			startAlarmSeries = startAlarmSeries,
@@ -90,6 +92,7 @@ class AlarmPickerViewModelFlagsTest {
 			adManager = adManager,
 			errorHandler = mockk(),
 			alarmSoundRepository = alarmSoundRepository,
+			playAlarm = playAlarm,
 			context = context,
 			mode = AlarmEditorMode.Create(),
 		)
@@ -97,8 +100,6 @@ class AlarmPickerViewModelFlagsTest {
 	}
 
 	private val defaultRingDuration get() = 2L
-
-	// ─── Snooze (ring duration) ───
 
 	@Test
 	fun `snooze flag on and free user sees paywall and pending is stored`() {
@@ -168,8 +169,6 @@ class AlarmPickerViewModelFlagsTest {
 		assertThat(state.pendingRingDuration).isNull()
 		assertThat(state.paywallTriggerType).isNull()
 	}
-
-	// ─── Sound picker ───
 
 	@Test
 	fun `sound picker flag on and free user sees paywall and pending sound is stored`() {

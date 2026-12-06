@@ -59,8 +59,7 @@ class AlarmLifecycleUseCasesTest {
 	fun startAlarmSeries_persistsEnabledAlarmAndSchedulesFirstTrigger() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = FakeAlarmScheduler()
-		val cancelUseCase = CancelAlarmUseCase(repo, scheduler)
-		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler, cancelUseCase)
+		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler)
 		val draftAlarm = futureAlarm(isReadyToUse = false)
 
 		val result = startUseCase(
@@ -80,8 +79,7 @@ class AlarmLifecycleUseCasesTest {
 	fun startAlarmSeries_rejectsInvalidAlarmWithoutPersistingOrScheduling() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = FakeAlarmScheduler()
-		val cancelUseCase = CancelAlarmUseCase(repo, scheduler)
-		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler, cancelUseCase)
+		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler)
 		val tomorrow = LocalDate.now().plusDays(1)
 		val invalidAlarm = futureAlarm(date = tomorrow, startHour = 9, endHour = 8)
 
@@ -102,8 +100,7 @@ class AlarmLifecycleUseCasesTest {
 		val repo = FakeAlarmRepository()
 		val failure = AlarmControllerErrorSet.ValidationFailed(internalErrorMessage = "invalid trigger")
 		val scheduler = FakeAlarmScheduler(scheduleResult = Result.Failure(failure))
-		val cancelUseCase = CancelAlarmUseCase(repo, scheduler)
-		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler, cancelUseCase)
+		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler)
 		val alarm = futureAlarm()
 
 		val result = startUseCase(
@@ -120,8 +117,7 @@ class AlarmLifecycleUseCasesTest {
 		val repo = FakeAlarmRepository()
 		val failure = AlarmControllerErrorSet.PendingIntentNotFound(internalErrorMessage = "missing pending intent")
 		val scheduler = FakeAlarmScheduler(scheduleResult = Result.Failure(failure))
-		val cancelUseCase = CancelAlarmUseCase(repo, scheduler)
-		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler, cancelUseCase)
+		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler)
 		val alarm = futureAlarm()
 
 		val result = startUseCase(

@@ -11,6 +11,7 @@ import com.coolApps.MultipleAlarmClock.domain.mission.ShakeDetector
 import com.coolApps.MultipleAlarmClock.domain.mission.generateMathProblems
 import com.coolApps.MultipleAlarmClock.domain.mission.isTypingMatch
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
+import com.coolApps.MultipleAlarmClock.receiver.AlarmSessionManager
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -18,8 +19,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -59,6 +61,22 @@ class AlarmRingingViewModelTest {
 		isReadyToUse = true,
 		ringDurationInMin = ringDurationInMin,
 		mission = mission,
+	)
+
+	private fun sampleIntentData(
+		alarmId: Int = 7,
+		triggerTime: Long = 1_700_000_000_000L,
+		message: String = "Wake up",
+		ringDurationInMin: Long = 2L,
+		hasMission: Boolean = false,
+	) = AlarmActivityIntentData(
+		alarmIdInDb = alarmId,
+		startTimeForDb = triggerTime,
+		alarmTriggerTime = triggerTime,
+		endTime = triggerTime + 3_600_000L,
+		message = message,
+		ringDurationInMin = ringDurationInMin,
+		hasMission = hasMission,
 	)
 
 	private fun solveExpression(expression: String): Int {
@@ -110,26 +128,31 @@ class AlarmRingingViewModelTest {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.SHAKE)
 		}
 		val samples = MutableSharedFlow<AccelSample>()
-		val viewModel = AlarmRingingViewModel(repo, ShakeSensorSource { samples }, TypingPhraseProvider { emptyList() })
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { samples },
+			TypingPhraseProvider { emptyList() },
+			AlarmSessionManager(),
+		)
 
-		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_000_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_000_000L, fallbackMessage = "")
 		runCurrent()
 
 		assertThat(viewModel.uiState.value).isEqualTo(
-			AlarmRingingUiState.ShakeMission("Wake up", currentShakes = 0, targetShakes = DEFAULT_SHAKES)
+			AlarmRingingUiState.ShakeMission("Wake up", currentShakes = 0, targetShakes = DEFAULT_SHAKES),
 		)
 
 		samples.emit(AccelSample(30f, 0f, 0f, 1_000L))
 		runCurrent()
-		assertThat((viewModel.uiState.value as AlarmRingingUiState.ShakeMission).currentShakes).isEqualTo(1)
+		val afterOne = viewModel.uiState.value as AlarmRingingUiState.ShakeMission
+		assertThat(afterOne.currentShakes).isEqualTo(1)
+		assertThat(afterOne.shakeTick).isEqualTo(1)
 
-		// Reloading the exact same ring (e.g. configuration change) keeps progress
-		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_000_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_000_000L, fallbackMessage = "")
 		runCurrent()
 		assertThat((viewModel.uiState.value as AlarmRingingUiState.ShakeMission).currentShakes).isEqualTo(1)
 
-		// Next ring in the same repeating series (5 min later) resets to a fresh shake mission
-		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_300_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_300_000L, fallbackMessage = "")
 		runCurrent()
 		assertThat((viewModel.uiState.value as AlarmRingingUiState.ShakeMission).currentShakes).isEqualTo(0)
 
@@ -139,8 +162,7 @@ class AlarmRingingViewModelTest {
 		}
 		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.Dismissed)
 
-		// Rotation after dismissal with the same ringKey must not restart the mission
-		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_300_000L, fallbackMessage = "", fallbackRingDurationInMin = 2L)
+		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_300_000L, fallbackMessage = "")
 		runCurrent()
 		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.Dismissed)
 	}
@@ -150,28 +172,46 @@ class AlarmRingingViewModelTest {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.SHAKE)
 		}
-		val unavailableVm = AlarmRingingViewModel(repo, ShakeSensorSource { null }, TypingPhraseProvider { emptyList() })
-		unavailableVm.loadAlarm(7, 1000L, "Fallback", 2L)
+		val unavailableVm = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { null },
+			TypingPhraseProvider { emptyList() },
+			AlarmSessionManager(),
+		)
+		unavailableVm.loadAlarm(7, 1000L, "Fallback")
 		runCurrent()
 		assertThat(unavailableVm.uiState.value).isEqualTo(AlarmRingingUiState.NormalRinging("Wake up"))
 
-		val earlyCloseVm = AlarmRingingViewModel(repo, ShakeSensorSource { emptyFlow() }, TypingPhraseProvider { emptyList() })
-		earlyCloseVm.loadAlarm(7, 2000L, "Fallback", 2L)
+		val earlyCloseVm = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { emptyFlow() },
+			TypingPhraseProvider { emptyList() },
+			AlarmSessionManager(),
+		)
+		earlyCloseVm.loadAlarm(7, 2000L, "Fallback")
 		runCurrent()
 		assertThat(earlyCloseVm.uiState.value).isEqualTo(AlarmRingingUiState.NormalRinging("Wake up"))
 	}
 
 	@Test
-	fun missingAlarmInDb_fallsBackToNormalRingingWithFallbackMessageAndTimeout() = runTest(testDispatcher) {
+	fun missingAlarmInDb_fallsBackToNormalRingingAndDismissesWhenSessionCleared() = runTest(testDispatcher) {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(99) } returns null
 		}
-		val viewModel = AlarmRingingViewModel(repo, ShakeSensorSource { null }, TypingPhraseProvider { emptyList() })
-		viewModel.loadAlarm(99, 1000L, fallbackMessage = "Fallback msg", fallbackRingDurationInMin = 1L)
+		val sessionManager = AlarmSessionManager()
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { null },
+			TypingPhraseProvider { emptyList() },
+			sessionManager,
+		)
+		val intentData = sampleIntentData(alarmId = 99, triggerTime = 1000L, message = "Fallback msg")
+		sessionManager.enqueue(intentData, startedElapsedRealtimeMs = 0L, ringDurationMinutes = 1)
 		runCurrent()
 
 		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.NormalRinging("Fallback msg"))
-		advanceTimeBy(60_001L)
+
+		sessionManager.dismiss(intentData.ringKey, nowElapsedRealtimeMs = 60_000L)
 		runCurrent()
 		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.Dismissed)
 	}
@@ -185,9 +225,10 @@ class AlarmRingingViewModelTest {
 			repo,
 			ShakeSensorSource { null },
 			TypingPhraseProvider { listOf("Rise and shine") },
+			AlarmSessionManager(),
 		)
 
-		viewModel.loadAlarm(7, 1000L, "", 2L)
+		viewModel.loadAlarm(7, 1000L, "")
 		runCurrent()
 
 		val state = viewModel.uiState.value as AlarmRingingUiState.TypingMission
@@ -195,31 +236,66 @@ class AlarmRingingViewModelTest {
 
 		val hugeInput = "a".repeat(100)
 		viewModel.onTypingInputChanged(hugeInput)
-		assertThat((viewModel.uiState.value as AlarmRingingUiState.TypingMission).input.length)
-			.isLessThan(hugeInput.length)
+		val afterWrong = viewModel.uiState.value as AlarmRingingUiState.TypingMission
+		assertThat(afterWrong.input.length).isLessThan(hugeInput.length)
+		assertThat(afterWrong.errorAttemptCount).isEqualTo(1)
 
 		viewModel.onTypingInputChanged("rise and shine")
 		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.Dismissed)
 	}
 
 	@Test
-	fun mathMission_handlesWrongAnswerAndCompletesAllProblems() = runTest(testDispatcher) {
+	fun typingMission_emptyPhraseProviderFallsBackToNormalRinging() = runTest(testDispatcher) {
+		val repo: AlarmRepository = mockk {
+			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.TYPING, message = "Morning")
+		}
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { null },
+			TypingPhraseProvider { emptyList() },
+			AlarmSessionManager(),
+		)
+
+		viewModel.loadAlarm(7, 1000L, "")
+		runCurrent()
+
+		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.NormalRinging("Morning"))
+	}
+
+	@Test
+	fun mathMission_handlesWrongAnswerSanitizationMaxLengthEmptySubmitAndCompletesAllProblems() = runTest(testDispatcher) {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.MATH, ringDurationInMin = 2)
 		}
-		val viewModel = AlarmRingingViewModel(repo, ShakeSensorSource { null }, TypingPhraseProvider { emptyList() })
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { null },
+			TypingPhraseProvider { emptyList() },
+			AlarmSessionManager(),
+		)
 
-		viewModel.loadAlarm(7, 1000L, "", 2L)
+		viewModel.loadAlarm(7, 1000L, "")
 		runCurrent()
 
 		val first = viewModel.uiState.value as AlarmRingingUiState.MathMission
 		assertThat(first.totalProblems).isEqualTo(DEFAULT_MATH_PROBLEMS)
+
+		viewModel.onMathSubmit()
+		val afterEmptySubmit = viewModel.uiState.value as AlarmRingingUiState.MathMission
+		assertThat(afterEmptySubmit.isWrongAnswer).isFalse()
+		assertThat(afterEmptySubmit.errorAttemptCount).isEqualTo(0)
+
+		viewModel.onMathInputChanged("a1b2c3d4e5f6g7h8")
+		val afterSanitized = viewModel.uiState.value as AlarmRingingUiState.MathMission
+		assertThat(afterSanitized.input).isEqualTo("123456")
+		assertThat(afterSanitized.input.length).isEqualTo(MAX_MATH_INPUT_LENGTH)
 
 		viewModel.onMathInputChanged("999999")
 		viewModel.onMathSubmit()
 		val afterWrong = viewModel.uiState.value as AlarmRingingUiState.MathMission
 		assertThat(afterWrong.isWrongAnswer).isTrue()
 		assertThat(afterWrong.input).isEmpty()
+		assertThat(afterWrong.errorAttemptCount).isEqualTo(1)
 
 		repeat(DEFAULT_MATH_PROBLEMS) {
 			val current = viewModel.uiState.value as AlarmRingingUiState.MathMission
@@ -227,5 +303,80 @@ class AlarmRingingViewModelTest {
 			viewModel.onMathSubmit()
 		}
 		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.Dismissed)
+	}
+
+	@Test
+	fun onStopNormalAlarm_isIgnoredDuringActiveMissions() = runTest(testDispatcher) {
+		val repo: AlarmRepository = mockk {
+			coEvery { getAlarmById(1) } returns sampleAlarm(id = 1, mission = MissionType.SHAKE)
+			coEvery { getAlarmById(2) } returns sampleAlarm(id = 2, mission = MissionType.MATH)
+			coEvery { getAlarmById(3) } returns sampleAlarm(id = 3, mission = MissionType.TYPING)
+		}
+		val samples = MutableSharedFlow<AccelSample>()
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { samples },
+			TypingPhraseProvider { listOf("Rise and shine") },
+			AlarmSessionManager(),
+		)
+
+		viewModel.loadAlarm(1, 1000L, "")
+		runCurrent()
+		viewModel.onStopNormalAlarm()
+		assertThat(viewModel.uiState.value).isInstanceOf(AlarmRingingUiState.ShakeMission::class.java)
+
+		viewModel.loadAlarm(2, 2000L, "")
+		runCurrent()
+		viewModel.onStopNormalAlarm()
+		assertThat(viewModel.uiState.value).isInstanceOf(AlarmRingingUiState.MathMission::class.java)
+
+		viewModel.loadAlarm(3, 3000L, "")
+		runCurrent()
+		viewModel.onStopNormalAlarm()
+		assertThat(viewModel.uiState.value).isInstanceOf(AlarmRingingUiState.TypingMission::class.java)
+	}
+
+	@Test
+	fun switchingActiveAlarms_transitionsDirectlyToQueuedAlarmAndCancelsPriorShakeJob() = runTest(testDispatcher) {
+		val repo: AlarmRepository = mockk {
+			coEvery { getAlarmById(1) } returns sampleAlarm(id = 1, mission = MissionType.SHAKE, message = "First")
+			coEvery { getAlarmById(2) } returns sampleAlarm(id = 2, mission = null, message = "Second")
+		}
+		val samples = MutableSharedFlow<AccelSample>()
+		val sessionManager = AlarmSessionManager()
+		val viewModel = AlarmRingingViewModel(
+			repo,
+			ShakeSensorSource { samples },
+			TypingPhraseProvider { emptyList() },
+			sessionManager,
+		)
+
+		val alarmA = sampleIntentData(alarmId = 1, triggerTime = 1000L, message = "First", hasMission = true)
+		val alarmB = sampleIntentData(alarmId = 2, triggerTime = 2000L, message = "Second", hasMission = false)
+		sessionManager.enqueue(alarmA, startedElapsedRealtimeMs = 0L, ringDurationMinutes = 2)
+		sessionManager.enqueue(alarmB, startedElapsedRealtimeMs = 500L, ringDurationMinutes = 2)
+		runCurrent()
+
+		assertThat(viewModel.uiState.value).isInstanceOf(AlarmRingingUiState.ShakeMission::class.java)
+		assertThat(samples.subscriptionCount.value).isEqualTo(1)
+
+		// Stray loadAlarm (e.g. from onNewIntent) must not wipe active mission
+		viewModel.loadAlarm(2, 2000L, "Second")
+		runCurrent()
+		assertThat(viewModel.uiState.value).isInstanceOf(AlarmRingingUiState.ShakeMission::class.java)
+
+		var requestedDismissal: AlarmActivityIntentData? = null
+		val collectJob = launch { requestedDismissal = viewModel.dismissRequests.first() }
+
+		sessionManager.dismiss(alarmA.ringKey, nowElapsedRealtimeMs = 1000L)
+		runCurrent()
+
+		assertThat(viewModel.uiState.value).isEqualTo(AlarmRingingUiState.NormalRinging("Second"))
+		assertThat(samples.subscriptionCount.value).isEqualTo(0)
+
+		viewModel.onStopNormalAlarm()
+		runCurrent()
+		assertThat(requestedDismissal).isEqualTo(alarmB)
+		collectJob.cancel()
 	}
 }
