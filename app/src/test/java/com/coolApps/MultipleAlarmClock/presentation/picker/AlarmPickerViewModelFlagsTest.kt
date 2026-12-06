@@ -15,7 +15,7 @@ import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.util.FeatureFlagsData
-import com.coolApps.MultipleAlarmClock.util.parseFreeMissionsPayload
+import com.coolApps.MultipleAlarmClock.util.MissionPaywallTier
 import com.google.common.truth.Truth.assertThat
 import io.mockk.Runs
 import io.mockk.every
@@ -60,7 +60,7 @@ class AlarmPickerViewModelFlagsTest {
 	private fun createViewModel(
 		isSnoozePremium: Boolean = false,
 		isSoundPickerPremium: Boolean = false,
-		freeMissions: Set<MissionType> = MissionType.entries.toSet(),
+		missionPaywallTier: MissionPaywallTier = MissionPaywallTier.ALL_FREE,
 		premium: MutableStateFlow<Boolean> = MutableStateFlow(false),
 	): Harness {
 		val context: Context = ApplicationProvider.getApplicationContext()
@@ -69,7 +69,7 @@ class AlarmPickerViewModelFlagsTest {
 				FeatureFlagsData(
 					isSnoozePremium = isSnoozePremium,
 					isSoundPickerPremium = isSoundPickerPremium,
-					freeMissions = freeMissions,
+					missionPaywallTier = missionPaywallTier,
 				)
 			)
 			every { captureEvent(any(), any()) } just Runs
@@ -247,7 +247,7 @@ class AlarmPickerViewModelFlagsTest {
 
 	@Test
 	fun `random and shake free while math and typing require premium`() {
-		val harness = createViewModel(freeMissions = setOf(MissionType.RANDOM, MissionType.SHAKE))
+		val harness = createViewModel(missionPaywallTier = MissionPaywallTier.RANDOM_AND_SHAKE_FREE)
 
 		assertThat(harness.viewModel.lockedMissions.value)
 			.containsExactly(MissionType.MATH, MissionType.TYPING)
@@ -270,7 +270,7 @@ class AlarmPickerViewModelFlagsTest {
 
 	@Test
 	fun `only random free gates shake math and typing`() {
-		val harness = createViewModel(freeMissions = setOf(MissionType.RANDOM))
+		val harness = createViewModel(missionPaywallTier = MissionPaywallTier.RANDOM_ONLY_FREE)
 
 		harness.viewModel.onMissionSelected(MissionType.SHAKE)
 		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isEqualTo(PaywallTriggerType.PremiumFeature)
@@ -285,7 +285,7 @@ class AlarmPickerViewModelFlagsTest {
 
 	@Test
 	fun `only math free gates random shake and typing and pending applies on unlock`() {
-		val harness = createViewModel(freeMissions = setOf(MissionType.MATH))
+		val harness = createViewModel(missionPaywallTier = MissionPaywallTier.MATH_ONLY_FREE)
 
 		harness.viewModel.onMissionSelected(MissionType.MATH)
 		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.MATH)
@@ -305,7 +305,7 @@ class AlarmPickerViewModelFlagsTest {
 
 	@Test
 	fun `premium user can select paywalled mission immediately`() {
-		val harness = createViewModel(freeMissions = setOf(MissionType.RANDOM))
+		val harness = createViewModel(missionPaywallTier = MissionPaywallTier.RANDOM_ONLY_FREE)
 		harness.premium.value = true
 
 		assertThat(harness.viewModel.lockedMissions.value).isEmpty()
@@ -317,7 +317,7 @@ class AlarmPickerViewModelFlagsTest {
 
 	@Test
 	fun `abandoned pending mission does not overwrite selection when premium unlocks later`() {
-		val harness = createViewModel(freeMissions = setOf(MissionType.RANDOM))
+		val harness = createViewModel(missionPaywallTier = MissionPaywallTier.RANDOM_ONLY_FREE)
 
 		harness.viewModel.onMissionSelected(MissionType.MATH)
 		assertThat(harness.viewModel.uiState.value.pendingMission).isEqualTo(MissionType.MATH)
@@ -341,7 +341,7 @@ class AlarmPickerViewModelFlagsTest {
 
 	@Test
 	fun `clearing mission is always free even when all missions are premium`() {
-		val harness = createViewModel(freeMissions = emptySet())
+		val harness = createViewModel(missionPaywallTier = MissionPaywallTier.ALL_PREMIUM)
 		harness.viewModel.onMissionSelected(null)
 		assertThat(harness.viewModel.uiState.value.alarmData.mission).isNull()
 		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isNull()
@@ -349,27 +349,20 @@ class AlarmPickerViewModelFlagsTest {
 	}
 
 	@Test
-	fun `parseFreeMissionsPayload handles list string map json array and fallback payloads`() {
-		assertThat(parseFreeMissionsPayload(listOf("random", "shake")))
-			.containsExactly(MissionType.RANDOM, MissionType.SHAKE)
-		assertThat(parseFreeMissionsPayload(emptyList<String>())).isEmpty()
-		assertThat(parseFreeMissionsPayload("math, typing"))
-			.containsExactly(MissionType.MATH, MissionType.TYPING)
-		assertThat(parseFreeMissionsPayload(" Random , SHAKE , unknown "))
-			.containsExactly(MissionType.RANDOM, MissionType.SHAKE)
-		assertThat(parseFreeMissionsPayload("""["random", "shake"]"""))
-			.containsExactly(MissionType.RANDOM, MissionType.SHAKE)
-		assertThat(parseFreeMissionsPayload("[]")).isEmpty()
-		assertThat(parseFreeMissionsPayload("")).isEmpty()
-		assertThat(parseFreeMissionsPayload("unrecognized_only")).isNull()
-		assertThat(parseFreeMissionsPayload(mapOf("random" to true, "shake" to false, "math" to true)))
-			.containsExactly(MissionType.RANDOM, MissionType.MATH)
-		assertThat(parseFreeMissionsPayload(mapOf("free_missions" to listOf("random"))))
-			.containsExactly(MissionType.RANDOM)
-		assertThat(parseFreeMissionsPayload(mapOf("free" to listOf("math"))))
-			.containsExactly(MissionType.MATH)
-		assertThat(parseFreeMissionsPayload(42)).isNull()
-		assertThat(parseFreeMissionsPayload(true)).isNull()
-		assertThat(parseFreeMissionsPayload(null)).isNull()
+	fun `MissionPaywallTier maps multivariate variants and defaults to all free`() {
+		assertThat(MissionPaywallTier.fromVariant("all_free")).isEqualTo(MissionPaywallTier.ALL_FREE)
+		assertThat(MissionPaywallTier.fromVariant("random_and_shake_free"))
+			.isEqualTo(MissionPaywallTier.RANDOM_AND_SHAKE_FREE)
+		assertThat(MissionPaywallTier.fromVariant("random_only_free"))
+			.isEqualTo(MissionPaywallTier.RANDOM_ONLY_FREE)
+		assertThat(MissionPaywallTier.fromVariant("math_only_free"))
+			.isEqualTo(MissionPaywallTier.MATH_ONLY_FREE)
+		assertThat(MissionPaywallTier.fromVariant("all_premium"))
+			.isEqualTo(MissionPaywallTier.ALL_PREMIUM)
+		assertThat(MissionPaywallTier.fromVariant("  RANDOM_ONLY_FREE  "))
+			.isEqualTo(MissionPaywallTier.RANDOM_ONLY_FREE)
+		assertThat(MissionPaywallTier.fromVariant("unknown_variant")).isEqualTo(MissionPaywallTier.ALL_FREE)
+		assertThat(MissionPaywallTier.fromVariant("")).isEqualTo(MissionPaywallTier.ALL_FREE)
+		assertThat(MissionPaywallTier.fromVariant(null)).isEqualTo(MissionPaywallTier.ALL_FREE)
 	}
 }

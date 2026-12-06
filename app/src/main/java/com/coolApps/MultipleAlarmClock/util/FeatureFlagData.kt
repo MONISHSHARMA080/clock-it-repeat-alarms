@@ -13,12 +13,13 @@ data class FeatureFlagsData(
 		val isSnoozePremium: Boolean = false,
 		val isSoundPickerPremium: Boolean = true,
 		val isCustomAlarmVolumePremium: Boolean = false,
-		val freeMissions: Set<MissionType> = MissionType.entries.toSet(),
+		val missionPaywallTier: MissionPaywallTier = MissionPaywallTier.ALL_FREE,
 		val isBannerAdsEnabled: Boolean = false,
 		val isInterstitialAdsEnabled: Boolean = false,
 )
 
-fun FeatureFlagsData.isMissionPremium(mission: MissionType): Boolean = mission !in freeMissions
+fun FeatureFlagsData.isMissionPremium(mission: MissionType): Boolean =
+	missionPaywallTier.isMissionPremium(mission)
 
 data class FeedbackPromptConfig(
 		val enabled: Boolean = true,

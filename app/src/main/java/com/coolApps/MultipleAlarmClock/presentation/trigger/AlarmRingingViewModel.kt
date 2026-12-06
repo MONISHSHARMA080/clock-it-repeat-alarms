@@ -82,11 +82,16 @@ class AlarmRingingViewModel(
 	private fun startMission(
 		mission: MissionType?,
 		message: String,
+		allowRandomFallback: Boolean = false,
 	) {
-		val resolved = mission?.resolveForRing(random = missionRandom)
-		when (resolved) {
+		when (mission) {
 			null -> _uiState.value = AlarmRingingUiState.NormalRinging(message)
-			MissionType.SHAKE -> startShakeMission(message = message, allowRandomFallback = mission == MissionType.RANDOM)
+			MissionType.RANDOM -> startMission(
+				mission = mission.resolveForRing(random = missionRandom),
+				message = message,
+				allowRandomFallback = true,
+			)
+			MissionType.SHAKE -> startShakeMission(message = message, allowRandomFallback = allowRandomFallback)
 			MissionType.MATH -> {
 				mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS)
 				_uiState.value = AlarmRingingUiState.MathMission(
@@ -97,7 +102,6 @@ class AlarmRingingViewModel(
 				)
 			}
 			MissionType.TYPING -> startTypingMission(message)
-			MissionType.RANDOM -> _uiState.value = AlarmRingingUiState.NormalRinging(message)
 		}
 	}
 

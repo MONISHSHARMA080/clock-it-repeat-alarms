@@ -6,7 +6,6 @@ import androidx.core.content.edit
 import androidx.datastore.core.DataStore
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.data.preferences.Settings
-import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.google.android.gms.appset.AppSet
 import com.google.android.gms.appset.AppSetIdInfo
@@ -41,7 +40,7 @@ object FeatureFlagKeys {
 	const val SNOOZE_PREMIUM_ENABLED = "snooze_premium_enabled"
 	const val SOUND_PICKER_PREMIUM_ENABLED = "sound_picker_premium_enabled"
 	const val ALARM_VOLUME_PREMIUM_ENABLED = "alarm_volume_premium_enabled"
-	const val FREE_MISSIONS = "free_missions"
+	const val MISSION_PAYWALL_TIER = "mission_paywall_tier"
 	const val BANNER_ADS_ENABLED = "banner_ads_enabled"
 	const val INTERSTITIAL_ADS_ENABLED = "interstitial_ads_enabled"
 
@@ -151,11 +150,14 @@ class Analytics(
 		}
 	}
 
-	private fun getFreeMissionsFeatureFlag(): Set<MissionType> {
-		if (!isEnabled) return MissionType.entries.toSet()
-		val result = PostHog.getFeatureFlagResult(FeatureFlagKeys.FREE_MISSIONS, sendFeatureFlagEvent = isEnabled)
-		if (result == null || !result.enabled) return MissionType.entries.toSet()
-		return parseFreeMissionsPayload(result.payload) ?: MissionType.entries.toSet()
+	private fun getMissionPaywallTier(): MissionPaywallTier {
+		if (!isEnabled) return MissionPaywallTier.ALL_FREE
+		val result = PostHog.getFeatureFlagResult(
+			FeatureFlagKeys.MISSION_PAYWALL_TIER,
+			sendFeatureFlagEvent = isEnabled,
+		)
+		if (result == null || !result.enabled) return MissionPaywallTier.ALL_FREE
+		return MissionPaywallTier.fromVariant(result.variant)
 	}
 
 
@@ -175,11 +177,11 @@ class Analytics(
 		val isSnoozePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SNOOZE_PREMIUM_ENABLED, defaultValue = false)
 		val isSoundPickerPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SOUND_PICKER_PREMIUM_ENABLED, defaultValue = false)
 		val isCustomAlarmVolumePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.ALARM_VOLUME_PREMIUM_ENABLED, defaultValue = false)
-		val freeMissions = getFreeMissionsFeatureFlag()
+		val missionPaywallTier = getMissionPaywallTier()
 		val isBannerAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.BANNER_ADS_ENABLED, defaultValue = false)
 		val isInterstitialAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.INTERSTITIAL_ADS_ENABLED, defaultValue = false)
 
-		logD("loading feature flags from PostHog: reviewEnabled=$enabled, minAlarms=$minAlarms, reviewCooldownDays=$cooldownDays, minDaysSinceInstall=$minDaysSinceInstall, feedbackEnabled=$feedbackEnabled, feedbackStartDay=$feedbackStartDay, feedbackCooldownDays=$feedbackCooldownDays, hardPaywall=$isHardPaywall, weeklyRepeatPremium=$isWeeklyRepeatPremium, snoozePremium=$isSnoozePremium, soundPickerPremium=$isSoundPickerPremium, customAlarmVolumePremium=$isCustomAlarmVolumePremium, freeMissions=$freeMissions, bannerAdsEnabled=$isBannerAdsEnabled, interstitialAdsEnabled=$isInterstitialAdsEnabled")
+		logD("loading feature flags from PostHog: reviewEnabled=$enabled, minAlarms=$minAlarms, reviewCooldownDays=$cooldownDays, minDaysSinceInstall=$minDaysSinceInstall, feedbackEnabled=$feedbackEnabled, feedbackStartDay=$feedbackStartDay, feedbackCooldownDays=$feedbackCooldownDays, hardPaywall=$isHardPaywall, weeklyRepeatPremium=$isWeeklyRepeatPremium, snoozePremium=$isSnoozePremium, soundPickerPremium=$isSoundPickerPremium, customAlarmVolumePremium=$isCustomAlarmVolumePremium, missionPaywallTier=$missionPaywallTier, bannerAdsEnabled=$isBannerAdsEnabled, interstitialAdsEnabled=$isInterstitialAdsEnabled")
 		if (minAlarms == null || cooldownDays == null || minDaysSinceInstall == null) {
 			this.captureEvent( "loading_featureFlags_failed",
 				mapOf(
@@ -204,7 +206,7 @@ class Analytics(
 			isSnoozePremium = isSnoozePremium,
 			isSoundPickerPremium = isSoundPickerPremium,
 			isCustomAlarmVolumePremium = isCustomAlarmVolumePremium,
-			freeMissions = freeMissions,
+			missionPaywallTier = missionPaywallTier,
 			isBannerAdsEnabled = isBannerAdsEnabled,
 			isInterstitialAdsEnabled = isInterstitialAdsEnabled,
 		)
@@ -359,31 +361,4 @@ class Analytics(
 			 }
 		 }
 	}
-}
-
-internal fun parseFreeMissionsPayload(payload: Any?): Set<MissionType>? = when (payload) {
-	is List<*> -> payload.mapNotNull { item -> (item as? String)?.let(MissionType::fromFlagValue) }.toSet()
-	is String -> parseFreeMissionsString(payload)
-	is Map<*, *> -> parseFreeMissionsMap(payload)
-	else -> null
-}
-
-private fun parseFreeMissionsString(raw: String): Set<MissionType>? {
-	val trimmed = raw.trim()
-	if (trimmed.isEmpty()) return emptySet()
-	val body = trimmed.removeSurrounding(prefix = "[", suffix = "]").trim()
-	if (body.isEmpty()) return emptySet()
-	val parsed = body.split(",")
-		.map { token -> token.trim().trim('"', '\'') }
-		.mapNotNull(MissionType::fromFlagValue)
-		.toSet()
-	return parsed.takeIf { it.isNotEmpty() }
-}
-
-private fun parseFreeMissionsMap(payload: Map<*, *>): Set<MissionType>? {
-	val nested = payload["free_missions"] ?: payload["free"]
-	if (nested != null) return parseFreeMissionsPayload(nested)
-	return payload.entries.mapNotNull { (key, value) ->
-		if (value == true) (key as? String)?.let(MissionType::fromFlagValue) else null
-	}.toSet()
 }

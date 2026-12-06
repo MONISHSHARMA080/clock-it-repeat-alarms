@@ -16,11 +16,6 @@ enum class MissionType {
 
 	companion object {
 		val playableMissions: List<MissionType> = listOf(SHAKE, MATH, TYPING)
-
-		fun fromFlagValue(raw: String): MissionType? {
-			val normalized = raw.trim().uppercase()
-			return entries.firstOrNull { it.name == normalized }
-		}
 	}
 }
 
