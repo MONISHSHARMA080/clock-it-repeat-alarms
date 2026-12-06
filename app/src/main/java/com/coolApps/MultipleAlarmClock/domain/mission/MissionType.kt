@@ -12,20 +12,20 @@ enum class MissionType {
 	RANDOM,
 	SHAKE,
 	MATH,
-	TYPING;
-
-	companion object {
-		val playableMissions: List<MissionType> = listOf(SHAKE, MATH, TYPING)
-	}
+	TYPING,
 }
 
 fun MissionType.resolveForRing(
 	random: Random = Random.Default,
-	exclude: Set<MissionType> = emptySet(),
-): MissionType {
-	if (this != MissionType.RANDOM) return this
-	val candidates = MissionType.playableMissions.filterNot { it in exclude }
-	return (candidates.ifEmpty { MissionType.playableMissions }).random(random)
+	exclude: Set<ActiveMission> = emptySet(),
+): ActiveMission = when (this) {
+	MissionType.SHAKE -> ActiveMission.SHAKE
+	MissionType.MATH -> ActiveMission.MATH
+	MissionType.TYPING -> ActiveMission.TYPING
+	MissionType.RANDOM -> {
+		val candidates = ActiveMission.entries.filterNot { it in exclude }
+		(candidates.ifEmpty { ActiveMission.entries }).random(random)
+	}
 }
 
 fun isTypingMatch(input: String, target: String): Boolean =

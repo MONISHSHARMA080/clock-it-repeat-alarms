@@ -24,6 +24,7 @@ import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
 import com.coolApps.MultipleAlarmClock.presentation.util.Permissions.PermissionUtils
 import com.coolApps.MultipleAlarmClock.receiver.PlayAlarm
 import com.coolApps.MultipleAlarmClock.util.Analytics
+import com.coolApps.MultipleAlarmClock.util.FeatureFlagsData
 import com.coolApps.MultipleAlarmClock.util.isMissionPremium
 import com.coolApps.MultipleAlarmClock.util.Result
 import dev.zacsweers.metro.AppScope
@@ -100,17 +101,11 @@ class AlarmPickerViewModel(
 	val lockedMissions: StateFlow<Set<MissionType>> = combine(
 		isPremium,
 		analytics.featureFlagsData,
-	) { premium, flags ->
-		if (premium) emptySet() else MissionType.entries.filterTo(mutableSetOf()) { flags?.isMissionPremium(it) == true }
-	}.stateIn(
+		::computeLockedMissions,
+	).stateIn(
 		scope = viewModelScope,
 		started = SharingStarted.Eagerly,
-		initialValue = if (isPremium.value) {
-			emptySet()
-		} else {
-			val flags = analytics.featureFlagsData.value
-			MissionType.entries.filterTo(mutableSetOf()) { flags?.isMissionPremium(it) == true }
-		},
+		initialValue = computeLockedMissions(isPremium.value, analytics.featureFlagsData.value),
 	)
 	val shouldShowInterstitialAds: StateFlow<Boolean> = adManager.shouldShowInterstitialAds
 
@@ -453,6 +448,9 @@ class AlarmPickerViewModel(
 	fun clearPendingMission() {
 		_uiState.update { it.copy(pendingMission = null) }
 	}
+
+	private fun computeLockedMissions(isPremium: Boolean, flags: FeatureFlagsData?): Set<MissionType> =
+		if (isPremium || flags == null) emptySet() else MissionType.entries.filter(flags::isMissionPremium).toSet()
 
 	fun updateAlarmVolume(alarmVolume: Float?) {
 		val isCustomAlarmVolumePremium = analytics.featureFlagsData.value?.isCustomAlarmVolumePremium ?: true

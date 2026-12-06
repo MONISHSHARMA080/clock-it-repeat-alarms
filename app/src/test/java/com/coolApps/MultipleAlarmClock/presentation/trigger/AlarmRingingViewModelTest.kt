@@ -4,6 +4,7 @@ import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.mission.TypingPhraseProvider
 import com.coolApps.MultipleAlarmClock.data.sensor.ShakeSensorSource
 import com.coolApps.MultipleAlarmClock.domain.mission.AccelSample
+import com.coolApps.MultipleAlarmClock.domain.mission.ActiveMission
 import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_MATH_PROBLEMS
 import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_SHAKES
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
@@ -317,14 +318,14 @@ class AlarmRingingViewModelTest {
 	}
 
 	@Test
-	fun resolveForRing_neverReturnsRandomAndRespectsExclusions() {
+	fun resolveForRing_resolvesToActiveMissionAndRespectsExclusions() {
 		repeat(25) { seed ->
-			val resolved = MissionType.RANDOM.resolveForRing(Random(seed), exclude = setOf(MissionType.SHAKE))
-			assertThat(resolved).isIn(listOf(MissionType.MATH, MissionType.TYPING))
+			val resolved = MissionType.RANDOM.resolveForRing(Random(seed), exclude = setOf(ActiveMission.SHAKE))
+			assertThat(resolved).isIn(listOf(ActiveMission.MATH, ActiveMission.TYPING))
 		}
-		assertThat(MissionType.SHAKE.resolveForRing(Random(0), exclude = setOf(MissionType.SHAKE)))
-			.isEqualTo(MissionType.SHAKE)
-		assertThat(MissionType.RANDOM.resolveForRing(Random(0), exclude = MissionType.playableMissions.toSet()))
-			.isIn(MissionType.playableMissions)
+		assertThat(MissionType.SHAKE.resolveForRing(Random(0), exclude = setOf(ActiveMission.SHAKE)))
+			.isEqualTo(ActiveMission.SHAKE)
+		assertThat(MissionType.RANDOM.resolveForRing(Random(0), exclude = ActiveMission.entries.toSet()))
+			.isIn(ActiveMission.entries)
 	}
 }

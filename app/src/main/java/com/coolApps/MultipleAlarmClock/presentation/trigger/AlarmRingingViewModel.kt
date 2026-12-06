@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.coolApps.MultipleAlarmClock.data.mission.TypingPhraseProvider
 import com.coolApps.MultipleAlarmClock.data.sensor.ShakeSensorSource
+import com.coolApps.MultipleAlarmClock.domain.mission.ActiveMission
 import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_MATH_PROBLEMS
 import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_SHAKES
 import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_TYPING_PHRASES
@@ -75,24 +76,27 @@ class AlarmRingingViewModel(
 				delay(durationMin.minutes)
 				dismissAlarm()
 			}
-			startMission(alarm?.mission, message)
+			val mission = alarm?.mission
+			if (mission == null) {
+				_uiState.value = AlarmRingingUiState.NormalRinging(message)
+			} else {
+				startActiveMission(
+					mission = mission.resolveForRing(random = missionRandom),
+					message = message,
+					allowRandomFallback = mission == MissionType.RANDOM,
+				)
+			}
 		}
 	}
 
-	private fun startMission(
-		mission: MissionType?,
+	private fun startActiveMission(
+		mission: ActiveMission,
 		message: String,
-		allowRandomFallback: Boolean = false,
+		allowRandomFallback: Boolean,
 	) {
 		when (mission) {
-			null -> _uiState.value = AlarmRingingUiState.NormalRinging(message)
-			MissionType.RANDOM -> startMission(
-				mission = mission.resolveForRing(random = missionRandom),
-				message = message,
-				allowRandomFallback = true,
-			)
-			MissionType.SHAKE -> startShakeMission(message = message, allowRandomFallback = allowRandomFallback)
-			MissionType.MATH -> {
+			ActiveMission.SHAKE -> startShakeMission(message = message, allowRandomFallback = allowRandomFallback)
+			ActiveMission.MATH -> {
 				mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS)
 				_uiState.value = AlarmRingingUiState.MathMission(
 					message = message,
@@ -101,7 +105,7 @@ class AlarmRingingViewModel(
 					expression = mathProblems.first().expression,
 				)
 			}
-			MissionType.TYPING -> startTypingMission(message)
+			ActiveMission.TYPING -> startTypingMission(message)
 		}
 	}
 
@@ -209,9 +213,9 @@ class AlarmRingingViewModel(
 		if (allowRandomFallback) {
 			val fallbackMission = MissionType.RANDOM.resolveForRing(
 				random = missionRandom,
-				exclude = setOf(MissionType.SHAKE),
+				exclude = setOf(ActiveMission.SHAKE),
 			)
-			startMission(fallbackMission, message)
+			startActiveMission(fallbackMission, message, allowRandomFallback = false)
 		} else {
 			_uiState.value = AlarmRingingUiState.NormalRinging(message)
 		}
