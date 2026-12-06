@@ -48,6 +48,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,10 +64,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,12 +104,15 @@ fun AlarmMissionListScreen(
 	initialMission: MissionType? = null,
 	onConfirmMission: (MissionType?) -> Unit = {},
 	showTopBar: Boolean = true,
+	gating: MissionSelectionGating = MissionSelectionGating(),
 ) {
 	val view = LocalView.current
 	val initialAlarmMission = remember(initialMission) { initialMission?.let(AlarmMission::fromType) }
 
 	var selectedMission by rememberSaveable(initialAlarmMission) { mutableStateOf(initialAlarmMission) }
 	var comingSoonMission by rememberSaveable { mutableStateOf<AlarmMission?>(null) }
+
+	MissionGatingEffects(gating = gating, onBack = onBack)
 
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -165,75 +171,25 @@ fun AlarmMissionListScreen(
 			}
 		},
 		bottomBar = {
-			val buttonHeight = ButtonDefaults.MediumContainerHeight
-			Box(
-				modifier = Modifier
-					.fillMaxWidth()
-					.navigationBarsPadding()
-					.padding(horizontal = 20.dp, vertical = 16.dp),
-				contentAlignment = Alignment.Center
-			) {
-				Button(
-					onClick = {
-						view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-						val mission = selectedMission
-						if (mission == null) {
-							onConfirmMission(null)
-							onBack()
-							return@Button
-						}
+			MissionSelectBottomBar(
+				selectedMission = selectedMission,
+				isSelectedLocked = selectedMission?.missionType?.let { it in gating.premiumMissions } == true,
+				hasInitialMission = initialMission != null,
+				onConfirmClick = {
+					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+					val mission = selectedMission
+					if (mission == null) {
+						onConfirmMission(null)
+					} else {
 						onTrackEvent(
 							"mission_select_clicked",
-							mapOf(
-								"mission_id" to mission.id,
-								"mission_name" to mission.analyticsName
-							)
+							mapOf("mission_id" to mission.id, "mission_name" to mission.analyticsName),
 						)
 						val missionType = mission.missionType
-						if (missionType != null) {
-							onConfirmMission(missionType)
-							onBack()
-						} else {
-							comingSoonMission = mission
-						}
-					},
-					enabled = selectedMission != null || initialMission != null,
-					shapes = ButtonDefaults.shapesFor(buttonHeight),
-					contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
-					colors = ButtonDefaults.buttonColors(
-						containerColor = MaterialTheme.colorScheme.primary,
-						contentColor = MaterialTheme.colorScheme.onPrimary
-					),
-					modifier = Modifier
-						.widthIn(max = 600.dp)
-						.fillMaxWidth()
-						.height(buttonHeight)
-				) {
-					val ctaTextEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-					AnimatedContent(
-						targetState = selectedMission,
-						transitionSpec = {
-							fadeIn(ctaTextEffectsSpec) togetherWith
-								fadeOut(ctaTextEffectsSpec)
-						},
-						label = "select_mission_cta_label"
-					) { mission ->
-						Text(
-							text = if (mission != null) {
-								stringResource(
-									R.string.alarm_missions_select_mission,
-									stringResource(mission.titleRes)
-								)
-							} else if (initialMission != null) {
-								stringResource(R.string.alarm_missions_clear_button)
-							} else {
-								stringResource(R.string.alarm_missions_select_button)
-							},
-							style = MaterialTheme.typography.titleMediumEmphasized
-						)
+						if (missionType != null) onConfirmMission(missionType) else comingSoonMission = mission
 					}
-				}
-			}
+				},
+			)
 		}
 	) { padding ->
 		Box(
@@ -278,6 +234,7 @@ fun AlarmMissionListScreen(
 					MissionCard(
 						mission = mission,
 						isSelected = isSelected,
+						isPremiumLocked = mission.missionType != null && mission.missionType in gating.premiumMissions,
 						onClick = {
 							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 							selectedMission = if (selectedMission == mission) null else mission
@@ -289,11 +246,97 @@ fun AlarmMissionListScreen(
 	}
 }
 
+
+@Composable
+private fun MissionGatingEffects(
+	gating: MissionSelectionGating,
+	onBack: () -> Unit,
+) {
+	val currentOnBack by rememberUpdatedState(onBack)
+	val currentGating by rememberUpdatedState(gating)
+
+	LaunchedEffect(gating.paywallTriggerType) {
+		gating.paywallTriggerType?.let { trigger ->
+			currentGating.onShowPaywall(trigger)
+			currentGating.onConsumePaywallTrigger()
+		}
+	}
+
+	LaunchedEffect(gating.isSelectionCompleted) {
+		if (gating.isSelectionCompleted) {
+			currentGating.onConsumeSelectionCompleted()
+			currentOnBack()
+		}
+	}
+
+	DisposableEffect(Unit) {
+		onDispose { currentGating.onClearPendingMission() }
+	}
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MissionSelectBottomBar(
+	selectedMission: AlarmMission?,
+	isSelectedLocked: Boolean,
+	hasInitialMission: Boolean,
+	onConfirmClick: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	val buttonHeight = ButtonDefaults.MediumContainerHeight
+	Box(
+		modifier = modifier
+			.fillMaxWidth()
+			.navigationBarsPadding()
+			.padding(horizontal = 20.dp, vertical = 16.dp),
+		contentAlignment = Alignment.Center,
+	) {
+		Button(
+			onClick = onConfirmClick,
+			enabled = selectedMission != null || hasInitialMission,
+			shapes = ButtonDefaults.shapesFor(buttonHeight),
+			contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+			colors = ButtonDefaults.buttonColors(
+				containerColor = MaterialTheme.colorScheme.primary,
+				contentColor = MaterialTheme.colorScheme.onPrimary,
+			),
+			modifier = Modifier
+				.widthIn(max = 600.dp)
+				.fillMaxWidth()
+				.height(buttonHeight),
+		) {
+			val ctaTextEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+			AnimatedContent(
+				targetState = selectedMission to isSelectedLocked,
+				transitionSpec = { fadeIn(ctaTextEffectsSpec) togetherWith fadeOut(ctaTextEffectsSpec) },
+				label = "select_mission_cta_label",
+			) { (mission, locked) ->
+				Text(
+					text = when {
+						mission != null && locked -> stringResource(
+							R.string.alarm_missions_unlock_mission,
+							stringResource(mission.titleRes),
+						)
+						mission != null -> stringResource(
+							R.string.alarm_missions_select_mission,
+							stringResource(mission.titleRes),
+						)
+						hasInitialMission -> stringResource(R.string.alarm_missions_clear_button)
+						else -> stringResource(R.string.alarm_missions_select_button)
+					},
+					style = MaterialTheme.typography.titleMediumEmphasized,
+				)
+			}
+		}
+	}
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MissionCard(
 	mission: AlarmMission,
 	isSelected: Boolean,
+	isPremiumLocked: Boolean,
 	onClick: () -> Unit,
 	modifier: Modifier = Modifier
 ) {
@@ -421,6 +464,26 @@ private fun MissionCard(
 					isSelected = isSelected,
 					modifier = Modifier.fillMaxSize()
 				)
+
+				if (isPremiumLocked) {
+					Surface(
+						color = MaterialTheme.colorScheme.tertiaryContainer,
+						contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+						shape = CircleShape,
+						modifier = Modifier
+							.align(Alignment.TopStart)
+							.padding(8.dp)
+							.size(28.dp)
+					) {
+						Box(contentAlignment = Alignment.Center) {
+							Icon(
+								imageVector = Icons.Rounded.Lock,
+								contentDescription = stringResource(R.string.mission_premium_badge_desc),
+								modifier = Modifier.size(14.dp)
+							)
+						}
+					}
+				}
 
 				androidx.compose.animation.AnimatedVisibility(
 					visible = isSelected,

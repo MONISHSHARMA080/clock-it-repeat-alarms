@@ -11,6 +11,13 @@ enum class AlarmMission(
 	@param:StringRes val descriptionRes: Int,
 	val missionType: MissionType? = null,
 ) {
+	RANDOM(
+		id = "random",
+		analyticsName = "Random",
+		titleRes = R.string.mission_random_title,
+		descriptionRes = R.string.mission_random_desc,
+		missionType = MissionType.RANDOM,
+	),
 	SHAKE(
 		id = "shake",
 		analyticsName = "Shake",
