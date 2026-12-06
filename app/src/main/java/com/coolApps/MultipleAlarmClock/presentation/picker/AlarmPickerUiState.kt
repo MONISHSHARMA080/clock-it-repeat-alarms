@@ -4,6 +4,7 @@ import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
+import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.presentation.util.Permissions.PermissionStep
 import java.time.DayOfWeek
 import java.util.Calendar
@@ -48,6 +49,8 @@ data class AlarmPickerUiState(
 		val pendingRepeatDay: DayOfWeek? = null, // remember what the user was trying to do
 		val pendingSound: AlarmSound? = null,
 		val pendingRingDuration: Long? = null,
+		val pendingMission: MissionType? = null,
 		val completedAction: AlarmCompletionAction? = null,
 		val soundSelectionCompletedGoBack: Boolean = false,
+		val isMissionSelectionCompleted: Boolean = false,
 )

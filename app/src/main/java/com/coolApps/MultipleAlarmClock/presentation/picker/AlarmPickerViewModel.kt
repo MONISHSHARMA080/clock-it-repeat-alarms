@@ -24,6 +24,8 @@ import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
 import com.coolApps.MultipleAlarmClock.presentation.util.Permissions.PermissionUtils
 import com.coolApps.MultipleAlarmClock.receiver.PlayAlarm
 import com.coolApps.MultipleAlarmClock.util.Analytics
+import com.coolApps.MultipleAlarmClock.util.FeatureFlagsData
+import com.coolApps.MultipleAlarmClock.util.isMissionPremium
 import com.coolApps.MultipleAlarmClock.util.Result
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -95,6 +98,15 @@ class AlarmPickerViewModel(
 	val selectedAlarmSound = _selectedAlarmSound.asStateFlow()
 
 	val isPremium: StateFlow<Boolean> = entitlementManager.isPremium
+	val lockedMissions: StateFlow<Set<MissionType>> = combine(
+		isPremium,
+		analytics.featureFlagsData,
+		::computeLockedMissions,
+	).stateIn(
+		scope = viewModelScope,
+		started = SharingStarted.Eagerly,
+		initialValue = computeLockedMissions(isPremium.value, analytics.featureFlagsData.value),
+	)
 	val shouldShowInterstitialAds: StateFlow<Boolean> = adManager.shouldShowInterstitialAds
 
 	private val playAlarm = PlayAlarm(context, analytics)
@@ -168,6 +180,10 @@ class AlarmPickerViewModel(
 
 	fun consumeSoundSelectionCompleted() {
 		_uiState.update { it.copy(soundSelectionCompletedGoBack = false) }
+	}
+
+	fun consumeMissionSelectionCompleted() {
+		_uiState.update { it.copy(isMissionSelectionCompleted = false) }
 	}
 
 	fun previewSound(sound: AlarmSound?) {
@@ -409,8 +425,32 @@ class AlarmPickerViewModel(
 	}
 
 	fun onMissionSelected(mission: MissionType?) {
-		_uiState.update { it.copy(alarmData = it.alarmData.copy(mission = mission)) }
+		val isMissionPremium = mission != null &&
+			(analytics.featureFlagsData.value?.isMissionPremium(mission) ?: false)
+		if (isMissionPremium && !isPremium.value) {
+			_uiState.update { state ->
+				state.copy(
+					paywallTriggerType = PaywallTriggerType.PremiumFeature,
+					pendingMission = mission,
+				)
+			}
+			return
+		}
+		_uiState.update { state ->
+			state.copy(
+				alarmData = state.alarmData.copy(mission = mission),
+				pendingMission = null,
+				isMissionSelectionCompleted = true,
+			)
+		}
 	}
+
+	fun clearPendingMission() {
+		_uiState.update { it.copy(pendingMission = null) }
+	}
+
+	private fun computeLockedMissions(isPremium: Boolean, flags: FeatureFlagsData?): Set<MissionType> =
+		if (isPremium || flags == null) emptySet() else MissionType.entries.filter(flags::isMissionPremium).toSet()
 
 	fun updateAlarmVolume(alarmVolume: Float?) {
 		val isCustomAlarmVolumePremium = analytics.featureFlagsData.value?.isCustomAlarmVolumePremium ?: true
@@ -513,6 +553,7 @@ class AlarmPickerViewModel(
 					val pendingDay = _uiState.value.pendingRepeatDay
 					val pendingSound = _uiState.value.pendingSound
 					val pendingRingDuration = _uiState.value.pendingRingDuration
+					val pendingMission = _uiState.value.pendingMission
 
 					if (pendingDay != null) toggleRepeatDay(pendingDay)
 					if (pendingRingDuration != null) applyRingDuration(pendingRingDuration)
@@ -525,14 +566,29 @@ class AlarmPickerViewModel(
 							)
 						}
 					}
+					if (pendingMission != null) {
+						_uiState.update { state ->
+							state.copy(
+								alarmData = state.alarmData.copy(mission = pendingMission),
+								isMissionSelectionCompleted = true,
+							)
+						}
+					}
 
-					if (pendingDay != null || pendingSound != null || pendingRingDuration != null) {
-						_uiState.update {
-							it.copy(
+					val hasPendingAction = listOfNotNull(
+						pendingDay,
+						pendingSound,
+						pendingRingDuration,
+						pendingMission,
+					).isNotEmpty()
+					if (hasPendingAction) {
+						_uiState.update { state ->
+							state.copy(
 								paywallTriggerType = null,
 								pendingRepeatDay = null,
 								pendingSound = null,
-								pendingRingDuration = null
+								pendingRingDuration = null,
+								pendingMission = null,
 							)
 						}
 					}

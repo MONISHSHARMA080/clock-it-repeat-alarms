@@ -21,6 +21,7 @@ import com.coolApps.MultipleAlarmClock.presentation.navigation.AlarmFlowRoute
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavTransitions
 import com.coolApps.MultipleAlarmClock.presentation.picker.listAlarmRingtone.ListAlarmSoundScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.AlarmMissionListScreen
+import com.coolApps.MultipleAlarmClock.presentation.picker.missions.MissionSelectionGating
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -109,11 +110,21 @@ fun EditAlarmFlowScreen(
 
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
 				val pickerState by viewModel.uiState.collectAsStateWithLifecycle()
+				val lockedMissions by viewModel.lockedMissions.collectAsStateWithLifecycle()
 				AlarmMissionListScreen(
 					onBack = { flowBackStack.removeLastOrNull() },
 					onTrackEvent = { event, props -> viewModel.captureEvent(event, props) },
 					initialMission = pickerState.alarmData.mission,
 					onConfirmMission = viewModel::onMissionSelected,
+					gating = MissionSelectionGating(
+						premiumMissions = lockedMissions,
+						paywallTriggerType = pickerState.paywallTriggerType,
+						onConsumePaywallTrigger = viewModel::consumePaywallTrigger,
+						onShowPaywall = onShowPaywall,
+						isSelectionCompleted = pickerState.isMissionSelectionCompleted,
+						onConsumeSelectionCompleted = viewModel::consumeMissionSelectionCompleted,
+						onClearPendingMission = viewModel::clearPendingMission,
+					),
 				)
 			}
 		}
@@ -203,11 +214,21 @@ fun NewAlarmFlowScreen(
 
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
 				val pickerState by viewModel.uiState.collectAsStateWithLifecycle()
+				val lockedMissions by viewModel.lockedMissions.collectAsStateWithLifecycle()
 				AlarmMissionListScreen(
 					onBack = { flowBackStack.removeLastOrNull() },
 					onTrackEvent = { event, props -> viewModel.captureEvent(event, props) },
 					initialMission = pickerState.alarmData.mission,
 					onConfirmMission = viewModel::onMissionSelected,
+					gating = MissionSelectionGating(
+						premiumMissions = lockedMissions,
+						paywallTriggerType = pickerState.paywallTriggerType,
+						onConsumePaywallTrigger = viewModel::consumePaywallTrigger,
+						onShowPaywall = onShowPaywall,
+						isSelectionCompleted = pickerState.isMissionSelectionCompleted,
+						onConsumeSelectionCompleted = viewModel::consumeMissionSelectionCompleted,
+						onClearPendingMission = viewModel::clearPendingMission,
+					),
 				)
 			}
 		}

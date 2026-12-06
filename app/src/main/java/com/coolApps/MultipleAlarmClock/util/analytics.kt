@@ -40,6 +40,7 @@ object FeatureFlagKeys {
 	const val SNOOZE_PREMIUM_ENABLED = "snooze_premium_enabled"
 	const val SOUND_PICKER_PREMIUM_ENABLED = "sound_picker_premium_enabled"
 	const val ALARM_VOLUME_PREMIUM_ENABLED = "alarm_volume_premium_enabled"
+	const val MISSION_PAYWALL_TIER = "mission_paywall_tier"
 	const val BANNER_ADS_ENABLED = "banner_ads_enabled"
 	const val INTERSTITIAL_ADS_ENABLED = "interstitial_ads_enabled"
 
@@ -149,6 +150,16 @@ class Analytics(
 		}
 	}
 
+	private fun getMissionPaywallTier(): MissionPaywallTier {
+		if (!isEnabled) return MissionPaywallTier.ALL_FREE
+		val result = PostHog.getFeatureFlagResult(
+			FeatureFlagKeys.MISSION_PAYWALL_TIER,
+			sendFeatureFlagEvent = isEnabled,
+		)
+		if (result == null || !result.enabled) return MissionPaywallTier.ALL_FREE
+		return MissionPaywallTier.fromVariant(result.variant)
+	}
+
 
 	private fun loadFeatureFlagsFromPostHog() {
 		if (!isEnabled) return
@@ -166,10 +177,11 @@ class Analytics(
 		val isSnoozePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SNOOZE_PREMIUM_ENABLED, defaultValue = false)
 		val isSoundPickerPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SOUND_PICKER_PREMIUM_ENABLED, defaultValue = false)
 		val isCustomAlarmVolumePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.ALARM_VOLUME_PREMIUM_ENABLED, defaultValue = false)
+		val missionPaywallTier = getMissionPaywallTier()
 		val isBannerAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.BANNER_ADS_ENABLED, defaultValue = false)
 		val isInterstitialAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.INTERSTITIAL_ADS_ENABLED, defaultValue = false)
 
-		logD("loading feature flags from PostHog: reviewEnabled=$enabled, minAlarms=$minAlarms, reviewCooldownDays=$cooldownDays, minDaysSinceInstall=$minDaysSinceInstall, feedbackEnabled=$feedbackEnabled, feedbackStartDay=$feedbackStartDay, feedbackCooldownDays=$feedbackCooldownDays, hardPaywall=$isHardPaywall, weeklyRepeatPremium=$isWeeklyRepeatPremium, snoozePremium=$isSnoozePremium, soundPickerPremium=$isSoundPickerPremium, customAlarmVolumePremium=$isCustomAlarmVolumePremium, bannerAdsEnabled=$isBannerAdsEnabled, interstitialAdsEnabled=$isInterstitialAdsEnabled")
+		logD("loading feature flags from PostHog: reviewEnabled=$enabled, minAlarms=$minAlarms, reviewCooldownDays=$cooldownDays, minDaysSinceInstall=$minDaysSinceInstall, feedbackEnabled=$feedbackEnabled, feedbackStartDay=$feedbackStartDay, feedbackCooldownDays=$feedbackCooldownDays, hardPaywall=$isHardPaywall, weeklyRepeatPremium=$isWeeklyRepeatPremium, snoozePremium=$isSnoozePremium, soundPickerPremium=$isSoundPickerPremium, customAlarmVolumePremium=$isCustomAlarmVolumePremium, missionPaywallTier=$missionPaywallTier, bannerAdsEnabled=$isBannerAdsEnabled, interstitialAdsEnabled=$isInterstitialAdsEnabled")
 		if (minAlarms == null || cooldownDays == null || minDaysSinceInstall == null) {
 			this.captureEvent( "loading_featureFlags_failed",
 				mapOf(
@@ -194,6 +206,7 @@ class Analytics(
 			isSnoozePremium = isSnoozePremium,
 			isSoundPickerPremium = isSoundPickerPremium,
 			isCustomAlarmVolumePremium = isCustomAlarmVolumePremium,
+			missionPaywallTier = missionPaywallTier,
 			isBannerAdsEnabled = isBannerAdsEnabled,
 			isInterstitialAdsEnabled = isInterstitialAdsEnabled,
 		)

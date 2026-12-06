@@ -27,6 +27,7 @@ import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerViewModel
 import com.coolApps.MultipleAlarmClock.presentation.picker.NewAlarmScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.listAlarmRingtone.ListAlarmSoundScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.AlarmMissionListScreen
+import com.coolApps.MultipleAlarmClock.presentation.picker.missions.MissionSelectionGating
 
 private enum class CreateFirstAlarmStep {
 	Picker,
@@ -134,6 +135,7 @@ fun CreateFirstAlarmScreen(
 
 			CreateFirstAlarmStep.MissionList -> {
 				val pickerState by alarmPickerViewModel.uiState.collectAsStateWithLifecycle()
+				val lockedMissions by alarmPickerViewModel.lockedMissions.collectAsStateWithLifecycle()
 				AlarmMissionListScreen(
 					onBack = {
 						currentStep = CreateFirstAlarmStep.Picker
@@ -142,6 +144,15 @@ fun CreateFirstAlarmScreen(
 					initialMission = pickerState.alarmData.mission,
 					onConfirmMission = alarmPickerViewModel::onMissionSelected,
 					showTopBar = false,
+					gating = MissionSelectionGating(
+						premiumMissions = lockedMissions,
+						paywallTriggerType = pickerState.paywallTriggerType,
+						onConsumePaywallTrigger = alarmPickerViewModel::consumePaywallTrigger,
+						onShowPaywall = onShowPaywall,
+						isSelectionCompleted = pickerState.isMissionSelectionCompleted,
+						onConsumeSelectionCompleted = alarmPickerViewModel::consumeMissionSelectionCompleted,
+						onClearPendingMission = alarmPickerViewModel::clearPendingMission,
+					),
 				)
 			}
 		}

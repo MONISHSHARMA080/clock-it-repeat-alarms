@@ -1,5 +1,7 @@
 package com.coolApps.MultipleAlarmClock.util
 
+import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
+
 data class FeatureFlagsData(
 		val minDaysSinceInstall: Int = 3,
 		val minAlarmsCreated: Int = 1,
@@ -11,9 +13,13 @@ data class FeatureFlagsData(
 		val isSnoozePremium: Boolean = false,
 		val isSoundPickerPremium: Boolean = true,
 		val isCustomAlarmVolumePremium: Boolean = false,
+		val missionPaywallTier: MissionPaywallTier = MissionPaywallTier.ALL_FREE,
 		val isBannerAdsEnabled: Boolean = false,
 		val isInterstitialAdsEnabled: Boolean = false,
 )
+
+fun FeatureFlagsData.isMissionPremium(mission: MissionType): Boolean =
+	missionPaywallTier.isMissionPremium(mission)
 
 data class FeedbackPromptConfig(
 		val enabled: Boolean = true,
