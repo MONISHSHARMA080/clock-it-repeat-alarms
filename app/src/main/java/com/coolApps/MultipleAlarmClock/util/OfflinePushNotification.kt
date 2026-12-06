@@ -2,15 +2,10 @@ package com.coolApps.MultipleAlarmClock.util
 
 import androidx.annotation.StringRes
 import com.coolApps.MultipleAlarmClock.R
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
 
-/**
- * Data class representing a localized offline notification message.
- *
- * @property id Unique identifier within the slot.
- * @property titleRes String resource ID for the notification title.
- * @property messageRes String resource ID for the notification content.
- */
 data class OfflineNotificationContent(
 	val id: Int,
 	@StringRes val titleRes: Int,
@@ -21,10 +16,6 @@ data class OfflineNotificationContent(
 	}
 }
 
-/**
- * Sealed class defining the offline push notification time-of-day slots (Morning, Evening, Night).
- * Each slot defines default trigger hours/minutes and a list of localized notification contents.
- */
 sealed class OfflineNotificationTimeSlot(
 	val slotName: String,
 	val defaultHour: Int,
@@ -68,55 +59,45 @@ sealed class OfflineNotificationTimeSlot(
 		return "OfflineNotificationTimeSlot(slotName='$slotName', defaultHour=$defaultHour, defaultMinute=$defaultMinute, notifications=$notifications)"
 	}
 
-	/**
-	 * Returns a random notification content from this slot.
-	 */
 	fun getRandomNotification(): OfflineNotificationContent {
 		return notifications.random()
 	}
 
-	/**
-	 * Returns the notification with the given id, or a random one if not found.
-	 */
 	fun getNotificationById(id: Int): OfflineNotificationContent {
 		return notifications.firstOrNull { it.id == id } ?: notifications.random()
 	}
 
-	/**
-	 * Calculates the next epoch timestamp (in millis) for this slot.
-	 * If the slot time for today has already passed, it calculates for tomorrow.
-	 */
 	fun calculateNextTriggerTime(fromMillis: Long = System.currentTimeMillis()): Long {
-		val calendar = Calendar.getInstance().apply {
-			timeInMillis = fromMillis
-			set(Calendar.HOUR_OF_DAY, defaultHour)
-			set(Calendar.MINUTE, defaultMinute)
-			set(Calendar.SECOND, 0)
-			set(Calendar.MILLISECOND, 0)
+		val zoneId = ZoneId.systemDefault()
+		val fromZdt = Instant.ofEpochMilli(fromMillis).atZone(zoneId)
+		var candidate = fromZdt.toLocalDate()
+			.atTime(LocalTime.of(defaultHour, defaultMinute))
+			.atZone(zoneId)
+		if (candidate.toInstant().toEpochMilli() <= fromMillis) {
+			candidate = candidate.plusDays(1)
 		}
-		if (calendar.timeInMillis <= fromMillis) {
-			calendar.add(Calendar.DAY_OF_YEAR, 1)
-		}
-		return calendar.timeInMillis
+		return candidate.toInstant().toEpochMilli()
 	}
 
 	companion object {
-		// Predefined constants for sendAt times
-		const val DEFAULT_MORNING_HOUR = 8 // 9:00 AM
+		const val DEFAULT_MORNING_HOUR = 8
 		const val DEFAULT_MORNING_MINUTE = 0
 
-		const val DEFAULT_EVENING_HOUR = 21 // 6:00 PM
-		const val DEFAULT_EVENING_MINUTE = 30
+		const val DEFAULT_EVENING_HOUR = 18
+		const val DEFAULT_EVENING_MINUTE = 0
 
-		const val DEFAULT_NIGHT_HOUR = 21 // 9:00 PM
+		const val DEFAULT_NIGHT_HOUR = 21
 		const val DEFAULT_NIGHT_MINUTE = 0
+
+		private const val SLOT_LOOKAHEAD_HOURS = 4
+		private const val HOURS_IN_DAY = 24
+		private const val MORNING_START_HOUR = 5
+		private const val MORNING_END_HOUR = 11
+		private const val EVENING_START_HOUR = 12
+		private const val EVENING_END_HOUR = 19
 
 		val allSlots: List<OfflineNotificationTimeSlot> = listOf(Morning, Evening, Night)
 
-		/**
-		 * Resolves a slot from its name ("morning", "evening", "night").
-		 * Falls back to the current time's appropriate slot if not recognized.
-		 */
 		fun fromSlotName(name: String?): OfflineNotificationTimeSlot {
 			return when (name?.lowercase()) {
 				"morning" -> Morning
@@ -126,25 +107,16 @@ sealed class OfflineNotificationTimeSlot(
 			}
 		}
 
-		/**
-		 * Determines the most logical slot based on current device hour:
-		 * - 05:00 - 11:59 -> Morning
-		 * - 12:00 - 19:59 -> Evening
-		 * - 20:00 - 04:59 -> Night
-		 */
 		fun getAppropriateSlotForCurrentTime(nowMillis: Long = System.currentTimeMillis()): OfflineNotificationTimeSlot {
-			val calendar = Calendar.getInstance().apply { timeInMillis = nowMillis }
-			val currentHour = calendar.get(Calendar.HOUR_OF_DAY) + 4 // idk set it 4 hours from now
-			return when (currentHour) {
-				in 5..11 -> Morning
-				in 12..19 -> Evening
+			val hour = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).hour
+			val targetHour = (hour + SLOT_LOOKAHEAD_HOURS) % HOURS_IN_DAY
+			return when (targetHour) {
+				in MORNING_START_HOUR..MORNING_END_HOUR -> Morning
+				in EVENING_START_HOUR..EVENING_END_HOUR -> Evening
 				else -> Night
 			}
 		}
 
-		/**
-		 * Gets the chronologically next upcoming slot and its trigger timestamp in millis.
-		 */
 		fun getNextUpcomingSlot(nowMillis: Long = System.currentTimeMillis()): Pair<OfflineNotificationTimeSlot, Long> {
 			return allSlots
 				.map { slot -> slot to slot.calculateNextTriggerTime(nowMillis) }
