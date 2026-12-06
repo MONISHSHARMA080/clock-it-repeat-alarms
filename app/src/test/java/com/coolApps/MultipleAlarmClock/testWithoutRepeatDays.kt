@@ -7,6 +7,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
+import com.coolApps.MultipleAlarmClock.data.local.RepeatDays
+import com.coolApps.MultipleAlarmClock.data.local.RepeatDaysConverter
 import com.coolApps.MultipleAlarmClock.di.TestAlarmApp
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
@@ -26,6 +28,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import java.text.SimpleDateFormat
+import java.time.DayOfWeek
 import java.time.Duration
 import java.util.Calendar
 import java.util.Date
@@ -59,6 +62,22 @@ class AlarmSeriesLogicTest2 {
 		alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 		shadowAlarmManager = shadowOf(alarmManager)
 		ShadowAlarmManager.setAutoSchedule(true)
+	}
+
+	@Test
+	fun `repeatDays without last remaining day returns null and converter maps zero to null`() {
+		val singleDay = RepeatDays.of(setOf(DayOfWeek.MONDAY))!!
+		assertThat(singleDay.without(DayOfWeek.MONDAY)).isNull()
+
+		val twoDays = singleDay.with(DayOfWeek.WEDNESDAY)
+		val remaining = twoDays.without(DayOfWeek.MONDAY)
+		assertThat(remaining).isNotNull()
+		assertThat(remaining?.toSet()).containsExactly(DayOfWeek.WEDNESDAY)
+
+		val converter = RepeatDaysConverter()
+		assertThat(converter.fromInt(0)).isNull()
+		assertThat(converter.fromInt(null)).isNull()
+		assertThat(converter.fromInt(singleDay.bits)).isEqualTo(singleDay)
 	}
 
 	@Test
