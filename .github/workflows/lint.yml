@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
-    name: Detekt & Android Lint
+  detekt:
+    name: Detekt
     runs-on: ubuntu-latest
 
     steps:
@@ -27,9 +27,11 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Run Detekt and Android Lint
-        run: ./gradlew lintCheck --stacktrace
+      - name: Run Detekt
+        run: ./gradlew :app:detektDebug --stacktrace
 
       - name: Annotate Detekt findings on PR
         if: always()
@@ -59,13 +61,43 @@ jobs:
             cat app/build/reports/detekt/debug.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload Lint Reports
+      - name: Upload Detekt Reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: lint-reports
+          name: detekt-reports
+          path: app/build/reports/detekt/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-lint:
+    name: Android Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'jetbrains'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug --stacktrace
+
+      - name: Upload Android Lint Reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-lint-reports
           path: |
-            app/build/reports/detekt/
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-debug.sarif
           if-no-files-found: ignore
@@ -88,9 +120,11 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Run Unit Tests
-        run: ./gradlew test --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
 
   build:
     name: Build (PR)
@@ -109,6 +143,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Assemble Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleDebug -x detektDebug --stacktrace

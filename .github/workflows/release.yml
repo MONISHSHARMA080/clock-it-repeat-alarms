@@ -3,6 +3,14 @@ name: Release Build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.agents/**'
+      - '.codex/**'
+      - 'material-3-skill/**'
+      - 'opencode.json'
+      - 'skills-lock.json'
+      - '.github/workflows/lint.yml'
   workflow_dispatch:
 
 concurrency:
@@ -28,9 +36,11 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Run Unit Tests
-        run: ./gradlew test
+        run: ./gradlew :app:testDebugUnitTest
 
   baseline-profile:
     name: Baseline Profile
@@ -49,6 +59,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Cache API 37 System Image & Emulator
         uses: actions/cache@v5
@@ -58,13 +70,20 @@ jobs:
             /usr/local/lib/android/sdk/emulator
           key: ${{ runner.os }}-gmd-system-image-api37-google-x86_64-emulator-v2
 
+      - name: Cache Gradle Managed Device AVD
+        uses: actions/cache@v5
+        with:
+          path: ~/.android/gradle/avd
+          key: ${{ runner.os }}-gmd-avd-pixel10-api37-${{ hashFiles('baselineprofile/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-gmd-avd-pixel10-api37-
+
       - name: Ensure Android Emulator is installed
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           if [ -d "$SDK_DIR/system-images/android-37.0/google_apis/x86_64" ] && [ ! -f "$SDK_DIR/emulator/package.xml" ]; then
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "emulator" || [ "${PIPESTATUS[1]}" -eq 0 ]
           fi
-
 
       - name: Enable KVM group perms
         run: |
@@ -125,6 +144,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Determine version
         id: version
