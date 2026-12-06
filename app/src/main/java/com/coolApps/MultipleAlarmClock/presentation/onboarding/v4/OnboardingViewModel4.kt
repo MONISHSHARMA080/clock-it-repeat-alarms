@@ -1,9 +1,9 @@
 package com.coolApps.MultipleAlarmClock.presentation.onboarding.v4
 
 import android.content.Context
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager.RevenueCatEntitlements
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEvent
@@ -15,6 +15,7 @@ import com.coolApps.MultipleAlarmClock.domain.repository.BillingRepository
 import com.coolApps.MultipleAlarmClock.domain.repository.UserPreferencesRepository
 import com.coolApps.MultipleAlarmClock.domain.usecase.CancelAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
+import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmEditorMode
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.TrialReminderScheduler
@@ -47,8 +48,10 @@ class OnboardingViewModel4(
 	private val billingRepository: BillingRepository,
 	private val cancelAlarm: CancelAlarmUseCase,
 	private val rescheduleAlarm: RescheduleAlarmUseCase,
-	@ApplicationContext val context: Context,
+	@ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+	private var shouldRestoreAlarmOnFinish = false
 
 	private val _displayState = MutableStateFlow(OnboardingUiState4())
 
@@ -59,7 +62,8 @@ class OnboardingViewModel4(
 		val alarm = uiState.savedAlarmId?.let { id ->
 			alarmList.firstOrNull { it.id == id } ?: uiState.alarmData
 		}
-		uiState.copy(alarmData = alarm)
+		val previewTimes = alarm?.alarmTimeSequence()?.toList()?.ifEmpty { listOf(alarm.startTime) }.orEmpty()
+		uiState.copy(alarmData = alarm, previewAlarmTimes = previewTimes)
 	}.stateIn(
 		scope = viewModelScope,
 		started = SharingStarted.WhileSubscribed(5_000),
@@ -73,7 +77,7 @@ class OnboardingViewModel4(
 		viewModelScope.launch {
 			assignOnboardingFlow()
 			_onboardingOffering.value = billingRepository.getOfferingForPlacement(
-				PaywallTriggerType.OnboardingEnd.placementId
+				PaywallTriggerType.OnboardingEnd.placementId,
 			)
 		}
 	}
@@ -86,7 +90,7 @@ class OnboardingViewModel4(
 		) {
 			return
 		}
-		logD("onboarding flow: assigned $stored")
+		logD("[OnboardingViewModel4] onboarding flow: assigned $stored")
 		_displayState.update { it.copy(onboardingFlow = stored) }
 	}
 
@@ -207,6 +211,21 @@ class OnboardingViewModel4(
 	}
 
 	fun onPaywallEvent(event: PaywallEvent) {
+		val isHardPaywall = analytics.featureFlagsData.value?.isHardPaywallEnabled == true
+		val hasUnlockedPremium = when (event) {
+			is PaywallEvent.PurchaseCompleted -> true
+			is PaywallEvent.RestoreCompleted ->
+				event.customerInfo.entitlements[RevenueCatEntitlements.PREMIUM]?.isActive == true
+			is PaywallEvent.PurchaseStarted,
+			PaywallEvent.PurchaseCancelled,
+			is PaywallEvent.PurchaseError,
+			PaywallEvent.RestoreStarted,
+			is PaywallEvent.RestoreError -> false
+		}
+		if (isHardPaywall && hasUnlockedPremium) {
+			shouldRestoreAlarmOnFinish = true
+		}
+
 		viewModelScope.launch {
 			analytics.captureEvent(event.eventName, event.eventParams)
 			when (event) {
@@ -216,7 +235,11 @@ class OnboardingViewModel4(
 				is PaywallEvent.RestoreCompleted -> {
 					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
 				}
-				else -> Unit
+				is PaywallEvent.PurchaseStarted,
+				PaywallEvent.PurchaseCancelled,
+				is PaywallEvent.PurchaseError,
+				PaywallEvent.RestoreStarted,
+				is PaywallEvent.RestoreError -> Unit
 			}
 		}
 	}
@@ -227,19 +250,16 @@ class OnboardingViewModel4(
 		}
 	}
 
-	fun finishedOnboarding(restoreAlarm: AlarmData? = null) {
+	fun finishedOnboarding() {
 		analytics.captureEvent("onboarding_finished", emptyMap())
+		val alarmToRestore = if (shouldRestoreAlarmOnFinish) displayState.value.alarmData else null
 		viewModelScope.launch {
-			if (restoreAlarm != null) {
+			if (alarmToRestore != null) {
 				withContext(NonCancellable) {
-					rescheduleAlarm(restoreAlarm)
+					rescheduleAlarm(alarmToRestore)
 				}
 			}
 			userPreferencesRepository.markOnboardingFinished(System.currentTimeMillis())
 		}
-	}
-
-	private fun logD(msg: String) {
-		Log.d("AAAAA", "[OnboardingViewModel4] $msg")
 	}
 }
