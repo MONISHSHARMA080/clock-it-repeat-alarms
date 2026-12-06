@@ -1,14 +1,14 @@
 package com.coolApps.MultipleAlarmClock
 
 import android.app.Application
-import com.coolApps.MultipleAlarmClock.di.AppGraph
-import dev.zacsweers.metro.createGraphFactory
-import dev.zacsweers.metrox.android.MetroAppComponentProviders
-import dev.zacsweers.metrox.android.MetroApplication
 import androidx.work.Configuration
+import com.coolApps.MultipleAlarmClock.di.AppGraph
 import com.revenuecat.purchases.LogLevel
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesConfiguration
+import dev.zacsweers.metro.createGraphFactory
+import dev.zacsweers.metrox.android.MetroAppComponentProviders
+import dev.zacsweers.metrox.android.MetroApplication
 import java.util.Locale
 
 class AlarmApp : Application(), Configuration.Provider, MetroApplication {
@@ -22,6 +22,7 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 
 	override fun onCreate() {
 		super.onCreate()
+		appGraph.notificationHandler.createNotificationChannels()
 		if (!Purchases.isConfigured) {
 			Purchases.logLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.WARN
 			Purchases.configure(
@@ -34,7 +35,6 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 	}
 
 	override val workManagerConfiguration: Configuration get() = Configuration.Builder()
-			.setWorkerFactory(appGraph.workerFactory)
-			.build()
-
+		.setWorkerFactory(appGraph.workerFactory)
+		.build()
 }

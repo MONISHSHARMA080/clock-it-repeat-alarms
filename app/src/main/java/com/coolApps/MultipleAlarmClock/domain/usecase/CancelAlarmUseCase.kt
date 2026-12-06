@@ -28,7 +28,7 @@ class CancelAlarmUseCase(
 			alarmScheduler.cancel(alarm).fold(
 				onSuccess = {},
 				onError = { failure ->
-					alarmRepository.upsertAlarm(alarm.copy(isReadyToUse = false))
+					alarmRepository.updateAlarm(alarm)
 					return Result.Failure(failure)
 				}
 			)
