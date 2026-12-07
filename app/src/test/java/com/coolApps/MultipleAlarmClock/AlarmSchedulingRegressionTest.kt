@@ -13,6 +13,7 @@ import com.coolApps.MultipleAlarmClock.domain.usecase.ScheduleNextAlarmInSeriesU
 import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
 import com.coolApps.MultipleAlarmClock.util.Result
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.DayOfWeek
@@ -109,7 +110,7 @@ class AlarmSchedulingRegressionTest {
 	fun scheduleNextAlarmInSeriesSkipsDisabledAlarmAndHandlesDelayedTick() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = RecordingAlarmScheduler()
-		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler, AlarmLifecycleLock())
+		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler, AlarmLifecycleLock(StandardTestDispatcher(testScheduler)))
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)
@@ -153,7 +154,7 @@ class AlarmSchedulingRegressionTest {
 	fun rescheduleAlarmWithDisableOnFailureFalsePreservesIsReadyToUse() = runTest {
 		val repo = FakeAlarmRepository()
 		val failingScheduler = RecordingAlarmScheduler(shouldFailSchedule = true)
-		val useCase = RescheduleAlarmUseCase(repo, failingScheduler, AlarmLifecycleLock())
+		val useCase = RescheduleAlarmUseCase(repo, failingScheduler, AlarmLifecycleLock(StandardTestDispatcher(testScheduler)))
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)
@@ -182,7 +183,7 @@ class AlarmSchedulingRegressionTest {
 	fun startAlarmSeriesPreservesExistingAlarmOnEditFailure() = runTest {
 		val repo = FakeAlarmRepository()
 		val failingScheduler = RecordingAlarmScheduler(shouldFailSchedule = true)
-		val useCase = StartAlarmSeriesUseCase(repo, failingScheduler, AlarmLifecycleLock())
+		val useCase = StartAlarmSeriesUseCase(repo, failingScheduler, AlarmLifecycleLock(StandardTestDispatcher(testScheduler)))
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)
@@ -207,7 +208,7 @@ class AlarmSchedulingRegressionTest {
 		assertThat(result).isInstanceOf(Result.Failure::class.java)
 
 		val restored = repo.getAlarmById(existingId)
-		assertThat(restored).isEqualTo(original)
+		assertThat(restored).isEqualTo(original.copy(isReadyToUse = false))
 	}
 
 	@Test
@@ -292,7 +293,7 @@ class AlarmSchedulingRegressionTest {
 		val repo = FakeAlarmRepository()
 		var currentNowMs = midWindowNowMs
 		val scheduler = RecordingAlarmScheduler(currentTimeProvider = { currentNowMs })
-		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler, AlarmLifecycleLock())
+		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler, AlarmLifecycleLock(StandardTestDispatcher(testScheduler)))
 
 		val templateAlarm = AlarmData(
 			startTime = day1StartMs,

@@ -13,7 +13,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Calendar
 import java.util.Locale
 
 @Serializable
@@ -41,10 +40,6 @@ data class AlarmData(
 	override fun toString(): String {
 		return "AlarmData: startTime:${getDateTimeFormatted(startTime)}, endTime:${getDateTimeFormatted(endTime)}, message:$message freqGottenAfterCallback:$frequencyInMin ringDurationInMin:$ringDurationInMin alarmSoundUri:$sound repeatDays:$repeatDays, id:$id, isREadyToUse:$isReadyToUse, alarmVolume:$alarmVolume, mission:${mission ?: "none"}"
 	}
-
-	val startTimeCalendar: Calendar get() = Calendar.getInstance().apply { timeInMillis = startTime }
-
-	val endTimeCalendar: Calendar get() = Calendar.getInstance().apply { timeInMillis = endTime }
 
 	@Suppress("DataClassContainsFunctions")
 	fun withLocalDate(targetDate: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): AlarmData {
@@ -228,19 +223,5 @@ sealed class AlarmDataValidationResult(
 		return "$className, $err "
 	}
 
-	fun isFailure(): Boolean {
-		return this !is Success
-	}
-
-	fun errorMessage(): String {
-		return when (this) {
-			Success -> ""
-			is TimeIntervalError -> this.errorMessage
-			is IntervalNotInFuture -> this.errorMessage
-			is DifferentDate -> this.errorMessage
-			is Frequency -> this.errorMessage
-			is RingDuration -> this.errorMessage
-			is WeekdayMismatch -> this.errorMessage
-		}
-	}
+	fun errorMessage(): String = errorMessage.orEmpty()
 }
