@@ -17,6 +17,9 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 		createGraphFactory<AppGraph.Factory>().create(this)
 	}
 
+	internal val graph: AppGraph
+		get() = appGraph
+
 	override val appComponentProviders: MetroAppComponentProviders
 		get() = appGraph
 

@@ -147,6 +147,15 @@ fun Project.configureAndroid() {
             }
         }
         testOptions {
+            managedDevices {
+                localDevices {
+                    create("pixel10") {
+                        device = "Pixel 10"
+                        apiLevel = 37
+                        systemImageSource = "google"
+                    }
+                }
+            }
             unitTests {
                 isIncludeAndroidResources = true
                 // Add these for Robolectric
@@ -326,6 +335,8 @@ dependencies {
 	androidTestImplementation(libs.androidx.ui.test.junit4.android)
 	androidTestImplementation(libs.androidx.ui.test.android)
 	androidTestImplementation(libs.androidx.uiautomator)
+	androidTestImplementation(libs.kotlinx.coroutines.test)
+	androidTestImplementation(libs.truth)
 
 	debugImplementation(libs.androidx.ui.tooling)
 	debugImplementation(libs.androidx.ui.test.manifest)
