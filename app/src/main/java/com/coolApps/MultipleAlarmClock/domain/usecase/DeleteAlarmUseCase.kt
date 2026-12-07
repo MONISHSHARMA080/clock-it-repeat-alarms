@@ -1,32 +1,30 @@
 package com.coolApps.MultipleAlarmClock.domain.usecase
 
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
-import com.coolApps.MultipleAlarmClock.di.IoDispatcher
 import com.coolApps.MultipleAlarmClock.domain.model.AlarmControllerErrorSet
 import com.coolApps.MultipleAlarmClock.domain.model.DeleteAlarmHandlerError
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.domain.scheduler.AlarmScheduler
 import com.coolApps.MultipleAlarmClock.util.Result
 import dev.zacsweers.metro.Inject
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 
 @Inject
 class DeleteAlarmUseCase(
 	private val alarmRepository: AlarmRepository,
 	private val alarmScheduler: AlarmScheduler,
-	@IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+	private val lifecycleLock: AlarmLifecycleLock,
 ) {
 	suspend operator fun invoke(alarm: AlarmData): Result<Unit, DeleteAlarmHandlerError> =
+		lifecycleLock.withLock {
+			deleteLocked(alarm)
+		}
+
+	private suspend fun deleteLocked(alarm: AlarmData): Result<Unit, DeleteAlarmHandlerError> =
 		Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
 		) {
-			val (rowsAffected, cancellationResult) = coroutineScope {
-				val deletionTask = async(ioDispatcher) { alarmRepository.deleteAlarm(alarm) }
-				val cancelResult = alarmScheduler.cancel(alarm)
-				deletionTask.await() to cancelResult
-			}
+			val rowsAffected = alarmRepository.deleteAlarm(alarm)
+			val cancellationResult = alarmScheduler.cancel(alarm)
 			if (rowsAffected == 0) {
 				return Result.Failure(
 					AlarmControllerErrorSet.DatabaseOperationFailed(

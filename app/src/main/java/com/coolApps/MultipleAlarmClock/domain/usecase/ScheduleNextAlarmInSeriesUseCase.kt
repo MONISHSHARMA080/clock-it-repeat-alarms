@@ -13,11 +13,24 @@ import dev.zacsweers.metro.Inject
 class ScheduleNextAlarmInSeriesUseCase(
 	private val alarmRepository: AlarmRepository,
 	private val alarmScheduler: AlarmScheduler,
+	private val lifecycleLock: AlarmLifecycleLock,
 ) {
 	suspend operator fun invoke(
 		alarmId: Int,
 		alarmTriggerTime: Long,
-		nowEpochMillis: Long = System.currentTimeMillis(),
+		nowEpochMillis: Long? = null,
+	): Result<Unit, AlarmControllerError> = lifecycleLock.withLock {
+		scheduleNextLocked(
+			alarmId = alarmId,
+			alarmTriggerTime = alarmTriggerTime,
+			nowEpochMillis = nowEpochMillis ?: System.currentTimeMillis(),
+		)
+	}
+
+	private suspend fun scheduleNextLocked(
+		alarmId: Int,
+		alarmTriggerTime: Long,
+		nowEpochMillis: Long,
 	): Result<Unit, AlarmControllerError> {
 		return Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
@@ -48,9 +61,8 @@ class ScheduleNextAlarmInSeriesUseCase(
 		return alarmScheduler.schedule(alarmData, nextAlarmTime).fold(
 			onSuccess = { null },
 			onError = { error ->
-				if (error is AlarmControllerErrorSet.ValidationFailed) {
-					alarmRepository.updateAlarm(alarmData.copy(isReadyToUse = false))
-				}
+				alarmRepository.updateAlarm(alarmData.copy(isReadyToUse = false))
+				alarmScheduler.cancel(alarmData)
 				error
 			}
 		)
@@ -63,12 +75,12 @@ class ScheduleNextAlarmInSeriesUseCase(
 		val newAlarm = alarmData.rollOverIfTimeIntervalPassed(
 			maxOf(a = nowEpochMillis, b = alarmData.endTime + 1)
 		).copy(isReadyToUse = true)
-		val validationResult = newAlarm.validate(nowEpochMillis)
-		if (validationResult != AlarmDataValidationResult.Success) {
+		val nextTriggerTime = newAlarm.getNextAlarmTriggerTime(nowEpochMillis)
+		val validationError = validateRollover(newAlarm, nextTriggerTime, nowEpochMillis)
+		if (validationError != null) {
 			alarmRepository.updateAlarm(alarmData.copy(isReadyToUse = false))
-			return AlarmControllerErrorSet.ValidationFailed(
-				internalErrorMessage = validationResult.errorMessage()
-			)
+			alarmScheduler.cancel(alarmData)
+			return validationError
 		}
 
 		val rowsAffected = alarmRepository.updateAlarm(newAlarm)
@@ -78,7 +90,7 @@ class ScheduleNextAlarmInSeriesUseCase(
 			)
 		}
 
-		return alarmScheduler.schedule(newAlarm, newAlarm.startTime).fold(
+		return alarmScheduler.schedule(newAlarm, checkNotNull(nextTriggerTime)).fold(
 			onSuccess = { null },
 			onError = { failure ->
 				alarmRepository.updateAlarm(newAlarm.copy(isReadyToUse = false))
@@ -88,8 +100,26 @@ class ScheduleNextAlarmInSeriesUseCase(
 		)
 	}
 
+	private fun validateRollover(
+		newAlarm: AlarmData,
+		nextTriggerTime: Long?,
+		nowEpochMillis: Long,
+	): AlarmControllerError? {
+		val validationResult = newAlarm.validate(nowEpochMillis)
+		return when {
+			validationResult != AlarmDataValidationResult.Success -> AlarmControllerErrorSet.ValidationFailed(
+				internalErrorMessage = validationResult.errorMessage()
+			)
+			nextTriggerTime == null -> AlarmControllerErrorSet.ValidationFailed(
+				internalErrorMessage = "Can't get next trigger after rollover: $newAlarm"
+			)
+			else -> null
+		}
+	}
+
 	private suspend fun markSeriesFinished(alarmData: AlarmData): AlarmControllerError? {
 		val rowsAffected = alarmRepository.updateAlarm(alarmData.copy(isReadyToUse = false))
+		alarmScheduler.cancel(alarmData)
 		return if (rowsAffected == 0) {
 			AlarmControllerErrorSet.DatabaseOperationFailed(
 				internalErrorMessage = "No rows affected for alarmData:$alarmData"

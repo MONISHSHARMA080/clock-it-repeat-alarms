@@ -8,7 +8,6 @@ import com.coolApps.MultipleAlarmClock.domain.model.ScheduleAlarmError
 import com.coolApps.MultipleAlarmClock.domain.scheduler.AlarmScheduler
 import com.coolApps.MultipleAlarmClock.util.Result
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.LocalDate
@@ -59,7 +58,7 @@ class AlarmLifecycleUseCasesTest {
 	fun startAlarmSeries_persistsEnabledAlarmAndSchedulesFirstTrigger() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = FakeAlarmScheduler()
-		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler)
+		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler, AlarmLifecycleLock())
 		val draftAlarm = futureAlarm(isReadyToUse = false)
 
 		val result = startUseCase(
@@ -79,7 +78,7 @@ class AlarmLifecycleUseCasesTest {
 	fun startAlarmSeries_rejectsInvalidAlarmWithoutPersistingOrScheduling() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = FakeAlarmScheduler()
-		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler)
+		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler, AlarmLifecycleLock())
 		val tomorrow = LocalDate.now().plusDays(1)
 		val invalidAlarm = futureAlarm(date = tomorrow, startHour = 9, endHour = 8)
 
@@ -100,7 +99,7 @@ class AlarmLifecycleUseCasesTest {
 		val repo = FakeAlarmRepository()
 		val failure = AlarmControllerErrorSet.ValidationFailed(internalErrorMessage = "invalid trigger")
 		val scheduler = FakeAlarmScheduler(scheduleResult = Result.Failure(failure))
-		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler)
+		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler, AlarmLifecycleLock())
 		val alarm = futureAlarm()
 
 		val result = startUseCase(
@@ -117,7 +116,7 @@ class AlarmLifecycleUseCasesTest {
 		val repo = FakeAlarmRepository()
 		val failure = AlarmControllerErrorSet.PendingIntentNotFound(internalErrorMessage = "missing pending intent")
 		val scheduler = FakeAlarmScheduler(scheduleResult = Result.Failure(failure))
-		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler)
+		val startUseCase = StartAlarmSeriesUseCase(repo, scheduler, AlarmLifecycleLock())
 		val alarm = futureAlarm()
 
 		val result = startUseCase(
@@ -135,7 +134,7 @@ class AlarmLifecycleUseCasesTest {
 	fun cancelAlarm_disablesAlarmInRepositoryAndCancelsInScheduler() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = FakeAlarmScheduler()
-		val cancelUseCase = CancelAlarmUseCase(repo, scheduler)
+		val cancelUseCase = CancelAlarmUseCase(repo, scheduler, AlarmLifecycleLock())
 		val savedId = repo.saveAlarm(futureAlarm(isReadyToUse = true)).toInt()
 		val storedAlarm = checkNotNull(repo.getAlarmById(savedId))
 
@@ -150,7 +149,7 @@ class AlarmLifecycleUseCasesTest {
 	fun cancelAlarm_returnsDatabaseFailureWhenAlarmDoesNotExist() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = FakeAlarmScheduler()
-		val cancelUseCase = CancelAlarmUseCase(repo, scheduler)
+		val cancelUseCase = CancelAlarmUseCase(repo, scheduler, AlarmLifecycleLock())
 		val missingAlarm = futureAlarm().copy(id = 999)
 
 		val result = cancelUseCase(missingAlarm)
@@ -165,7 +164,7 @@ class AlarmLifecycleUseCasesTest {
 	fun deleteAlarm_removesAlarmFromRepositoryAndCancelsInScheduler() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = FakeAlarmScheduler()
-		val deleteUseCase = DeleteAlarmUseCase(repo, scheduler, StandardTestDispatcher(testScheduler))
+		val deleteUseCase = DeleteAlarmUseCase(repo, scheduler, AlarmLifecycleLock())
 		val savedId = repo.saveAlarm(futureAlarm(isReadyToUse = true)).toInt()
 		val storedAlarm = checkNotNull(repo.getAlarmById(savedId))
 
@@ -181,7 +180,7 @@ class AlarmLifecycleUseCasesTest {
 		val repo = FakeAlarmRepository()
 		val failure = AlarmControllerErrorSet.Unknown(internalErrorMessage = "alarm manager failed")
 		val scheduler = FakeAlarmScheduler(cancelResult = Result.Failure(failure))
-		val deleteUseCase = DeleteAlarmUseCase(repo, scheduler, StandardTestDispatcher(testScheduler))
+		val deleteUseCase = DeleteAlarmUseCase(repo, scheduler, AlarmLifecycleLock())
 		val savedId = repo.saveAlarm(futureAlarm(isReadyToUse = true)).toInt()
 		val storedAlarm = checkNotNull(repo.getAlarmById(savedId))
 

@@ -21,9 +21,6 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import com.coolApps.MultipleAlarmClock.util.Result as ResultsCustom
 
 @AssistedInject
@@ -60,10 +57,13 @@ class ResetAlarmAfterBoot(
 			)
 		)
 
-		val results = coroutineScope {
-			enabledAlarms.map { alarmData ->
-				async { rescheduleAlarm(alarmData, disableOnFailure = false) }
-			}.awaitAll()
+		val isFinalAttempt = runAttemptCount >= MAX_RETRIES
+		val results = enabledAlarms.map { alarmData ->
+			rescheduleAlarm(
+				alarm = alarmData,
+				disableOnFailure = isFinalAttempt,
+				requireCurrentlyEnabled = true,
+			)
 		}
 		val hasError = results.any { it.isErr() }
 

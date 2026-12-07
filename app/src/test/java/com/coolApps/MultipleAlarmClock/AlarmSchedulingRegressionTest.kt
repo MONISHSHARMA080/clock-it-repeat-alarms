@@ -7,6 +7,7 @@ import com.coolApps.MultipleAlarmClock.domain.model.AlarmControllerErrorSet
 import com.coolApps.MultipleAlarmClock.domain.model.CancelAlarmError
 import com.coolApps.MultipleAlarmClock.domain.model.ScheduleAlarmError
 import com.coolApps.MultipleAlarmClock.domain.scheduler.AlarmScheduler
+import com.coolApps.MultipleAlarmClock.domain.usecase.AlarmLifecycleLock
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.ScheduleNextAlarmInSeriesUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
@@ -99,7 +100,7 @@ class AlarmSchedulingRegressionTest {
 	fun scheduleNextAlarmInSeriesSkipsDisabledAlarmAndHandlesDelayedTick() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = RecordingAlarmScheduler()
-		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler)
+		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler, AlarmLifecycleLock())
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)
@@ -143,7 +144,7 @@ class AlarmSchedulingRegressionTest {
 	fun rescheduleAlarmWithDisableOnFailureFalsePreservesIsReadyToUse() = runTest {
 		val repo = FakeAlarmRepository()
 		val failingScheduler = RecordingAlarmScheduler(shouldFailSchedule = true)
-		val useCase = RescheduleAlarmUseCase(repo, failingScheduler)
+		val useCase = RescheduleAlarmUseCase(repo, failingScheduler, AlarmLifecycleLock())
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)
@@ -172,7 +173,7 @@ class AlarmSchedulingRegressionTest {
 	fun startAlarmSeriesPreservesExistingAlarmOnEditFailure() = runTest {
 		val repo = FakeAlarmRepository()
 		val failingScheduler = RecordingAlarmScheduler(shouldFailSchedule = true)
-		val useCase = StartAlarmSeriesUseCase(repo, failingScheduler)
+		val useCase = StartAlarmSeriesUseCase(repo, failingScheduler, AlarmLifecycleLock())
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)

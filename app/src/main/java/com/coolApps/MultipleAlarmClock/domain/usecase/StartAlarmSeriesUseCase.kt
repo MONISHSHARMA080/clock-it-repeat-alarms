@@ -13,10 +13,21 @@ import dev.zacsweers.metro.Inject
 class StartAlarmSeriesUseCase(
 	private val alarmRepository: AlarmRepository,
 	private val alarmScheduler: AlarmScheduler,
+	private val lifecycleLock: AlarmLifecycleLock,
 ) {
 	suspend operator fun invoke(
 		alarm: AlarmData,
-		nowEpochMillis: Long = System.currentTimeMillis(),
+		nowEpochMillis: Long? = null,
+	): Result<AlarmData, StartAlarmSeriesHandlerError> = lifecycleLock.withLock {
+		startSeriesLocked(
+			alarm = alarm,
+			nowEpochMillis = nowEpochMillis ?: System.currentTimeMillis(),
+		)
+	}
+
+	private suspend fun startSeriesLocked(
+		alarm: AlarmData,
+		nowEpochMillis: Long,
 	): Result<AlarmData, StartAlarmSeriesHandlerError> = Result.runCatching(
 		{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
 	) {
@@ -52,6 +63,7 @@ class StartAlarmSeriesUseCase(
 					upsertResult = upsertResult,
 					insertedAlarm = insertedAlarm,
 					previousAlarm = previousAlarm,
+					nowEpochMillis = nowEpochMillis,
 					failure = failure,
 				)
 				return Result.Failure(failure)
@@ -63,15 +75,40 @@ class StartAlarmSeriesUseCase(
 		upsertResult: Long,
 		insertedAlarm: AlarmData,
 		previousAlarm: AlarmData?,
+		nowEpochMillis: Long,
 		failure: StartAlarmSeriesHandlerError,
 	) {
-		if (upsertResult != -1L && failure is AlarmControllerErrorSet.ValidationFailed) {
-			alarmRepository.deleteAlarm(insertedAlarm)
-		} else if (previousAlarm != null) {
-			alarmRepository.updateAlarm(previousAlarm)
-		} else {
-			alarmRepository.updateAlarm(insertedAlarm.copy(isReadyToUse = false))
+		when {
+			upsertResult != -1L && failure is AlarmControllerErrorSet.ValidationFailed -> {
+				alarmRepository.deleteAlarm(insertedAlarm)
+				alarmScheduler.cancel(insertedAlarm)
+			}
+			previousAlarm != null -> restorePreviousAlarm(
+				previousAlarm = previousAlarm,
+				insertedAlarm = insertedAlarm,
+				nowEpochMillis = nowEpochMillis,
+				failure = failure,
+			)
+			else -> {
+				alarmRepository.updateAlarm(insertedAlarm.copy(isReadyToUse = false))
+				alarmScheduler.cancel(insertedAlarm)
+			}
 		}
-		alarmScheduler.cancel(insertedAlarm)
+	}
+
+	private suspend fun restorePreviousAlarm(
+		previousAlarm: AlarmData,
+		insertedAlarm: AlarmData,
+		nowEpochMillis: Long,
+		failure: StartAlarmSeriesHandlerError,
+	) {
+		alarmRepository.updateAlarm(previousAlarm)
+		if (!previousAlarm.isReadyToUse) {
+			alarmScheduler.cancel(insertedAlarm)
+		} else if (failure !is AlarmControllerErrorSet.ValidationFailed) {
+			previousAlarm.getNextAlarmTriggerTime(nowEpochMillis)?.let { previousTriggerTime ->
+				alarmScheduler.schedule(previousAlarm, previousTriggerTime)
+			}
+		}
 	}
 }
