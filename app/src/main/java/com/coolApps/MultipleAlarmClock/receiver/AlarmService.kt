@@ -62,6 +62,12 @@ class AlarmService(
 	@Volatile
 	private var cachedLargeIcon: Bitmap? = null
 
+	init {
+		serviceScope.launch {
+			playAlarm.playbackState.collect(sessionManager::updatePlaybackState)
+		}
+	}
+
 	override fun onBind(intent: Intent?) = null
 
 	override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

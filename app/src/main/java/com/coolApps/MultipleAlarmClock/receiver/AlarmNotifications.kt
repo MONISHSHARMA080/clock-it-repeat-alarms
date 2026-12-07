@@ -26,6 +26,7 @@ internal fun buildFallbackAlarmNotification(context: Context): Notification {
 		.setContentTitle("Alarm")
 		.setPriority(NotificationCompat.PRIORITY_LOW)
 		.setCategory(NotificationCompat.CATEGORY_ALARM)
+		.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 		.setSilent(true)
 		.build()
 }

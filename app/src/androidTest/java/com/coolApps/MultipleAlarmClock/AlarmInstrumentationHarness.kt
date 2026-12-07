@@ -6,14 +6,15 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.media.RingtoneManager
-import android.service.notification.StatusBarNotification
 import androidx.test.platform.app.InstrumentationRegistry
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.presentation.trigger.AlarmActivityIntentData
 import com.coolApps.MultipleAlarmClock.receiver.ActiveAlarmSession
 import com.coolApps.MultipleAlarmClock.receiver.AlarmService
 import com.coolApps.MultipleAlarmClock.receiver.EXTRA_ALARM_INTENT_DATA
+import com.coolApps.MultipleAlarmClock.receiver.PlayAlarm
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -33,15 +34,15 @@ private const val DISMISS_ACTION_TITLE = "Dismiss"
 private const val POLL_INTERVAL_MS = 250L
 private const val MILLIS_PER_SECOND = 1_000L
 private const val MILLIS_PER_MINUTE = 60_000L
-private const val PLAYBACK_SETTLE_SECONDS = 2L
 private const val PERMISSION_TIMEOUT_SECONDS = 10L
 private const val DISMISS_TIMEOUT_SECONDS = 15L
-private const val NOTIFICATION_TIMEOUT_SECONDS = 25L
+private const val NOTIFICATION_TIMEOUT_SECONDS = 8L
+private const val PLAYBACK_TIMEOUT_SECONDS = 10L
 private const val SINGLE_RING_WINDOW_SECONDS = 30L
 
 internal class AlarmInstrumentationHarness {
 	private val instrumentation = InstrumentationRegistry.getInstrumentation()
-	private val context: Context = instrumentation.targetContext
+	val context: Context = instrumentation.targetContext
 	private val alarmApp: AlarmApp = checkNotNull(context.applicationContext as? AlarmApp) {
 		"Expected applicationContext to be AlarmApp"
 	}
@@ -51,7 +52,10 @@ internal class AlarmInstrumentationHarness {
 	val alarmManager: AlarmManager = checkNotNull(context.getSystemService(AlarmManager::class.java)) {
 		"AlarmManager service unavailable"
 	}
-	private val notificationManager: NotificationManager =
+	val audioManager: AudioManager = checkNotNull(context.getSystemService(AudioManager::class.java)) {
+		"AudioManager service unavailable"
+	}
+	val notificationManager: NotificationManager =
 		checkNotNull(context.getSystemService(NotificationManager::class.java)) {
 			"NotificationManager service unavailable"
 		}
@@ -110,8 +114,9 @@ internal class AlarmInstrumentationHarness {
 		alarmId: Int,
 		expectedTriggerTime: Long,
 		expectMission: Boolean,
+		expectedSoundUri: String?,
 		timeout: Duration,
-	): ActiveAlarmSession = withContext(realTimeDispatcher) {
+	): Pair<ActiveAlarmSession, Notification> = withContext(realTimeDispatcher) {
 		val session = withTimeout(timeout) {
 			graph.alarmSessionManager.activeAlarm.first { active ->
 				active != null &&
@@ -122,20 +127,64 @@ internal class AlarmInstrumentationHarness {
 		val activeSession = checkNotNull(session)
 		assertThat(activeSession.intentData.hasMission).isEqualTo(expectMission)
 
-		val activeNotification = awaitAlarmNotification(NOTIFICATION_TIMEOUT_SECONDS.seconds)
-		val hasDismissAction = activeNotification.notification.actions
+		val notification = withTimeout(NOTIFICATION_TIMEOUT_SECONDS.seconds) {
+			var found: Notification? = null
+			while (found == null) {
+				found = notificationManager.activeNotifications
+					.firstOrNull { sbn -> sbn.id == ALARM_FOREGROUND_NOTIFICATION_ID }
+					?.notification
+				if (found == null) delay(POLL_INTERVAL_MS.milliseconds)
+			}
+			found
+		}
+		assertThat(notification.fullScreenIntent).isNotNull()
+
+		val hasDismissAction = notification.actions
 			.orEmpty()
 			.any { action -> action.title?.toString() == DISMISS_ACTION_TITLE }
-
 		assertThat(hasDismissAction).isEqualTo(!expectMission)
 		if (expectMission) {
-			val isOngoing = (activeNotification.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+			val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
 			assertThat(isOngoing).isTrue()
 		}
 
-		delay(PLAYBACK_SETTLE_SECONDS.seconds)
-		assertThat(graph.alarmSessionManager.activeAlarm.value?.ringKey).isEqualTo(activeSession.ringKey)
-		activeSession
+		val playbackState = withTimeout(PLAYBACK_TIMEOUT_SECONDS.seconds) {
+			graph.alarmSessionManager.playbackState.first { state -> state !is PlayAlarm.PlaybackState.Idle }
+		}
+		assertThat(playbackState).isInstanceOf(PlayAlarm.PlaybackState.Playing::class.java)
+		val playing = checkNotNull(playbackState as? PlayAlarm.PlaybackState.Playing)
+		if (expectedSoundUri != null) {
+			assertThat(playing.soundUri.toString()).isEqualTo(expectedSoundUri)
+		}
+		activeSession to notification
+	}
+
+	suspend fun dismissViaNotificationAction(notification: Notification) {
+		val dismissAction = checkNotNull(
+			notification.actions.orEmpty().firstOrNull { action ->
+				action.title?.toString() == DISMISS_ACTION_TITLE
+			}
+		) { "Expected Dismiss action on alarm notification" }
+		dismissAction.actionIntent.send()
+		awaitCondition(DISMISS_TIMEOUT_SECONDS.seconds) {
+			graph.alarmSessionManager.activeAlarm.value == null &&
+				graph.alarmSessionManager.playbackState.value is PlayAlarm.PlaybackState.Idle &&
+				notificationManager.activeNotifications.none { sbn -> sbn.id == ALARM_FOREGROUND_NOTIFICATION_ID }
+		}
+	}
+
+	suspend fun verifyMissionSwipeReposts(
+		notification: Notification,
+		expectedRingKey: Pair<Int, Long>,
+	) {
+		val deleteIntent = checkNotNull(notification.deleteIntent) {
+			"Expected deleteIntent for mission notification repost"
+		}
+		deleteIntent.send()
+		awaitCondition(NOTIFICATION_TIMEOUT_SECONDS.seconds) {
+			graph.alarmSessionManager.activeAlarm.value?.ringKey == expectedRingKey &&
+				notificationManager.activeNotifications.any { sbn -> sbn.id == ALARM_FOREGROUND_NOTIFICATION_ID }
+		}
 	}
 
 	suspend fun awaitCondition(
@@ -157,10 +206,9 @@ internal class AlarmInstrumentationHarness {
 			putExtra(EXTRA_ALARM_INTENT_DATA, intentData)
 		}
 		context.startService(dismissIntent)
-		withContext(realTimeDispatcher) {
-			withTimeout(DISMISS_TIMEOUT_SECONDS.seconds) {
-				graph.alarmSessionManager.activeAlarm.first { active -> active == null }
-			}
+		awaitCondition(DISMISS_TIMEOUT_SECONDS.seconds) {
+			graph.alarmSessionManager.activeAlarm.value == null &&
+				graph.alarmSessionManager.playbackState.value is PlayAlarm.PlaybackState.Idle
 		}
 	}
 
@@ -173,18 +221,4 @@ internal class AlarmInstrumentationHarness {
 			graph.deleteAlarmUseCase(alarm)
 		}
 	}
-
-	private suspend fun awaitAlarmNotification(timeout: Duration): StatusBarNotification =
-		withTimeout(timeout) {
-			var found: StatusBarNotification? = null
-			while (found == null) {
-				found = notificationManager.activeNotifications.firstOrNull { sbn ->
-					sbn.id == ALARM_FOREGROUND_NOTIFICATION_ID
-				}
-				if (found == null) {
-					delay(POLL_INTERVAL_MS.milliseconds)
-				}
-			}
-			found
-		}
 }
