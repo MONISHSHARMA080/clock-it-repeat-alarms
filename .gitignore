@@ -21,6 +21,8 @@ app/src/main/res/raw/
 *.keystore
 .artifacts/
 .codex/
+__pycache__/
+*.pyc
 
 
 # Logs

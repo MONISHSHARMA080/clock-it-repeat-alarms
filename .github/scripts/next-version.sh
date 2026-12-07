@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Next semver from conventional commits since the last v*.*.* tag; writes version_name, version_code, changelog to $GITHUB_OUTPUT.
-set -eu
+# Next semver from conventional commits since the last merged v*.*.* tag; writes version_name, version_code, changelog to $GITHUB_OUTPUT.
+set -euo pipefail
 
-last_tag=$(git tag --list 'v*.*.*' --sort=-version:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ { print; exit }')
+last_tag=$(git tag --list 'v*.*.*' --merged HEAD --sort=-version:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found=1 }')
 if [ -n "$last_tag" ]; then
   range="$last_tag..HEAD"
 else
@@ -10,21 +10,30 @@ else
   range="HEAD"
 fi
 
-IFS=. read -r major minor patch <<< "${last_tag#v}"
-commits=$(git log "$range" --pretty=format:'%s %b')
+commit_count=$(git rev-list --count HEAD)
+version_code=$((3000 + commit_count))
 
-if grep -qiE 'BREAKING CHANGE:|^.+!:' <<< "$commits"; then
-  major=$((major + 1)); minor=0; patch=0
-elif grep -qiE '^feat(\(.+\))?:' <<< "$commits"; then
-  minor=$((minor + 1)); patch=0
+if [ "$range" != "HEAD" ] && [ "$(git rev-list --count "$range")" -eq 0 ] && [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
+  echo "::error::HEAD is already tagged ($last_tag); refusing to publish duplicate versionCode $version_code" >&2
+  exit 1
+fi
+
+IFS=. read -r major minor patch <<< "${last_tag#v}"
+subjects=$(git log "$range" --pretty=format:'%s')
+bodies=$(git log "$range" --pretty=format:'%b')
+
+if grep -qiE '^[a-z]+(\([^)]+\))?!:' <<< "$subjects" || grep -qE '^BREAKING[- ]CHANGE:' <<< "$bodies"; then
+  major=$((10#$major + 1)); minor=0; patch=0
+elif grep -qiE '^feat(\([^)]+\))?:' <<< "$subjects"; then
+  minor=$((10#$minor + 1)); patch=0
 else
-  patch=$((patch + 1))
+  patch=$((10#$patch + 1))
 fi
 
 version_name="v$major.$minor.$patch"
-version_code=$((3000 + $(git rev-list --count HEAD)))
+token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || openssl rand -hex 8)
+delim="CHANGELOG_EOF_${token}"
 
-delim="CHANGELOG_EOF_$$"
 {
   echo "version_name=$version_name"
   echo "version_code=$version_code"

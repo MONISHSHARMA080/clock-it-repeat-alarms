@@ -235,10 +235,6 @@ room3 {
 	schemaDirectory("$projectDir/schemas")
 }
 
-baselineProfile {
-	automaticGenerationDuringBuild = providers.gradleProperty("generateBaselineProfile").orNull == "true"
-}
-
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)

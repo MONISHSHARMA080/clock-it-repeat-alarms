@@ -27,8 +27,9 @@ jobs:
     secrets:
       GRADLE_ENCRYPTION_KEY: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-  # Baseline profile generation and the release build share one Gradle invocation, so release
-  # compilation runs while the emulator profiles the app instead of waiting for a separate job.
+  # Baseline profile generation and the release build share one Gradle invocation (the plugin's
+  # mustRunAfter orders profile merging after copyReleaseBaselineProfileIntoSrc), so release
+  # compilation overlaps with the emulator instead of waiting on a second runner.
   build:
     name: Build signed APK + AAB
     runs-on: ubuntu-latest
@@ -43,8 +44,6 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-build
-        with:
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - uses: ./.github/actions/setup-emulator
 
@@ -55,7 +54,9 @@ jobs:
       - name: Decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
 
       - name: Install PostHog CLI
         if: github.ref == 'refs/heads/main'
@@ -83,8 +84,7 @@ jobs:
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             posthog_args=(-PskipPostHog=true -x uploadPostHogProguardMappingsRelease)
           fi
-          ./gradlew :app:assembleRelease :app:bundleRelease \
-            -PgenerateBaselineProfile=true \
+          ./gradlew :app:generateReleaseBaselineProfile :app:assembleRelease :app:bundleRelease \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -PversionCode="$VERSION_CODE" \
             -PversionName="$VERSION_NAME" \
@@ -92,8 +92,12 @@ jobs:
             "${posthog_args[@]}" \
             --stacktrace
 
-      - name: Verify baseline profile was baked in
-        run: test -s app/src/release/generated/baselineProfiles/baseline-prof.txt
+      - name: Verify baseline profile was packaged
+        run: |
+          test -s app/src/release/generated/baselineProfiles/baseline-prof.txt
+          grep -q 'Lcom/coolApps/MultipleAlarmClock/' app/build/intermediates/merged_art_profile/release/mergeReleaseArtProfile/baseline-prof.txt
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep -q 'assets/dexopt/baseline\.prof'
+          unzip -l app/build/outputs/bundle/release/app-release.aab | grep -q 'BUNDLE-METADATA/com\.android\.tools\.build\.profiles/baseline\.prof'
 
       - name: Collect APK and AAB
         env:
@@ -118,31 +122,19 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-    env:
-      VERSION_NAME: ${{ needs.build.outputs.version_name }}
     steps:
-      - uses: actions/checkout@v7
-
       - name: Download APK and AAB
         uses: actions/download-artifact@v8
         with:
           name: release-${{ needs.build.outputs.version_name }}
           path: dist
 
-      - name: Push git tag
-        run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION_NAME" > /dev/null; then
-            echo "Tag $VERSION_NAME already exists, skipping"
-          else
-            git tag "$VERSION_NAME"
-            git push origin "$VERSION_NAME"
-          fi
-
       - name: Create GitHub release
         uses: softprops/action-gh-release@v3
         with:
           token: ${{ github.token }}
           tag_name: ${{ needs.build.outputs.version_name }}
+          target_commitish: ${{ github.sha }}
           name: Release ${{ needs.build.outputs.version_name }}
           body: |
             ## Release ${{ needs.build.outputs.version_name }}
