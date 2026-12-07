@@ -62,6 +62,7 @@ class AlarmSeriesLogicTest2 {
 		alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 		shadowAlarmManager = shadowOf(alarmManager)
 		ShadowAlarmManager.setAutoSchedule(true)
+		ShadowAlarmManager.setCanScheduleExactAlarms(true)
 	}
 
 	@Test
