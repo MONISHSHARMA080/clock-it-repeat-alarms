@@ -154,7 +154,7 @@ class PlayAlarm @Inject constructor(
 		retriesAttempted: Int,
 		playbackContext: PlaybackContext,
 	) {
-		var didAttemptStart = true
+		var hasAttemptedStart = true
 		val playbackError = when (focusResult) {
 			AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
 				hasAudioFocus = true
@@ -164,7 +164,7 @@ class PlayAlarm @Inject constructor(
 			AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
 				hasAudioFocus = false
 				activeAudioFocusRequest = audioFocusRequest
-				didAttemptStart = false
+				hasAttemptedStart = false
 				null
 			}
 			AudioManager.AUDIOFOCUS_REQUEST_FAILED -> {
@@ -176,7 +176,7 @@ class PlayAlarm @Inject constructor(
 				} else if (fallbackResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
 					hasAudioFocus = false
 					activeAudioFocusRequest = fallbackAudioFocusRequest
-					didAttemptStart = false
+					hasAttemptedStart = false
 					null
 				} else {
 					hasAudioFocus = false
@@ -196,11 +196,11 @@ class PlayAlarm @Inject constructor(
 				}
 			}
 			else -> {
-				didAttemptStart = false
+				hasAttemptedStart = false
 				null
 			}
 		}
-		if (didAttemptStart) {
+		if (hasAttemptedStart) {
 			_playbackState.value = if (playbackError == null) {
 				PlaybackState.Playing(soundUri = soundUri, hasAudioFocus = hasAudioFocus)
 			} else {
