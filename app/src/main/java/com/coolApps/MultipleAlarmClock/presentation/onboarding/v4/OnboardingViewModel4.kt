@@ -23,7 +23,6 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +31,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -255,9 +253,7 @@ class OnboardingViewModel4(
 		val alarmToRestore = if (shouldRestoreAlarmOnFinish) displayState.value.alarmData else null
 		viewModelScope.launch {
 			if (alarmToRestore != null) {
-				withContext(NonCancellable) {
-					rescheduleAlarm(alarmToRestore)
-				}
+				rescheduleAlarm(alarmToRestore)
 			}
 			userPreferencesRepository.markOnboardingFinished(System.currentTimeMillis())
 		}

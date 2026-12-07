@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -235,13 +234,9 @@ fun AlarmPermissionDialog(
 										isNotificationRequested = true
 									}
 								}
-								PermissionStep.ExactAlarm -> {
-									openPermissionSettings(context, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-								}
+								PermissionStep.ExactAlarm,
 								PermissionStep.FullScreenIntent -> {
-									if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-										openPermissionSettings(context, Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-									}
+									step.action?.let { openPermissionSettings(context, it) }
 								}
 							}
 						},
