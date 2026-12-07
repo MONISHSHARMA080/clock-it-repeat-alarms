@@ -19,9 +19,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -64,9 +63,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.PreviewFontScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
@@ -309,7 +311,7 @@ fun AlarmCardContent(
 				verticalAlignment = Alignment.CenterVertically,
 				horizontalArrangement = Arrangement.spacedBy(12.dp),
 			) {
-				AlarmTimeRangeFlow(
+				AlarmTimeRangeRow(
 					alarmData = alarmData,
 					isActive = isActive,
 					contentColor = contentColor,
@@ -324,9 +326,126 @@ fun AlarmCardContent(
 	}
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
+private const val MIN_TIME_SCALE = 0.5f
+private const val TIME_SCALE_SAFETY_MARGIN = 0.97f
+private val BASE_TIME_ROW_SPACING = 10.dp
+private val BASE_ARROW_SIZE = 18.dp
+private val BASE_PERIOD_SPACING = 4.dp
+
+private data class AlarmTimeParts(
+	val timeText: String,
+	val periodText: String?,
+)
+
+private data class TimeLayoutMetrics(
+	val timeStyle: TextStyle,
+	val periodStyle: TextStyle,
+	val periodSpacingPx: Float,
+	val chromeWidthPx: Float,
+)
+
+private data class ScaledTimeMetrics(
+	val timeStyle: TextStyle,
+	val periodStyle: TextStyle,
+	val periodSpacing: Dp,
+	val arrowSize: Dp,
+	val itemSpacing: Dp,
+)
+
 @Composable
-private fun AlarmTimeRangeFlow(
+private fun rememberScaledTimeMetrics(
+	startParts: AlarmTimeParts,
+	endParts: AlarmTimeParts,
+	isActive: Boolean,
+	availableWidthPx: Float,
+): ScaledTimeMetrics {
+	val baseTimeStyle = typography.displaySmall
+	val basePeriodStyle = typography.labelSmall
+	val density = LocalDensity.current
+	val textMeasurer = rememberTextMeasurer()
+	val scale = remember(startParts, endParts, isActive, baseTimeStyle, basePeriodStyle, availableWidthPx, density) {
+		val metrics = TimeLayoutMetrics(
+			timeStyle = baseTimeStyle.copy(fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Normal),
+			periodStyle = basePeriodStyle.copy(fontWeight = FontWeight.ExtraBold),
+			periodSpacingPx = with(density) { BASE_PERIOD_SPACING.toPx() },
+			chromeWidthPx = with(density) { (BASE_ARROW_SIZE + BASE_TIME_ROW_SPACING * 2).toPx() },
+		)
+		calculateTimeRangeScale(textMeasurer, startParts, endParts, metrics, availableWidthPx)
+	}
+	return remember(baseTimeStyle, basePeriodStyle, scale) {
+		ScaledTimeMetrics(
+			timeStyle = baseTimeStyle.copy(
+				fontSize = baseTimeStyle.fontSize * scale,
+				lineHeight = baseTimeStyle.lineHeight * scale,
+			),
+			periodStyle = basePeriodStyle.copy(
+				fontSize = basePeriodStyle.fontSize * scale,
+				lineHeight = basePeriodStyle.lineHeight * scale,
+			),
+			periodSpacing = BASE_PERIOD_SPACING * scale,
+			arrowSize = BASE_ARROW_SIZE * scale,
+			itemSpacing = BASE_TIME_ROW_SPACING * scale,
+		)
+	}
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SharedTransitionScope.AlarmRangeArrow(
+	alarmId: Int,
+	arrowSize: Dp,
+	tint: Color,
+	animatedVisibilityScope: AnimatedVisibilityScope,
+) {
+	Icon(
+		imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+		contentDescription = null,
+		modifier = Modifier
+			.padding(vertical = 6.dp)
+			.sharedBounds(
+				sharedContentState = rememberSharedContentState(key = "arrow_$alarmId"),
+				animatedVisibilityScope = animatedVisibilityScope,
+				enter = AlarmTimeEnterTransition,
+				exit = AlarmTimeExitTransition,
+				boundsTransform = AlarmTimeBoundsTransform,
+				resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+				zIndexInOverlay = AlarmTimeZIndex,
+			)
+			.size(arrowSize),
+		tint = tint,
+	)
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SharedTransitionScope.SharedTimeDisplay(
+	sharedKey: String,
+	parts: AlarmTimeParts,
+	contentColor: Color,
+	isActive: Boolean,
+	scaledMetrics: ScaledTimeMetrics,
+	animatedVisibilityScope: AnimatedVisibilityScope,
+) {
+	TimeDisplay(
+		parts = parts,
+		contentColor = contentColor,
+		isActive = isActive,
+		scaledMetrics = scaledMetrics,
+		modifier = Modifier.sharedBounds(
+			sharedContentState = rememberSharedContentState(key = sharedKey),
+			animatedVisibilityScope = animatedVisibilityScope,
+			enter = AlarmTimeEnterTransition,
+			exit = AlarmTimeExitTransition,
+			boundsTransform = AlarmTimeBoundsTransform,
+			resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+			zIndexInOverlay = AlarmTimeZIndex,
+		),
+	)
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun AlarmTimeRangeRow(
 	alarmData: AlarmData,
 	isActive: Boolean,
 	contentColor: Color,
@@ -335,60 +454,49 @@ private fun AlarmTimeRangeFlow(
 	animatedVisibilityScope: AnimatedVisibilityScope,
 	modifier: Modifier = Modifier,
 ) {
-	with(sharedTransitionScope) {
-		FlowRow(
-			modifier = modifier,
-			horizontalArrangement = Arrangement.spacedBy(10.dp),
-			verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-			itemVerticalAlignment = Alignment.CenterVertically,
-		) {
-			TimeDisplay(
-				millis = alarmData.startTime,
-				contentColor = contentColor,
-				isActive = isActive,
-				textStyle = typography.displaySmall,
-				modifier = Modifier.sharedBounds(
-					sharedContentState = rememberSharedContentState(key = "start_time_${alarmData.id}"),
+	val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+	val locale = LocalLocale.current.platformLocale
+	val zoneId = ZoneId.systemDefault()
+	val startParts = remember(alarmData.startTime, locale, is24Hour, zoneId) {
+		formatAlarmTimeParts(alarmData.startTime, locale, is24Hour, zoneId)
+	}
+	val endParts = remember(alarmData.endTime, locale, is24Hour, zoneId) {
+		formatAlarmTimeParts(alarmData.endTime, locale, is24Hour, zoneId)
+	}
+
+	BoxWithConstraints(
+		modifier = modifier,
+		contentAlignment = Alignment.CenterStart,
+	) {
+		val scaledMetrics = rememberScaledTimeMetrics(startParts, endParts, isActive, constraints.maxWidth.toFloat())
+		with(sharedTransitionScope) {
+			Row(
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(scaledMetrics.itemSpacing),
+			) {
+				SharedTimeDisplay(
+					sharedKey = "start_time_${alarmData.id}",
+					parts = startParts,
+					contentColor = contentColor,
+					isActive = isActive,
+					scaledMetrics = scaledMetrics,
 					animatedVisibilityScope = animatedVisibilityScope,
-					enter = AlarmTimeEnterTransition,
-					exit = AlarmTimeExitTransition,
-					boundsTransform = AlarmTimeBoundsTransform,
-					resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-					zIndexInOverlay = AlarmTimeZIndex,
-				),
-			)
-			Icon(
-				imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-				contentDescription = null,
-				modifier = Modifier
-					.padding(vertical = 6.dp)
-					.sharedBounds(
-						sharedContentState = rememberSharedContentState(key = "arrow_${alarmData.id}"),
-						animatedVisibilityScope = animatedVisibilityScope,
-						enter = AlarmTimeEnterTransition,
-						exit = AlarmTimeExitTransition,
-						boundsTransform = AlarmTimeBoundsTransform,
-						resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-						zIndexInOverlay = AlarmTimeZIndex,
-					)
-					.size(18.dp),
-				tint = secondaryContentColor,
-			)
-			TimeDisplay(
-				millis = alarmData.endTime,
-				contentColor = contentColor,
-				isActive = isActive,
-				textStyle = typography.displaySmall,
-				modifier = Modifier.sharedBounds(
-					sharedContentState = rememberSharedContentState(key = "end_time_${alarmData.id}"),
+				)
+				AlarmRangeArrow(
+					alarmId = alarmData.id,
+					arrowSize = scaledMetrics.arrowSize,
+					tint = secondaryContentColor,
 					animatedVisibilityScope = animatedVisibilityScope,
-					enter = AlarmTimeEnterTransition,
-					exit = AlarmTimeExitTransition,
-					boundsTransform = AlarmTimeBoundsTransform,
-					resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-					zIndexInOverlay = AlarmTimeZIndex,
-				),
-			)
+				)
+				SharedTimeDisplay(
+					sharedKey = "end_time_${alarmData.id}",
+					parts = endParts,
+					contentColor = contentColor,
+					isActive = isActive,
+					scaledMetrics = scaledMetrics,
+					animatedVisibilityScope = animatedVisibilityScope,
+				)
+			}
 		}
 	}
 }
@@ -425,11 +533,11 @@ private fun AlarmActiveSwitch(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TimeDisplay(
-	millis: Long,
+	parts: AlarmTimeParts,
 	contentColor: Color,
 	isActive: Boolean,
+	scaledMetrics: ScaledTimeMetrics,
 	modifier: Modifier = Modifier,
-	textStyle: TextStyle = typography.displaySmall,
 ) {
 	val timeAlpha by animateFloatAsState(
 		targetValue = if (isActive) 1f else 0.56f,
@@ -442,20 +550,13 @@ private fun TimeDisplay(
 		label = "amPmAlpha",
 	)
 
-	val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
-	val locale = LocalLocale.current.platformLocale
-	val zoneId = ZoneId.systemDefault()
-	val (timeText, amPmText) = remember(millis, locale, is24Hour, zoneId) {
-		formatAlarmTimeParts(millis, locale, is24Hour, zoneId)
-	}
-
 	Row(
 		modifier = modifier,
 		verticalAlignment = Alignment.Bottom,
 	) {
 		Text(
-			text = timeText,
-			style = textStyle,
+			text = parts.timeText,
+			style = scaledMetrics.timeStyle,
 			fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Normal,
 			color = contentColor,
 			modifier = Modifier
@@ -464,11 +565,11 @@ private fun TimeDisplay(
 			softWrap = false,
 			maxLines = 1,
 		)
-		amPmText?.let { period ->
-			Spacer(modifier = Modifier.width(4.dp))
+		parts.periodText?.let { period ->
+			Spacer(modifier = Modifier.width(scaledMetrics.periodSpacing))
 			Text(
 				text = period,
-				style = typography.labelSmall,
+				style = scaledMetrics.periodStyle,
 				fontWeight = FontWeight.ExtraBold,
 				color = contentColor,
 				modifier = Modifier
@@ -481,17 +582,56 @@ private fun TimeDisplay(
 	}
 }
 
+private fun measureTimePartWidthPx(
+	textMeasurer: TextMeasurer,
+	parts: AlarmTimeParts,
+	metrics: TimeLayoutMetrics,
+): Float {
+	val timeWidth = textMeasurer.measure(
+		text = parts.timeText,
+		style = metrics.timeStyle,
+		softWrap = false,
+		maxLines = 1,
+	).size.width.toFloat()
+	val periodWidth = parts.periodText?.let { period ->
+		metrics.periodSpacingPx + textMeasurer.measure(
+			text = period,
+			style = metrics.periodStyle,
+			softWrap = false,
+			maxLines = 1,
+		).size.width.toFloat()
+	} ?: 0f
+	return timeWidth + periodWidth
+}
+
+private fun calculateTimeRangeScale(
+	textMeasurer: TextMeasurer,
+	startParts: AlarmTimeParts,
+	endParts: AlarmTimeParts,
+	metrics: TimeLayoutMetrics,
+	availableWidthPx: Float,
+): Float {
+	if (availableWidthPx <= 0f) return 1f
+	val naturalWidthPx = measureTimePartWidthPx(textMeasurer, startParts, metrics) +
+		measureTimePartWidthPx(textMeasurer, endParts, metrics) +
+		metrics.chromeWidthPx
+	return if (naturalWidthPx > availableWidthPx) {
+		(availableWidthPx / naturalWidthPx * TIME_SCALE_SAFETY_MARGIN).coerceIn(MIN_TIME_SCALE, 1f)
+	} else {
+		1f
+	}
+}
 
 private fun formatAlarmTimeParts(
 	millis: Long,
 	locale: Locale,
 	is24Hour: Boolean,
 	zoneId: ZoneId,
-): Pair<String, String?> {
+): AlarmTimeParts {
 	val zoned = Instant.ofEpochMilli(millis).atZone(zoneId)
 	val time = zoned.format(DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm", locale))
 	val period = if (is24Hour) null else zoned.format(DateTimeFormatter.ofPattern("a", locale))
-	return time to period
+	return AlarmTimeParts(timeText = time, periodText = period)
 }
 
 @Composable

@@ -261,12 +261,17 @@ class AlarmService(
 	}
 
 	private fun startForegroundSafely(notification: Notification): Throwable? {
-		val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-			ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
-		} else {
-			0
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+			return startForegroundWithType(notification, 0)
 		}
-		return try {
+		val primaryType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+			ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+		startForegroundWithType(notification, primaryType) ?: return null
+		return startForegroundWithType(notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
+	}
+
+	private fun startForegroundWithType(notification: Notification, foregroundServiceType: Int): Throwable? =
+		try {
 			ServiceCompat.startForeground(this, ALARM_FOREGROUND_NOTIFICATION_ID, notification, foregroundServiceType)
 			isInForeground = true
 			null
@@ -275,7 +280,6 @@ class AlarmService(
 		} catch (e: SecurityException) {
 			e
 		}
-	}
 
 	override fun onDestroy() {
 		try {
