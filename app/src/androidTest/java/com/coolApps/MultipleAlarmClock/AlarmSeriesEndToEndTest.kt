@@ -1,8 +1,10 @@
 package com.coolApps.MultipleAlarmClock
 
+import android.app.Notification
 import android.media.AudioManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -97,21 +99,7 @@ class AlarmSeriesEndToEndTest {
 			harness.alarmManager.nextAlarmClock?.triggerTime == endTime
 		}
 
-		checkNotNull(firstNotification.fullScreenIntent).send()
-		val stopLabel = harness.context.getString(R.string.stop_button)
-		composeTestRule.waitUntil(UI_WAIT_TIMEOUT_MS) {
-			runCatching {
-				composeTestRule.onNodeWithText(stopLabel).assertIsDisplayed()
-				true
-			}.getOrDefault(false)
-		}
-		composeTestRule.onNodeWithText(alarmMessage).assertIsDisplayed()
-		composeTestRule.onNodeWithText(stopLabel).performClick()
-
-		harness.awaitCondition(STATE_SETTLE_TIMEOUT) {
-			harness.graph.alarmSessionManager.activeAlarm.value == null &&
-				harness.graph.alarmSessionManager.playbackState.value is PlayAlarm.PlaybackState.Idle
-		}
+		dismissViaAlarmActivityUi(firstNotification, alarmMessage)
 		assertThat(harness.audioManager.getStreamVolume(AudioManager.STREAM_ALARM)).isEqualTo(initialVolume)
 
 		val (_, endNotification) = harness.awaitRingAndVerify(
@@ -280,4 +268,21 @@ class AlarmSeriesEndToEndTest {
 			val finalAlarm = harness.graph.alarmRepository.getAlarmById(scheduled.id)
 			assertThat(finalAlarm?.isReadyToUse).isFalse()
 		}
+
+	private suspend fun dismissViaAlarmActivityUi(
+		notification: Notification,
+		expectedMessage: String,
+	) {
+		checkNotNull(notification.fullScreenIntent).send()
+		val stopLabel = harness.context.getString(R.string.stop_button)
+		composeTestRule.waitUntil(UI_WAIT_TIMEOUT_MS) {
+			composeTestRule.onAllNodesWithText(stopLabel).fetchSemanticsNodes().isNotEmpty()
+		}
+		composeTestRule.onNodeWithText(expectedMessage).assertIsDisplayed()
+		composeTestRule.onNodeWithText(stopLabel).performClick()
+		harness.awaitCondition(STATE_SETTLE_TIMEOUT) {
+			harness.graph.alarmSessionManager.activeAlarm.value == null &&
+				harness.graph.alarmSessionManager.playbackState.value is PlayAlarm.PlaybackState.Idle
+		}
+	}
 }
