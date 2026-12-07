@@ -7,11 +7,13 @@ import com.coolApps.MultipleAlarmClock.domain.model.AlarmControllerErrorSet
 import com.coolApps.MultipleAlarmClock.domain.model.CancelAlarmError
 import com.coolApps.MultipleAlarmClock.domain.model.ScheduleAlarmError
 import com.coolApps.MultipleAlarmClock.domain.scheduler.AlarmScheduler
+import com.coolApps.MultipleAlarmClock.domain.usecase.AlarmMutationSerializer
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.ScheduleNextAlarmInSeriesUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
 import com.coolApps.MultipleAlarmClock.util.Result
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.DayOfWeek
@@ -28,7 +30,7 @@ class AlarmSchedulingRegressionTest {
 		val scheduled = mutableListOf<Pair<AlarmData, Long>>()
 		val cancelled = mutableListOf<AlarmData>()
 
-		override fun schedule(alarm: AlarmData, triggerTimeMillis: Long): Result<Unit, ScheduleAlarmError> {
+		override fun schedule(alarm: AlarmData, triggerTimeMillis: Long, nowEpochMillis: Long?): Result<Unit, ScheduleAlarmError> {
 			if (shouldFailSchedule) {
 				return Result.Failure(AlarmControllerErrorSet.Unknown(internalErrorMessage = "schedule failed"))
 			}
@@ -99,7 +101,7 @@ class AlarmSchedulingRegressionTest {
 	fun scheduleNextAlarmInSeriesSkipsDisabledAlarmAndHandlesDelayedTick() = runTest {
 		val repo = FakeAlarmRepository()
 		val scheduler = RecordingAlarmScheduler()
-		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler)
+		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler, AlarmMutationSerializer(StandardTestDispatcher(testScheduler)))
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)
@@ -143,7 +145,7 @@ class AlarmSchedulingRegressionTest {
 	fun rescheduleAlarmWithDisableOnFailureFalsePreservesIsReadyToUse() = runTest {
 		val repo = FakeAlarmRepository()
 		val failingScheduler = RecordingAlarmScheduler(shouldFailSchedule = true)
-		val useCase = RescheduleAlarmUseCase(repo, failingScheduler)
+		val useCase = RescheduleAlarmUseCase(repo, failingScheduler, AlarmMutationSerializer(StandardTestDispatcher(testScheduler)))
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)
@@ -172,7 +174,7 @@ class AlarmSchedulingRegressionTest {
 	fun startAlarmSeriesPreservesExistingAlarmOnEditFailure() = runTest {
 		val repo = FakeAlarmRepository()
 		val failingScheduler = RecordingAlarmScheduler(shouldFailSchedule = true)
-		val useCase = StartAlarmSeriesUseCase(repo, failingScheduler)
+		val useCase = StartAlarmSeriesUseCase(repo, failingScheduler, AlarmMutationSerializer(StandardTestDispatcher(testScheduler)))
 
 		val zone = ZoneId.systemDefault()
 		val tomorrow = LocalDate.now(zone).plusDays(1)

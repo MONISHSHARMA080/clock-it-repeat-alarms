@@ -6,6 +6,10 @@ import com.coolApps.MultipleAlarmClock.domain.model.ScheduleAlarmError
 import com.coolApps.MultipleAlarmClock.util.Result
 
 interface AlarmScheduler {
-	fun schedule(alarm: AlarmData, triggerTimeMillis: Long): Result<Unit, ScheduleAlarmError>
+	fun schedule(
+		alarm: AlarmData,
+		triggerTimeMillis: Long,
+		nowEpochMillis: Long? = null,
+	): Result<Unit, ScheduleAlarmError>
 	fun cancel(alarm: AlarmData): Result<Unit, CancelAlarmError>
 }

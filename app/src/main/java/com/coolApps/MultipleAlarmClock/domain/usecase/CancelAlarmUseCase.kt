@@ -12,26 +12,32 @@ import dev.zacsweers.metro.Inject
 class CancelAlarmUseCase(
 	private val alarmRepository: AlarmRepository,
 	private val alarmScheduler: AlarmScheduler,
+	private val mutationSerializer: AlarmMutationSerializer,
 ) {
-	suspend operator fun invoke(alarm: AlarmData): Result<Unit, CancelAlarmHandlerError> {
-		return Result.runCatching(
-			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
+	suspend operator fun invoke(alarm: AlarmData): Result<Unit, CancelAlarmHandlerError> =
+		mutationSerializer.runExclusive(
+			mapException = { exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) },
 		) {
-			val rowsAffected = alarmRepository.updateAlarm(alarm.copy(isReadyToUse = false))
-			if (rowsAffected == 0) {
-				return Result.Failure(
+			val currentAlarm = alarmRepository.getAlarmById(alarm.id)
+				?: return@runExclusive Result.Failure(
 					AlarmControllerErrorSet.DatabaseOperationFailed(
 						internalErrorMessage = "No rows affected for alarmData:$alarm"
 					)
 				)
+			val rowsAffected = alarmRepository.updateAlarm(currentAlarm.copy(isReadyToUse = false))
+			if (rowsAffected == 0) {
+				return@runExclusive Result.Failure(
+					AlarmControllerErrorSet.DatabaseOperationFailed(
+						internalErrorMessage = "No rows affected for alarmData:$currentAlarm"
+					)
+				)
 			}
-			alarmScheduler.cancel(alarm).fold(
-				onSuccess = {},
+			alarmScheduler.cancel(currentAlarm).fold(
+				onSuccess = { Result.Success(Unit) },
 				onError = { failure ->
-					alarmRepository.updateAlarm(alarm)
-					return Result.Failure(failure)
+					alarmRepository.updateAlarm(currentAlarm)
+					Result.Failure(failure)
 				}
 			)
 		}
-	}
 }
