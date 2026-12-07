@@ -20,6 +20,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,6 +36,12 @@ class PlayAlarm @Inject constructor(
 	@IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 	@MainDispatcher mainDispatcher: CoroutineDispatcher,
 ) {
+	sealed interface PlaybackState {
+		data object Idle : PlaybackState
+		data class Playing(val soundUri: Uri, val hasAudioFocus: Boolean) : PlaybackState
+		data class Failed(val reason: String) : PlaybackState
+	}
+
 	data class PlaybackContext(
 		val isForegroundService: Boolean = false,
 		val foregroundServiceType: Int = 0,
@@ -43,6 +52,9 @@ class PlayAlarm @Inject constructor(
 	private val appContext = context.applicationContext
 	private val audioManager =
 		appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+	private val _playbackState = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
+	val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
 	private var mediaPlayer: MediaPlayer? = null
 	private var hasAudioFocus = false
@@ -100,7 +112,7 @@ class PlayAlarm @Inject constructor(
 			val (focusResult, retriesAttempted) = requestAudioFocusWithRetry(player, currentJob)
 			if (!isActive || playJob !== currentJob || mediaPlayer !== player) return@launch
 
-			applyFocusResult(player, focusResult, retriesAttempted, playbackContext)
+			applyFocusResult(player, soundUri, focusResult, retriesAttempted, playbackContext)
 		}
 		playJob = job
 		job.start()
@@ -122,6 +134,7 @@ class PlayAlarm @Inject constructor(
 			releasePlayerSafely(player)
 		}
 		mediaPlayer = null
+		_playbackState.value = PlaybackState.Idle
 
 		if (abandonFocus) {
 			abandonFocusIfNeeded()
@@ -136,11 +149,13 @@ class PlayAlarm @Inject constructor(
 
 	private fun applyFocusResult(
 		player: MediaPlayer,
+		soundUri: Uri,
 		focusResult: Int,
 		retriesAttempted: Int,
 		playbackContext: PlaybackContext,
 	) {
-		when (focusResult) {
+		var didAttemptStart = true
+		val playbackError = when (focusResult) {
 			AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
 				hasAudioFocus = true
 				activeAudioFocusRequest = audioFocusRequest
@@ -149,6 +164,8 @@ class PlayAlarm @Inject constructor(
 			AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
 				hasAudioFocus = false
 				activeAudioFocusRequest = audioFocusRequest
+				didAttemptStart = false
+				null
 			}
 			AudioManager.AUDIOFOCUS_REQUEST_FAILED -> {
 				val fallbackResult = audioManager.requestAudioFocus(fallbackAudioFocusRequest)
@@ -159,6 +176,8 @@ class PlayAlarm @Inject constructor(
 				} else if (fallbackResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
 					hasAudioFocus = false
 					activeAudioFocusRequest = fallbackAudioFocusRequest
+					didAttemptStart = false
+					null
 				} else {
 					hasAudioFocus = false
 					val fallbackPlaybackError = startPlayerSafely(player)
@@ -173,7 +192,19 @@ class PlayAlarm @Inject constructor(
 					scope.launch {
 						analytics.captureEvent("audio focus permanently failed - falling back", properties)
 					}
+					fallbackPlaybackError
 				}
+			}
+			else -> {
+				didAttemptStart = false
+				null
+			}
+		}
+		if (didAttemptStart) {
+			_playbackState.value = if (playbackError == null) {
+				PlaybackState.Playing(soundUri = soundUri, hasAudioFocus = hasAudioFocus)
+			} else {
+				PlaybackState.Failed(playbackError)
 			}
 		}
 	}
@@ -188,6 +219,7 @@ class PlayAlarm @Inject constructor(
 			if (failure != null) {
 				releasePlayerSafely(player)
 				val msg = failure.message ?: "unknown"
+				_playbackState.value = PlaybackState.Failed(msg)
 				scope.launch {
 					analytics.captureEvent("play alarm create failed", mapOf("message" to msg))
 				}
@@ -208,6 +240,7 @@ class PlayAlarm @Inject constructor(
 			releasePlayerSafely(mp)
 			if (mediaPlayer === mp) {
 				mediaPlayer = null
+				_playbackState.value = PlaybackState.Failed("MediaPlayer error what=$what extra=$extra")
 				if (playJob === ownerJob) {
 					restoreAlarmVolume()
 					abandonFocusIfNeeded()

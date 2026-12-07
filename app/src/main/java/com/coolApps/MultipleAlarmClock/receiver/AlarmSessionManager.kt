@@ -15,6 +15,12 @@ class AlarmSessionManager {
 	private val queue = LinkedHashMap<Pair<Int, Long>, ActiveAlarmSession>()
 	private val _activeAlarm = MutableStateFlow<ActiveAlarmSession?>(null)
 	val activeAlarm: StateFlow<ActiveAlarmSession?> = _activeAlarm.asStateFlow()
+	private val _playbackState = MutableStateFlow<PlayAlarm.PlaybackState>(PlayAlarm.PlaybackState.Idle)
+	val playbackState: StateFlow<PlayAlarm.PlaybackState> = _playbackState.asStateFlow()
+
+	fun updatePlaybackState(state: PlayAlarm.PlaybackState) {
+		_playbackState.value = state
+	}
 
 	fun enqueue(
 		intentData: AlarmActivityIntentData,
@@ -75,5 +81,6 @@ class AlarmSessionManager {
 	fun clear() = synchronized(lock) {
 		queue.clear()
 		_activeAlarm.value = null
+		_playbackState.value = PlayAlarm.PlaybackState.Idle
 	}
 }

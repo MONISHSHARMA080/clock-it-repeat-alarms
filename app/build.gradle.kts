@@ -147,12 +147,14 @@ fun Project.configureAndroid() {
             }
         }
         testOptions {
+            animationsDisabled = true
             managedDevices {
                 localDevices {
                     create("pixel10") {
                         device = "Pixel 10"
                         apiLevel = 37
                         systemImageSource = "google"
+                        testedAbi = "x86_64"
                     }
                 }
             }
