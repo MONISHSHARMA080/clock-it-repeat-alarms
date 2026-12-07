@@ -34,7 +34,6 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +42,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -326,19 +324,17 @@ class AlarmPickerViewModel(
 	fun onDeleteClicked() {
 		val alarmData: AlarmData = uiState.value.initialAlarm ?: return
 		viewModelScope.launch {
-			withContext(NonCancellable) {
-				deleteAlarm(alarmData).fold(
-					onSuccess = {
-						analytics.captureEvent("alarm successfully deleted", mapOf("alarmId" to alarmData.id))
-						_uiState.update { state -> state.copy(completedAction = AlarmCompletionAction.Deleted) }
-						captureUiStateAndSendAnalytics(_uiState.value)
-					},
-					onError = { error ->
-						logD("[AlarmPickerViewModel] error deleting alarm: ${error.internalErrorMessage}")
-						errorHandler.handleError(Result.Failure(error))
-					},
-				)
-			}
+			deleteAlarm(alarmData).fold(
+				onSuccess = {
+					analytics.captureEvent("alarm successfully deleted", mapOf("alarmId" to alarmData.id))
+					_uiState.update { state -> state.copy(completedAction = AlarmCompletionAction.Deleted) }
+					captureUiStateAndSendAnalytics(_uiState.value)
+				},
+				onError = { error ->
+					logD("[AlarmPickerViewModel] error deleting alarm: ${error.internalErrorMessage}")
+					errorHandler.handleError(Result.Failure(error))
+				},
+			)
 		}
 	}
 
@@ -447,9 +443,7 @@ class AlarmPickerViewModel(
 	}
 
 	private suspend fun setNewOrUpdateAlarm(newAlarmData: AlarmData, oldAlarm: AlarmData?): AlarmData? {
-		val alarmScheduledResult = withContext(NonCancellable) {
-			startAlarmSeries(newAlarmData.copy(id = oldAlarm?.id ?: newAlarmData.id))
-		}
+		val alarmScheduledResult = startAlarmSeries(newAlarmData.copy(id = oldAlarm?.id ?: newAlarmData.id))
 		return alarmScheduledResult.fold(
 			onSuccess = { savedAlarm ->
 				val eventText = if (oldAlarm != null) "alarm_edited" else "new_alarm_set"

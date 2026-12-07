@@ -64,14 +64,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,15 +102,13 @@ fun AlarmMissionListScreen(
 	initialMission: MissionType? = null,
 	onConfirmMission: (MissionType?) -> Unit = {},
 	showTopBar: Boolean = true,
-	gating: MissionSelectionGating = MissionSelectionGating(),
+	premiumMissions: Set<MissionType> = emptySet(),
 ) {
 	val view = LocalView.current
 	val initialAlarmMission = remember(initialMission) { initialMission?.let(AlarmMission::fromType) }
 
 	var selectedMission by rememberSaveable(initialAlarmMission) { mutableStateOf(initialAlarmMission) }
 	var comingSoonMission by rememberSaveable { mutableStateOf<AlarmMission?>(null) }
-
-	MissionGatingEffects(gating = gating, onBack = onBack)
 
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -172,7 +168,7 @@ fun AlarmMissionListScreen(
 		bottomBar = {
 			MissionSelectBottomBar(
 				selectedMission = selectedMission,
-				isSelectedLocked = selectedMission?.missionType?.let { it in gating.premiumMissions } == true,
+				isSelectedLocked = selectedMission?.missionType?.let { it in premiumMissions } == true,
 				hasInitialMission = initialMission != null,
 				onConfirmClick = {
 					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -233,7 +229,7 @@ fun AlarmMissionListScreen(
 					MissionCard(
 						mission = mission,
 						isSelected = isSelected,
-						isPremiumLocked = mission.missionType != null && mission.missionType in gating.premiumMissions,
+						isPremiumLocked = mission.missionType != null && mission.missionType in premiumMissions,
 						onClick = {
 							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 							selectedMission = if (selectedMission == mission) null else mission
@@ -242,33 +238,6 @@ fun AlarmMissionListScreen(
 				}
 			}
 		}
-	}
-}
-
-@Composable
-private fun MissionGatingEffects(
-	gating: MissionSelectionGating,
-	onBack: () -> Unit,
-) {
-	val currentOnBack by rememberUpdatedState(onBack)
-	val currentGating by rememberUpdatedState(gating)
-
-	LaunchedEffect(gating.paywallTriggerType) {
-		gating.paywallTriggerType?.let { trigger ->
-			currentGating.onShowPaywall(trigger)
-			currentGating.onConsumePaywallTrigger()
-		}
-	}
-
-	LaunchedEffect(gating.isSelectionCompleted) {
-		if (gating.isSelectionCompleted) {
-			currentGating.onConsumeSelectionCompleted()
-			currentOnBack()
-		}
-	}
-
-	DisposableEffect(Unit) {
-		onDispose { currentGating.onClearPendingMission() }
 	}
 }
 
@@ -585,10 +554,6 @@ private fun MissionComingSoonDialog(
 					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
 					initialScale = 0.88f
 				) + fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-				exit = scaleOut(
-					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-					targetScale = 0.92f
-				) + fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec())
 			) {
 				Surface(
 					modifier = Modifier
