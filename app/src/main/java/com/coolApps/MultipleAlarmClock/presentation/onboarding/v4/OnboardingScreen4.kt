@@ -75,7 +75,8 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.CreateFirstAlarmScreen
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowConfig
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.HardPaywallScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.OnboardingPaywallScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.ProblemScreen
@@ -266,15 +267,20 @@ fun OnboardingScreen4(
 						val editorMode = remember { viewModel.resolveEditorMode() }
 						val onNext = dropUnlessResumed { navigateNext() }
 						val onCancelled = dropUnlessResumed { navigateBack() }
-						CreateFirstAlarmScreen(
-							onAlarmSetProceed = { savedAlarm ->
+						AlarmFlowScreen(
+							mode = editorMode,
+							onCloseFlow = onCancelled,
+							onShowPaywall = onShowPaywall,
+							config = AlarmFlowConfig(
+								shouldShowTopBar = false,
+								cancelLabel = stringResource(R.string.alarm_picker_previous),
+								shouldUseOnboardingTransitions = true,
+							),
+							onAlarmSaveOverride = { savedAlarm ->
 								viewModel.onAlarmSaved(savedAlarm)
 								onNext()
 							},
-							onShowPaywall = onShowPaywall,
-							editorMode = editorMode,
-							onBackOverrideChanged = { override -> childBackOverride = override },
-							onCancelled = onCancelled,
+							onBackOverrideChange = { override -> childBackOverride = override },
 						)
 					}
 

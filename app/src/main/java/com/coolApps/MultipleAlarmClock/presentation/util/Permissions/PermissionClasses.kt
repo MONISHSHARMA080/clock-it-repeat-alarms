@@ -35,9 +35,4 @@ sealed class PermissionStep(
 		},
 	)
 
-	override fun toString(): String = when (this) {
-		ExactAlarm -> "ExactAlarm"
-		PostNotification -> "PostNotification"
-		FullScreenIntent -> "FullScreenIntent"
-	}
 }

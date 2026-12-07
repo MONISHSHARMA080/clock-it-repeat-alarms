@@ -43,9 +43,10 @@ internal fun RollingClockText(
 		for (i in hourPart.indices) {
 			val slotFromColon = hourPart.length - 1 - i
 			key(slotFromColon) {
-				RollingDigitSlot(
-					char = hourPart[i],
+				RollingTextSlot(
+					text = hourPart[i].toString(),
 					style = style,
+					label = "rollingClockDigit",
 				)
 			}
 		}
@@ -58,9 +59,10 @@ internal fun RollingClockText(
 			)
 			for (i in minutePart.indices) {
 				key("min_$i") {
-					RollingDigitSlot(
-						char = minutePart[i],
+					RollingTextSlot(
+						text = minutePart[i].toString(),
 						style = style,
+						label = "rollingClockDigit",
 					)
 				}
 			}
@@ -70,55 +72,45 @@ internal fun RollingClockText(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RollingDigitSlot(
-	char: Char,
-	style: TextStyle,
-) {
-	val spatialSpec = motionScheme.defaultSpatialSpec<IntOffset>()
-	val effectsSpec = motionScheme.defaultEffectsSpec<Float>()
-
-	AnimatedContent(
-		targetState = char,
-		modifier = Modifier.clipToBounds(),
-		transitionSpec = {
-			(slideInVertically(spatialSpec) { it } + fadeIn(effectsSpec)) togetherWith
-				(slideOutVertically(spatialSpec) { -it } + fadeOut(effectsSpec)) using
-				SizeTransform(clip = true)
-		},
-		label = "rollingClockDigit",
-	) { digit ->
-		Text(
-			text = digit.toString(),
-			style = style,
-			maxLines = 1,
-			softWrap = false,
-		)
-	}
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
 internal fun RollingAmPmText(
 	amPm: String,
 	modifier: Modifier = Modifier,
 ) {
+	RollingTextSlot(
+		text = amPm,
+		style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+		label = "rollingAmPm",
+		color = Color.White.copy(alpha = AM_PM_ALPHA),
+		modifier = modifier,
+	)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RollingTextSlot(
+	text: String,
+	style: TextStyle,
+	label: String,
+	modifier: Modifier = Modifier,
+	color: Color = Color.Unspecified,
+) {
 	val spatialSpec = motionScheme.defaultSpatialSpec<IntOffset>()
 	val effectsSpec = motionScheme.defaultEffectsSpec<Float>()
 
 	AnimatedContent(
-		targetState = amPm,
+		targetState = text,
 		modifier = modifier.clipToBounds(),
 		transitionSpec = {
 			(slideInVertically(spatialSpec) { it } + fadeIn(effectsSpec)) togetherWith
 				(slideOutVertically(spatialSpec) { -it } + fadeOut(effectsSpec)) using
 				SizeTransform(clip = true)
 		},
-		label = "rollingAmPm",
-	) { period ->
+		label = label,
+	) { value ->
 		Text(
-			text = period,
-			style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-			color = Color.White.copy(alpha = AM_PM_ALPHA),
+			text = value,
+			style = style,
+			color = color,
 			maxLines = 1,
 			softWrap = false,
 		)

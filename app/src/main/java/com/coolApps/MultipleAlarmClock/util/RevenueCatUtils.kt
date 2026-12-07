@@ -7,8 +7,9 @@ import com.revenuecat.purchases.models.Period
 import com.revenuecat.purchases.models.PricingPhase
 import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.StoreTransaction
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -18,8 +19,8 @@ import java.util.Locale
  */
 @OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
 fun StoreTransaction.toAnalyticsString(): String {
-    val date = Date(this.purchaseTime)
-    val formattedDate = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(date)
+    val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+    val formattedDate = Instant.ofEpochMilli(this.purchaseTime).atZone(ZoneId.systemDefault()).format(formatter)
 
     return "<StoreTransaction\n" +
             " orderId: $orderId\n" +

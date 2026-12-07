@@ -17,7 +17,6 @@ import com.posthog.PostHog
 import com.posthog.PostHogFeatureFlagsCallback
 import com.posthog.android.PostHogAndroid
 import com.posthog.android.PostHogAndroidConfig
-import com.posthog.logs.PostHogLogSeverity
 import com.revenuecat.purchases.Purchases
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
@@ -53,7 +52,6 @@ object FeatureFlagKeys {
 
 	const val PUSH_NOTIFICATION_ENABLED = "push_notification_enabled"
 	const val PUSH_NOTIFICATION_INACTIVE_DAYS = "push_notification_inactive_days"
-	const val PUSH_NOTIFICATION_COOLDOWN_DAYS = "push_notification_cooldown_days"
 	const val PUSH_NOTIFICATION_INTERVAL_HOURS = "push_notification_check_interval_hours"
 	const val PUSH_NOTIFICATION_TIME_SLOT = "push_notification_time_slot"
 }
@@ -66,8 +64,6 @@ class Analytics(
 	@ApplicationScope private val coroutineScope: CoroutineScope,
 	@IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
-	private var isFeatureFlagsLoaded = false
-
 	companion object {
 		const val POSTHOG_HOST = "https://us.i.posthog.com"
 
@@ -100,8 +96,6 @@ class Analytics(
 	private val _featureFlagsData = MutableStateFlow<FeatureFlagsData?>(null)
 	val featureFlagsData: StateFlow<FeatureFlagsData?> = _featureFlagsData.asStateFlow()
 
-	var config: PostHogAndroidConfig? = null
-
 	init {
 		logD("Analytics isEnabled=$isEnabled (debug=${BuildConfig.DEBUG}, skipPostHog=${BuildConfig.SKIP_POSTHOG}, keyPresent=${BuildConfig.POSTHOG_API_KEY.isNotBlank()}, emulator=${isRunningOnEmulator()})")
 		if (isEnabled) {
@@ -119,10 +113,8 @@ class Analytics(
 			}
 			PostHogAndroid.setup(context, postHogConfig)
 			PostHog.optIn()
-			config = postHogConfig
 			PostHog.onFeatureFlags(
 				PostHogFeatureFlagsCallback {
-					isFeatureFlagsLoaded = true
 					coroutineScope.launch(ioDispatcher) {
 						loadFeatureFlagsFromPostHog()
 					}
@@ -258,18 +250,6 @@ class Analytics(
 			event = event,
 			properties = properties,
 		)
-	}
-
-	fun captureLog(message: String, severity: PostHogLogSeverity = PostHogLogSeverity.DEBUG) {
-		if (!isEnabled) return
-		when (severity) {
-			PostHogLogSeverity.TRACE -> PostHog.logger.trace(message)
-			PostHogLogSeverity.DEBUG -> PostHog.logger.debug(message)
-			PostHogLogSeverity.INFO -> PostHog.logger.info(message)
-			PostHogLogSeverity.WARN -> PostHog.logger.warn(message)
-			PostHogLogSeverity.ERROR -> PostHog.logger.error(message)
-			PostHogLogSeverity.FATAL -> PostHog.logger.fatal(message)
-		}
 	}
 
 	fun setFcmToken(fid: String) {

@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberTimePickerState
@@ -41,7 +42,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingPersonalization
-import com.coolApps.MultipleAlarmClock.presentation.picker.TimePicker
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

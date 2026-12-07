@@ -195,7 +195,7 @@ private fun AlarmPickerScaffold(
 				.then(lookaheadModifier)
 				.padding(screenPadding)
 				.consumeWindowInsets(screenPadding)
-				.padding(horizontal = rememberAdaptiveHorizontalPadding()),
+				.padding(horizontal = 14.dp),
 			alarmId = displayConfig.alarmId,
 			sharedTransitionScope = activeSharedScope,
 			animatedVisibilityScope = activeVisibilityScope,

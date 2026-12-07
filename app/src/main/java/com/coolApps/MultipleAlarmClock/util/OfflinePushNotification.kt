@@ -96,8 +96,6 @@ sealed class OfflineNotificationTimeSlot(
 		private const val EVENING_START_HOUR = 12
 		private const val EVENING_END_HOUR = 19
 
-		val allSlots: List<OfflineNotificationTimeSlot> = listOf(Morning, Evening, Night)
-
 		fun fromSlotName(name: String?): OfflineNotificationTimeSlot {
 			return when (name?.lowercase()) {
 				"morning" -> Morning
@@ -117,10 +115,5 @@ sealed class OfflineNotificationTimeSlot(
 			}
 		}
 
-		fun getNextUpcomingSlot(nowMillis: Long = System.currentTimeMillis()): Pair<OfflineNotificationTimeSlot, Long> {
-			return allSlots
-				.map { slot -> slot to slot.calculateNextTriggerTime(nowMillis) }
-				.minByOrNull { it.second } ?: (Morning to Morning.calculateNextTriggerTime(nowMillis))
-		}
 	}
 }

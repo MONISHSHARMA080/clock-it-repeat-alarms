@@ -85,9 +85,7 @@ class StartAlarmSeriesUseCase(
 			}
 			previousAlarm != null -> restorePreviousAlarm(
 				previousAlarm = previousAlarm,
-				insertedAlarm = insertedAlarm,
 				nowEpochMillis = nowEpochMillis,
-				failure = failure,
 			)
 			else -> {
 				alarmRepository.updateAlarm(insertedAlarm.copy(isReadyToUse = false))
@@ -98,17 +96,21 @@ class StartAlarmSeriesUseCase(
 
 	private suspend fun restorePreviousAlarm(
 		previousAlarm: AlarmData,
-		insertedAlarm: AlarmData,
 		nowEpochMillis: Long,
-		failure: StartAlarmSeriesHandlerError,
 	) {
-		alarmRepository.updateAlarm(previousAlarm)
 		if (!previousAlarm.isReadyToUse) {
-			alarmScheduler.cancel(insertedAlarm)
-		} else if (failure !is AlarmControllerErrorSet.ValidationFailed) {
-			previousAlarm.getNextAlarmTriggerTime(nowEpochMillis)?.let { previousTriggerTime ->
-				alarmScheduler.schedule(previousAlarm, previousTriggerTime)
-			}
+			alarmRepository.updateAlarm(previousAlarm)
+			alarmScheduler.cancel(previousAlarm)
+			return
+		}
+		val previousTriggerTime = previousAlarm.getNextAlarmTriggerTime(nowEpochMillis)
+		val isRescheduled = previousTriggerTime != null &&
+			alarmScheduler.schedule(previousAlarm, previousTriggerTime).isOk()
+		if (isRescheduled) {
+			alarmRepository.updateAlarm(previousAlarm)
+		} else {
+			alarmRepository.updateAlarm(previousAlarm.copy(isReadyToUse = false))
+			alarmScheduler.cancel(previousAlarm)
 		}
 	}
 }

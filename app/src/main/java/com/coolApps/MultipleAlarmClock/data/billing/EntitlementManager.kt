@@ -3,8 +3,6 @@ package com.coolApps.MultipleAlarmClock.data.billing
 import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.Purchases
-import com.revenuecat.purchases.PurchasesException
-import com.revenuecat.purchases.awaitCustomerInfo
 import com.revenuecat.purchases.getCustomerInfoWith
 import com.revenuecat.purchases.interfaces.UpdatedCustomerInfoListener
 import dev.zacsweers.metro.AppScope
@@ -33,15 +31,6 @@ class EntitlementManager {
 					logD("GooglePlayPaywallManager Error fetching customer info: $error")
 				}
 			)
-		}
-	}
-
-	suspend fun refresh() {
-		if (!Purchases.isConfigured) return
-		try {
-			updateFrom(Purchases.sharedInstance.awaitCustomerInfo())
-		} catch (e: PurchasesException) {
-			logD("Failed to refresh customer info: ${e.message}")
 		}
 	}
 
