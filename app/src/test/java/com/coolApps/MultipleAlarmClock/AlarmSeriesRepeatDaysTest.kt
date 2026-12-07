@@ -61,6 +61,7 @@ class AlarmSeriesRepeatDaysTest {
 		alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 		shadowAlarmManager = shadowOf(alarmManager)
 		ShadowAlarmManager.setAutoSchedule(true)
+		ShadowAlarmManager.setCanScheduleExactAlarms(true)
 	}
 
 	private fun generateRandomRepeatDays(): RepeatDays {

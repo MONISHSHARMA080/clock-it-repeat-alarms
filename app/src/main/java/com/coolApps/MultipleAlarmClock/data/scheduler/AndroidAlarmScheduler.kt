@@ -44,13 +44,13 @@ class AndroidAlarmScheduler(
 		return Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
 		) {
-			val validation = alarm.validate()
-			if (validation != AlarmDataValidationResult.Success) {
-				return Result.Failure(
-					errorClass = AlarmControllerErrorSet.ValidationFailed(
-						internalErrorMessage = "AlarmData validation failed, and res:$validation"
-					)
-				)
+			val validationError = validateScheduleInput(
+				alarm = alarm,
+				triggerTimeMillis = triggerTimeMillis,
+				nowEpochMillis = System.currentTimeMillis(),
+			)
+			if (validationError != null) {
+				return Result.Failure(errorClass = validationError)
 			}
 			val pendingIntents = getPendingIntentForAlarm(
 				receiverClass = AlarmReceiver::class.java,
@@ -68,15 +68,35 @@ class AndroidAlarmScheduler(
 		}
 	}
 
+	private fun validateScheduleInput(
+		alarm: AlarmData,
+		triggerTimeMillis: Long,
+		nowEpochMillis: Long,
+	): ScheduleAlarmError? {
+		val validation = alarm.validate(nowEpochMillis)
+		return when {
+			validation != AlarmDataValidationResult.Success -> AlarmControllerErrorSet.ValidationFailed(
+				internalErrorMessage = "AlarmData validation failed, and res:$validation"
+			)
+			triggerTimeMillis <= nowEpochMillis -> AlarmControllerErrorSet.ValidationFailed(
+				internalErrorMessage = "Trigger time $triggerTimeMillis must be in the future ahead of now $nowEpochMillis"
+			)
+			!alarmManager.canScheduleExactAlarms() -> AlarmControllerErrorSet.ValidationFailed(
+				internalErrorMessage = "Exact alarm scheduling permission is not granted"
+			)
+			else -> null
+		}
+	}
+
 	override fun cancel(alarm: AlarmData): Result<Unit, CancelAlarmError> {
 		return Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
 		) {
-			val receiverIntent = Intent(ALARM_ACTION).setClass(context, AlarmReceiver::class.java)
-			cancelPendingIntentReceiver(receiverIntent, alarm.id)
-
 			val infoIntent = Intent(ALARM_ACTION).setClass(context, AlarmInfoNotification::class.java)
 			cancelPendingIntentReceiver(infoIntent, alarm.id)
+
+			val receiverIntent = Intent(ALARM_ACTION).setClass(context, AlarmReceiver::class.java)
+			cancelPendingIntentReceiver(receiverIntent, alarm.id)
 		}
 	}
 
