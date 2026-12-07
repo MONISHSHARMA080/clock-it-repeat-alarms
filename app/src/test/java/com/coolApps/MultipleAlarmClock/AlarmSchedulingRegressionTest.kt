@@ -25,6 +25,7 @@ class AlarmSchedulingRegressionTest {
 
 	private class RecordingAlarmScheduler(
 		private val shouldFailSchedule: Boolean = false,
+		private val currentTimeProvider: (() -> Long)? = null,
 	) : AlarmScheduler {
 		val scheduled = mutableListOf<Pair<AlarmData, Long>>()
 		val cancelled = mutableListOf<AlarmData>()
@@ -32,6 +33,14 @@ class AlarmSchedulingRegressionTest {
 		override fun schedule(alarm: AlarmData, triggerTimeMillis: Long): Result<Unit, ScheduleAlarmError> {
 			if (shouldFailSchedule) {
 				return Result.Failure(AlarmControllerErrorSet.Unknown(internalErrorMessage = "schedule failed"))
+			}
+			val nowMs = currentTimeProvider?.invoke()
+			if (nowMs != null && triggerTimeMillis <= nowMs) {
+				return Result.Failure(
+					AlarmControllerErrorSet.ValidationFailed(
+						internalErrorMessage = "triggerTimeMillis ($triggerTimeMillis) must be > now ($nowMs)",
+					)
+				)
 			}
 			scheduled.add(alarm to triggerTimeMillis)
 			return Result.Success(Unit)
@@ -262,5 +271,70 @@ class AlarmSchedulingRegressionTest {
 
 		val nowBeforeTarget = targetDay.atTime(LocalTime.of(12, 0)).atZone(plusTwo).toInstant().toEpochMilli()
 		assertThat(rebased.validate(nowBeforeTarget, plusTwo)).isEqualTo(AlarmDataValidationResult.Success)
+	}
+
+	@Test
+	fun overdueRepeatingAlarmRolloverSchedulesNextFutureTickInNextWindow() = runTest {
+		val zone = ZoneId.systemDefault()
+		val day1 = LocalDate.now(zone).plusDays(1)
+		val day2 = day1.plusDays(1)
+		val repeatDays = RepeatDays.of(setOf(day1.dayOfWeek, day2.dayOfWeek))
+
+		val day1StartMs = day1.atTime(LocalTime.of(8, 0)).atZone(zone).toInstant().toEpochMilli()
+		val day1EndMs = day1.atTime(LocalTime.of(9, 0)).atZone(zone).toInstant().toEpochMilli()
+		val day2StartMs = day2.atTime(LocalTime.of(8, 0)).atZone(zone).toInstant().toEpochMilli()
+		val day2EndMs = day2.atTime(LocalTime.of(9, 0)).atZone(zone).toInstant().toEpochMilli()
+		val midWindowNowMs = day2.atTime(LocalTime.of(8, 15)).atZone(zone).toInstant().toEpochMilli()
+		val expectedMidWindowTickMs = day2.atTime(LocalTime.of(8, 20)).atZone(zone).toInstant().toEpochMilli()
+		val exactTickNowMs = expectedMidWindowTickMs
+		val expectedAfterExactTickMs = day2.atTime(LocalTime.of(8, 30)).atZone(zone).toInstant().toEpochMilli()
+
+		val repo = FakeAlarmRepository()
+		var currentNowMs = midWindowNowMs
+		val scheduler = RecordingAlarmScheduler(currentTimeProvider = { currentNowMs })
+		val useCase = ScheduleNextAlarmInSeriesUseCase(repo, scheduler, AlarmLifecycleLock())
+
+		val templateAlarm = AlarmData(
+			startTime = day1StartMs,
+			endTime = day1EndMs,
+			message = "Overdue repeating rollover",
+			frequencyInMin = 10L,
+			sound = null,
+			isReadyToUse = true,
+			repeatDays = repeatDays,
+		)
+		val midWindowId = repo.saveAlarm(templateAlarm).toInt()
+		val exactTickId = repo.saveAlarm(templateAlarm).toInt()
+
+		val midWindowResult = useCase(
+			alarmId = midWindowId,
+			alarmTriggerTime = day1EndMs,
+			nowEpochMillis = midWindowNowMs,
+		)
+		assertThat(midWindowResult).isEqualTo(Result.Success(Unit))
+		val updatedMidWindow = repo.getAlarmById(midWindowId)
+		assertThat(updatedMidWindow).isNotNull()
+		assertThat(updatedMidWindow!!.isReadyToUse).isTrue()
+		assertThat(updatedMidWindow.startTime).isEqualTo(day2StartMs)
+		assertThat(updatedMidWindow.endTime).isEqualTo(day2EndMs)
+		assertThat(scheduler.scheduled).hasSize(1)
+		assertThat(scheduler.scheduled[0].second).isEqualTo(expectedMidWindowTickMs)
+		assertThat(scheduler.cancelled).isEmpty()
+
+		currentNowMs = exactTickNowMs
+		val exactTickResult = useCase(
+			alarmId = exactTickId,
+			alarmTriggerTime = day1EndMs,
+			nowEpochMillis = exactTickNowMs,
+		)
+		assertThat(exactTickResult).isEqualTo(Result.Success(Unit))
+		val updatedExactTick = repo.getAlarmById(exactTickId)
+		assertThat(updatedExactTick).isNotNull()
+		assertThat(updatedExactTick!!.isReadyToUse).isTrue()
+		assertThat(updatedExactTick.startTime).isEqualTo(day2StartMs)
+		assertThat(updatedExactTick.endTime).isEqualTo(day2EndMs)
+		assertThat(scheduler.scheduled).hasSize(2)
+		assertThat(scheduler.scheduled[1].second).isEqualTo(expectedAfterExactTickMs)
+		assertThat(scheduler.cancelled).isEmpty()
 	}
 }
