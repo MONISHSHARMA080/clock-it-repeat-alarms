@@ -197,7 +197,7 @@ class AlarmSchedulingRegressionTest {
 		assertThat(result).isInstanceOf(Result.Failure::class.java)
 
 		val restored = repo.getAlarmById(existingId)
-		assertThat(restored).isEqualTo(original)
+		assertThat(restored).isEqualTo(original.copy(isReadyToUse = false))
 	}
 
 	@Test

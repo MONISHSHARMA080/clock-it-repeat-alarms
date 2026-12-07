@@ -53,6 +53,7 @@ class StartAlarmSeriesUseCase(
 					insertedAlarm = insertedAlarm,
 					previousAlarm = previousAlarm,
 					failure = failure,
+					nowEpochMillis = nowEpochMillis,
 				)
 				return Result.Failure(failure)
 			}
@@ -64,14 +65,38 @@ class StartAlarmSeriesUseCase(
 		insertedAlarm: AlarmData,
 		previousAlarm: AlarmData?,
 		failure: StartAlarmSeriesHandlerError,
+		nowEpochMillis: Long,
 	) {
-		if (upsertResult != -1L && failure is AlarmControllerErrorSet.ValidationFailed) {
-			alarmRepository.deleteAlarm(insertedAlarm)
-		} else if (previousAlarm != null) {
+		when {
+			upsertResult != -1L && failure is AlarmControllerErrorSet.ValidationFailed -> {
+				alarmRepository.deleteAlarm(insertedAlarm)
+				alarmScheduler.cancel(insertedAlarm)
+			}
+			previousAlarm != null -> restorePreviousAlarm(previousAlarm, nowEpochMillis)
+			else -> {
+				alarmRepository.updateAlarm(insertedAlarm.copy(isReadyToUse = false))
+				alarmScheduler.cancel(insertedAlarm)
+			}
+		}
+	}
+
+	private suspend fun restorePreviousAlarm(
+		previousAlarm: AlarmData,
+		nowEpochMillis: Long,
+	) {
+		if (!previousAlarm.isReadyToUse) {
+			alarmRepository.updateAlarm(previousAlarm)
+			alarmScheduler.cancel(previousAlarm)
+			return
+		}
+		val previousTriggerTime = previousAlarm.getNextAlarmTriggerTime(nowEpochMillis)
+		val rescheduled = previousTriggerTime != null &&
+			alarmScheduler.schedule(previousAlarm, previousTriggerTime).isOk()
+		if (rescheduled) {
 			alarmRepository.updateAlarm(previousAlarm)
 		} else {
-			alarmRepository.updateAlarm(insertedAlarm.copy(isReadyToUse = false))
+			alarmRepository.updateAlarm(previousAlarm.copy(isReadyToUse = false))
+			alarmScheduler.cancel(previousAlarm)
 		}
-		alarmScheduler.cancel(insertedAlarm)
 	}
 }

@@ -44,8 +44,8 @@ class RescheduleAlarmUseCase(
 			onError = { failure ->
 				if (disableOnFailure) {
 					alarmRepository.updateAlarm(newAlarm.copy(isReadyToUse = false))
+					alarmScheduler.cancel(newAlarm)
 				}
-				alarmScheduler.cancel(newAlarm)
 				return Result.Failure(failure)
 			}
 		)
