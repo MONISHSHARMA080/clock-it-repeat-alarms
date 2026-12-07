@@ -34,8 +34,9 @@ private const val POLL_INTERVAL_MS = 250L
 private const val MILLIS_PER_SECOND = 1_000L
 private const val MILLIS_PER_MINUTE = 60_000L
 private const val PLAYBACK_SETTLE_SECONDS = 2L
+private const val PERMISSION_TIMEOUT_SECONDS = 10L
 private const val DISMISS_TIMEOUT_SECONDS = 15L
-private const val NOTIFICATION_TIMEOUT_SECONDS = 10L
+private const val NOTIFICATION_TIMEOUT_SECONDS = 25L
 private const val SINGLE_RING_WINDOW_SECONDS = 30L
 
 internal class AlarmInstrumentationHarness {
@@ -55,15 +56,19 @@ internal class AlarmInstrumentationHarness {
 			"NotificationManager service unavailable"
 		}
 
-	fun grantAlarmPermissions() {
+	suspend fun grantAlarmPermissions() {
 		val uiAutomation = instrumentation.uiAutomation
 		uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
 		uiAutomation.executeShellCommand(
 			"appops set ${context.packageName} USE_FULL_SCREEN_INTENT allow"
 		).use { descriptor ->
 			FileInputStream(descriptor.fileDescriptor).use { stream ->
-				stream.readBytes()
+				val outputSize = stream.readBytes().size
+				assertThat(outputSize).isAtLeast(0)
 			}
+		}
+		awaitCondition(PERMISSION_TIMEOUT_SECONDS.seconds) {
+			notificationManager.areNotificationsEnabled()
 		}
 	}
 

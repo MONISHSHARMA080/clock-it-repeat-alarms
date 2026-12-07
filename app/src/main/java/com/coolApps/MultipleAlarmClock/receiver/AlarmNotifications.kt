@@ -55,6 +55,7 @@ internal fun buildAlarmNotification(
 		.setContentText(intentData.message.ifEmpty { "Alarm is ringing" })
 		.setPriority(NotificationCompat.PRIORITY_HIGH)
 		.setCategory(NotificationCompat.CATEGORY_ALARM)
+		.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 		.setContentIntent(fullScreenPendingIntent)
 		.setFullScreenIntent(fullScreenPendingIntent, true)
 		.setOngoing(intentData.hasMission)
