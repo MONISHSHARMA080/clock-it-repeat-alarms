@@ -63,7 +63,7 @@ class ResetAlarmAfterBoot(
 		val isFinalAttempt = runAttemptCount >= MAX_RETRIES
 		val results = coroutineScope {
 			enabledAlarms.map { alarmData ->
-				async { rescheduleAlarm(alarmData, disableOnFailure = isFinalAttempt) }
+				async { rescheduleAlarm(alarmData, disableOnFailure = isFinalAttempt, requireCurrentlyEnabled = true) }
 			}.awaitAll()
 		}
 		val hasError = results.any { it.isErr() }

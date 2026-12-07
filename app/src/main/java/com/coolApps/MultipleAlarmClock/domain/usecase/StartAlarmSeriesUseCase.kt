@@ -13,30 +13,42 @@ import dev.zacsweers.metro.Inject
 class StartAlarmSeriesUseCase(
 	private val alarmRepository: AlarmRepository,
 	private val alarmScheduler: AlarmScheduler,
+	private val mutationSerializer: AlarmMutationSerializer,
 ) {
 	suspend operator fun invoke(
 		alarm: AlarmData,
-		nowEpochMillis: Long = System.currentTimeMillis(),
-	): Result<AlarmData, StartAlarmSeriesHandlerError> = Result.runCatching(
-		{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
-	) {
-		val readyAlarm = alarm.copy(isReadyToUse = true)
-		val validation = readyAlarm.validate(nowEpochMillis)
-		if (validation != AlarmDataValidationResult.Success) {
-			return Result.Failure(
-				AlarmControllerErrorSet.ValidationFailed(
-					internalErrorMessage = "AlarmData validation failed, and res:$validation"
+		nowEpochMillis: Long? = null,
+	): Result<AlarmData, StartAlarmSeriesHandlerError> = mutationSerializer.withExclusiveAccess {
+		Result.runCatching(
+			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
+		) {
+			val effectiveNow = nowEpochMillis ?: System.currentTimeMillis()
+			val readyAlarm = alarm.copy(isReadyToUse = true)
+			val validation = readyAlarm.validate(effectiveNow)
+			if (validation != AlarmDataValidationResult.Success) {
+				return@withExclusiveAccess Result.Failure(
+					AlarmControllerErrorSet.ValidationFailed(
+						internalErrorMessage = "AlarmData validation failed, and res:$validation"
+					)
 				)
-			)
+			}
+
+			val triggerTime = readyAlarm.getNextAlarmTriggerTime(effectiveNow)
+				?: return@withExclusiveAccess Result.Failure(
+					AlarmControllerErrorSet.ValidationFailed(
+						internalErrorMessage = "Can't get first alarm to start the series: $readyAlarm"
+					)
+				)
+
+			return@withExclusiveAccess persistAndSchedule(readyAlarm, triggerTime, effectiveNow)
 		}
+	}
 
-		val triggerTime = readyAlarm.getNextAlarmTriggerTime(nowEpochMillis)
-			?: return Result.Failure(
-				AlarmControllerErrorSet.ValidationFailed(
-					internalErrorMessage = "Can't get first alarm to start the series: $readyAlarm"
-				)
-			)
-
+	private suspend fun persistAndSchedule(
+		readyAlarm: AlarmData,
+		triggerTime: Long,
+		effectiveNow: Long,
+	): Result<AlarmData, StartAlarmSeriesHandlerError> {
 		val previousAlarm = if (readyAlarm.id != 0) alarmRepository.getAlarmById(readyAlarm.id) else null
 		val upsertResult = alarmRepository.upsertAlarm(readyAlarm)
 		val insertedAlarm = if (upsertResult == -1L) {
@@ -45,17 +57,21 @@ class StartAlarmSeriesUseCase(
 			readyAlarm.copy(id = upsertResult.toInt())
 		}
 
-		alarmScheduler.schedule(insertedAlarm, triggerTime).fold(
-			onSuccess = { insertedAlarm },
+		return alarmScheduler.schedule(
+			alarm = insertedAlarm,
+			triggerTimeMillis = triggerTime,
+			nowEpochMillis = effectiveNow,
+		).fold(
+			onSuccess = { Result.Success(insertedAlarm) },
 			onError = { failure ->
 				rollbackFailedStart(
 					upsertResult = upsertResult,
 					insertedAlarm = insertedAlarm,
 					previousAlarm = previousAlarm,
 					failure = failure,
-					nowEpochMillis = nowEpochMillis,
+					nowEpochMillis = effectiveNow,
 				)
-				return Result.Failure(failure)
+				Result.Failure(failure)
 			}
 		)
 	}
@@ -91,7 +107,11 @@ class StartAlarmSeriesUseCase(
 		}
 		val previousTriggerTime = previousAlarm.getNextAlarmTriggerTime(nowEpochMillis)
 		val isRescheduled = previousTriggerTime != null &&
-			alarmScheduler.schedule(previousAlarm, previousTriggerTime).isOk()
+			alarmScheduler.schedule(
+				alarm = previousAlarm,
+				triggerTimeMillis = previousTriggerTime,
+				nowEpochMillis = nowEpochMillis,
+			).isOk()
 		if (isRescheduled) {
 			alarmRepository.updateAlarm(previousAlarm)
 		} else {

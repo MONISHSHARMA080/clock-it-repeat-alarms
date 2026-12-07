@@ -40,17 +40,13 @@ class AndroidAlarmScheduler(
 	override fun schedule(
 		alarm: AlarmData,
 		triggerTimeMillis: Long,
+		nowEpochMillis: Long,
 	): Result<Unit, ScheduleAlarmError> {
 		return Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
 		) {
-			val validation = alarm.validate()
-			if (validation != AlarmDataValidationResult.Success) {
-				return Result.Failure(
-					errorClass = AlarmControllerErrorSet.ValidationFailed(
-						internalErrorMessage = "AlarmData validation failed, and res:$validation"
-					)
-				)
+			validateScheduleInput(alarm, triggerTimeMillis, nowEpochMillis)?.let { error ->
+				return Result.Failure(errorClass = error)
 			}
 			val pendingIntents = getPendingIntentForAlarm(
 				receiverClass = AlarmReceiver::class.java,
@@ -78,6 +74,22 @@ class AndroidAlarmScheduler(
 			val infoIntent = Intent(ALARM_ACTION).setClass(context, AlarmInfoNotification::class.java)
 			cancelPendingIntentReceiver(infoIntent, alarm.id)
 		}
+	}
+
+	private fun validateScheduleInput(
+		alarm: AlarmData,
+		triggerTimeMillis: Long,
+		nowEpochMillis: Long,
+	): ScheduleAlarmError? {
+		val validation = alarm.validate(nowEpochMillis)
+		val validationError = when {
+			triggerTimeMillis <= nowEpochMillis ->
+				"Alarm trigger time ($triggerTimeMillis) is not in the future (now=$nowEpochMillis)"
+			validation != AlarmDataValidationResult.Success ->
+				"AlarmData validation failed, and res:$validation"
+			else -> null
+		}
+		return validationError?.let { AlarmControllerErrorSet.ValidationFailed(internalErrorMessage = it) }
 	}
 
 	private fun getPendingIntentForAlarm(

@@ -13,39 +13,54 @@ import dev.zacsweers.metro.Inject
 class ScheduleNextAlarmInSeriesUseCase(
 	private val alarmRepository: AlarmRepository,
 	private val alarmScheduler: AlarmScheduler,
+	private val mutationSerializer: AlarmMutationSerializer,
 ) {
 	suspend operator fun invoke(
 		alarmId: Int,
 		alarmTriggerTime: Long,
-		nowEpochMillis: Long = System.currentTimeMillis(),
-	): Result<Unit, AlarmControllerError> {
-		return Result.runCatching(
+		nowEpochMillis: Long? = null,
+	): Result<Unit, AlarmControllerError> = mutationSerializer.withExclusiveAccess {
+		Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
 		) {
+			val effectiveNow = nowEpochMillis ?: System.currentTimeMillis()
 			val alarmData = alarmRepository.getAlarmById(alarmId)
-				?: return Result.Failure(
+				?: return@withExclusiveAccess Result.Failure(
 					AlarmControllerErrorSet.DatabaseOperationFailed(
 						internalErrorMessage = "AlarmData not found for ID: $alarmId"
 					)
 				)
 
 			if (alarmData.isReadyToUse) {
-				val nextAlarmTime = alarmData.getNextAlarmTriggerTime(maxOf(a = nowEpochMillis, b = alarmTriggerTime))
-				val error = when {
-					nextAlarmTime != null -> scheduleWithinWindow(alarmData, nextAlarmTime)
-					alarmData.repeatDays != null -> rollOverToNextRepeatDay(alarmData, nowEpochMillis)
-					else -> markSeriesFinished(alarmData)
-				}
-				if (error != null) return Result.Failure(error)
+				val error = scheduleForEnabledAlarm(alarmData, alarmTriggerTime, effectiveNow)
+				if (error != null) return@withExclusiveAccess Result.Failure(error)
 			}
+		}
+	}
+
+	private suspend fun scheduleForEnabledAlarm(
+		alarmData: AlarmData,
+		alarmTriggerTime: Long,
+		effectiveNow: Long,
+	): AlarmControllerError? {
+		val nextAlarmTime = alarmData.getNextAlarmTriggerTime(maxOf(a = effectiveNow, b = alarmTriggerTime))
+		return when {
+			nextAlarmTime != null -> scheduleWithinWindow(alarmData, nextAlarmTime, effectiveNow)
+			alarmData.repeatDays != null -> rollOverToNextRepeatDay(alarmData, effectiveNow)
+			else -> markSeriesFinished(alarmData)
 		}
 	}
 
 	private suspend fun scheduleWithinWindow(
 		alarmData: AlarmData,
 		nextAlarmTime: Long,
+		nowEpochMillis: Long,
 	): AlarmControllerError? {
-		return alarmScheduler.schedule(alarmData, nextAlarmTime).fold(
+		return alarmScheduler.schedule(
+			alarm = alarmData,
+			triggerTimeMillis = nextAlarmTime,
+			nowEpochMillis = nowEpochMillis,
+		).fold(
 			onSuccess = { null },
 			onError = { error ->
 				if (error is AlarmControllerErrorSet.ValidationFailed) {
@@ -78,7 +93,11 @@ class ScheduleNextAlarmInSeriesUseCase(
 			)
 		}
 
-		return alarmScheduler.schedule(newAlarm, newAlarm.startTime).fold(
+		return alarmScheduler.schedule(
+			alarm = newAlarm,
+			triggerTimeMillis = newAlarm.startTime,
+			nowEpochMillis = nowEpochMillis,
+		).fold(
 			onSuccess = { null },
 			onError = { failure ->
 				alarmRepository.updateAlarm(newAlarm.copy(isReadyToUse = false))
