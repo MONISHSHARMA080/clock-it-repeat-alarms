@@ -9,7 +9,7 @@ interface AlarmScheduler {
 	fun schedule(
 		alarm: AlarmData,
 		triggerTimeMillis: Long,
-		nowEpochMillis: Long = System.currentTimeMillis(),
+		nowEpochMillis: Long? = null,
 	): Result<Unit, ScheduleAlarmError>
 	fun cancel(alarm: AlarmData): Result<Unit, CancelAlarmError>
 }

@@ -19,34 +19,45 @@ class ScheduleNextAlarmInSeriesUseCase(
 		alarmId: Int,
 		alarmTriggerTime: Long,
 		nowEpochMillis: Long? = null,
-	): Result<Unit, AlarmControllerError> = mutationSerializer.withExclusiveAccess {
-		Result.runCatching(
-			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
-		) {
-			val effectiveNow = nowEpochMillis ?: System.currentTimeMillis()
-			val alarmData = alarmRepository.getAlarmById(alarmId)
-				?: return@withExclusiveAccess Result.Failure(
-					AlarmControllerErrorSet.DatabaseOperationFailed(
-						internalErrorMessage = "AlarmData not found for ID: $alarmId"
-					)
+	): Result<Unit, AlarmControllerError> = mutationSerializer.runExclusive(
+		mapException = { exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) },
+	) {
+		val alarmData = alarmRepository.getAlarmById(alarmId)
+			?: return@runExclusive Result.Failure(
+				AlarmControllerErrorSet.DatabaseOperationFailed(
+					internalErrorMessage = "AlarmData not found for ID: $alarmId"
 				)
+			)
 
-			if (alarmData.isReadyToUse) {
-				val error = scheduleForEnabledAlarm(alarmData, alarmTriggerTime, effectiveNow)
-				if (error != null) return@withExclusiveAccess Result.Failure(error)
-			}
+		if (!alarmData.isReadyToUse) {
+			return@runExclusive Result.Success(Unit)
 		}
+		val error = scheduleForEnabledAlarm(
+			alarmData = alarmData,
+			alarmTriggerTime = alarmTriggerTime,
+			overrideNow = nowEpochMillis,
+		)
+		if (error != null) Result.Failure(error) else Result.Success(Unit)
 	}
 
 	private suspend fun scheduleForEnabledAlarm(
 		alarmData: AlarmData,
 		alarmTriggerTime: Long,
-		effectiveNow: Long,
+		overrideNow: Long?,
 	): AlarmControllerError? {
+		val effectiveNow = overrideNow ?: System.currentTimeMillis()
 		val nextAlarmTime = alarmData.getNextAlarmTriggerTime(maxOf(a = effectiveNow, b = alarmTriggerTime))
 		return when {
-			nextAlarmTime != null -> scheduleWithinWindow(alarmData, nextAlarmTime, effectiveNow)
-			alarmData.repeatDays != null -> rollOverToNextRepeatDay(alarmData, effectiveNow)
+			nextAlarmTime != null -> scheduleWithinWindow(
+				alarmData = alarmData,
+				nextAlarmTime = nextAlarmTime,
+				overrideNow = overrideNow,
+			)
+			alarmData.repeatDays != null -> rollOverToNextRepeatDay(
+				alarmData = alarmData,
+				effectiveNow = effectiveNow,
+				overrideNow = overrideNow,
+			)
 			else -> markSeriesFinished(alarmData)
 		}
 	}
@@ -54,18 +65,17 @@ class ScheduleNextAlarmInSeriesUseCase(
 	private suspend fun scheduleWithinWindow(
 		alarmData: AlarmData,
 		nextAlarmTime: Long,
-		nowEpochMillis: Long,
+		overrideNow: Long?,
 	): AlarmControllerError? {
 		return alarmScheduler.schedule(
 			alarm = alarmData,
 			triggerTimeMillis = nextAlarmTime,
-			nowEpochMillis = nowEpochMillis,
+			nowEpochMillis = overrideNow,
 		).fold(
 			onSuccess = { null },
 			onError = { error ->
-				if (error is AlarmControllerErrorSet.ValidationFailed) {
-					alarmRepository.updateAlarm(alarmData.copy(isReadyToUse = false))
-				}
+				alarmRepository.updateAlarm(alarmData.copy(isReadyToUse = false))
+				alarmScheduler.cancel(alarmData)
 				error
 			}
 		)
@@ -73,12 +83,13 @@ class ScheduleNextAlarmInSeriesUseCase(
 
 	private suspend fun rollOverToNextRepeatDay(
 		alarmData: AlarmData,
-		nowEpochMillis: Long,
+		effectiveNow: Long,
+		overrideNow: Long?,
 	): AlarmControllerError? {
 		val newAlarm = alarmData.rollOverIfTimeIntervalPassed(
-			maxOf(a = nowEpochMillis, b = alarmData.endTime + 1)
+			maxOf(a = effectiveNow, b = alarmData.endTime + 1)
 		).copy(isReadyToUse = true)
-		val validationResult = newAlarm.validate(nowEpochMillis)
+		val validationResult = newAlarm.validate(effectiveNow)
 		if (validationResult != AlarmDataValidationResult.Success) {
 			alarmRepository.updateAlarm(alarmData.copy(isReadyToUse = false))
 			return AlarmControllerErrorSet.ValidationFailed(
@@ -96,7 +107,7 @@ class ScheduleNextAlarmInSeriesUseCase(
 		return alarmScheduler.schedule(
 			alarm = newAlarm,
 			triggerTimeMillis = newAlarm.startTime,
-			nowEpochMillis = nowEpochMillis,
+			nowEpochMillis = overrideNow,
 		).fold(
 			onSuccess = { null },
 			onError = { failure ->

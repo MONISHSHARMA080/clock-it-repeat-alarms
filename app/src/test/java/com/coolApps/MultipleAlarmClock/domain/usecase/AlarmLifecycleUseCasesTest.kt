@@ -25,7 +25,7 @@ class AlarmLifecycleUseCasesTest {
 		val scheduled = mutableListOf<Pair<AlarmData, Long>>()
 		val cancelled = mutableListOf<AlarmData>()
 
-		override fun schedule(alarm: AlarmData, triggerTimeMillis: Long, nowEpochMillis: Long): Result<Unit, ScheduleAlarmError> {
+		override fun schedule(alarm: AlarmData, triggerTimeMillis: Long, nowEpochMillis: Long?): Result<Unit, ScheduleAlarmError> {
 			scheduled.add(alarm to triggerTimeMillis)
 			return scheduleResult
 		}

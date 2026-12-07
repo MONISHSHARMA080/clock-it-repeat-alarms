@@ -18,36 +18,38 @@ class StartAlarmSeriesUseCase(
 	suspend operator fun invoke(
 		alarm: AlarmData,
 		nowEpochMillis: Long? = null,
-	): Result<AlarmData, StartAlarmSeriesHandlerError> = mutationSerializer.withExclusiveAccess {
-		Result.runCatching(
-			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
-		) {
-			val effectiveNow = nowEpochMillis ?: System.currentTimeMillis()
-			val readyAlarm = alarm.copy(isReadyToUse = true)
-			val validation = readyAlarm.validate(effectiveNow)
-			if (validation != AlarmDataValidationResult.Success) {
-				return@withExclusiveAccess Result.Failure(
-					AlarmControllerErrorSet.ValidationFailed(
-						internalErrorMessage = "AlarmData validation failed, and res:$validation"
-					)
+	): Result<AlarmData, StartAlarmSeriesHandlerError> = mutationSerializer.runExclusive(
+		mapException = { exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) },
+	) {
+		val effectiveNow = nowEpochMillis ?: System.currentTimeMillis()
+		val readyAlarm = alarm.copy(isReadyToUse = true)
+		val validation = readyAlarm.validate(effectiveNow)
+		if (validation != AlarmDataValidationResult.Success) {
+			return@runExclusive Result.Failure(
+				AlarmControllerErrorSet.ValidationFailed(
+					internalErrorMessage = "AlarmData validation failed, and res:$validation"
 				)
-			}
-
-			val triggerTime = readyAlarm.getNextAlarmTriggerTime(effectiveNow)
-				?: return@withExclusiveAccess Result.Failure(
-					AlarmControllerErrorSet.ValidationFailed(
-						internalErrorMessage = "Can't get first alarm to start the series: $readyAlarm"
-					)
-				)
-
-			return@withExclusiveAccess persistAndSchedule(readyAlarm, triggerTime, effectiveNow)
+			)
 		}
+
+		val triggerTime = readyAlarm.getNextAlarmTriggerTime(effectiveNow)
+			?: return@runExclusive Result.Failure(
+				AlarmControllerErrorSet.ValidationFailed(
+					internalErrorMessage = "Can't get first alarm to start the series: $readyAlarm"
+				)
+			)
+
+		persistAndSchedule(
+			readyAlarm = readyAlarm,
+			triggerTime = triggerTime,
+			overrideNow = nowEpochMillis,
+		)
 	}
 
 	private suspend fun persistAndSchedule(
 		readyAlarm: AlarmData,
 		triggerTime: Long,
-		effectiveNow: Long,
+		overrideNow: Long?,
 	): Result<AlarmData, StartAlarmSeriesHandlerError> {
 		val previousAlarm = if (readyAlarm.id != 0) alarmRepository.getAlarmById(readyAlarm.id) else null
 		val upsertResult = alarmRepository.upsertAlarm(readyAlarm)
@@ -60,7 +62,7 @@ class StartAlarmSeriesUseCase(
 		return alarmScheduler.schedule(
 			alarm = insertedAlarm,
 			triggerTimeMillis = triggerTime,
-			nowEpochMillis = effectiveNow,
+			nowEpochMillis = overrideNow,
 		).fold(
 			onSuccess = { Result.Success(insertedAlarm) },
 			onError = { failure ->
@@ -69,7 +71,7 @@ class StartAlarmSeriesUseCase(
 					insertedAlarm = insertedAlarm,
 					previousAlarm = previousAlarm,
 					failure = failure,
-					nowEpochMillis = effectiveNow,
+					overrideNow = overrideNow,
 				)
 				Result.Failure(failure)
 			}
@@ -81,14 +83,14 @@ class StartAlarmSeriesUseCase(
 		insertedAlarm: AlarmData,
 		previousAlarm: AlarmData?,
 		failure: StartAlarmSeriesHandlerError,
-		nowEpochMillis: Long,
+		overrideNow: Long?,
 	) {
 		when {
 			upsertResult != -1L && failure is AlarmControllerErrorSet.ValidationFailed -> {
 				alarmRepository.deleteAlarm(insertedAlarm)
 				alarmScheduler.cancel(insertedAlarm)
 			}
-			previousAlarm != null -> restorePreviousAlarm(previousAlarm, nowEpochMillis)
+			previousAlarm != null -> restorePreviousAlarm(previousAlarm, overrideNow)
 			else -> {
 				alarmRepository.updateAlarm(insertedAlarm.copy(isReadyToUse = false))
 				alarmScheduler.cancel(insertedAlarm)
@@ -98,19 +100,20 @@ class StartAlarmSeriesUseCase(
 
 	private suspend fun restorePreviousAlarm(
 		previousAlarm: AlarmData,
-		nowEpochMillis: Long,
+		overrideNow: Long?,
 	) {
 		if (!previousAlarm.isReadyToUse) {
 			alarmRepository.updateAlarm(previousAlarm)
 			alarmScheduler.cancel(previousAlarm)
 			return
 		}
-		val previousTriggerTime = previousAlarm.getNextAlarmTriggerTime(nowEpochMillis)
+		val rollbackNow = overrideNow ?: System.currentTimeMillis()
+		val previousTriggerTime = previousAlarm.getNextAlarmTriggerTime(rollbackNow)
 		val isRescheduled = previousTriggerTime != null &&
 			alarmScheduler.schedule(
 				alarm = previousAlarm,
 				triggerTimeMillis = previousTriggerTime,
-				nowEpochMillis = nowEpochMillis,
+				nowEpochMillis = overrideNow,
 			).isOk()
 		if (isRescheduled) {
 			alarmRepository.updateAlarm(previousAlarm)

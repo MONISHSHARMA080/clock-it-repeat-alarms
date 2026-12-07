@@ -15,27 +15,31 @@ class DeleteAlarmUseCase(
 	private val mutationSerializer: AlarmMutationSerializer,
 ) {
 	suspend operator fun invoke(alarm: AlarmData): Result<Unit, DeleteAlarmHandlerError> =
-		mutationSerializer.withExclusiveAccess {
-			Result.runCatching(
-				{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
-			) {
-				val rowsAffected = alarmRepository.deleteAlarm(alarm)
-				if (rowsAffected == 0) {
-					return@withExclusiveAccess Result.Failure(
-						AlarmControllerErrorSet.DatabaseOperationFailed(
-							internalErrorMessage = "No such alarm in the Db to delete, alarmData:$alarm, rowsAffected:$rowsAffected"
-						)
+		mutationSerializer.runExclusive(
+			mapException = { exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) },
+		) {
+			val currentAlarm = alarmRepository.getAlarmById(alarm.id)
+				?: return@runExclusive Result.Failure(
+					AlarmControllerErrorSet.DatabaseOperationFailed(
+						internalErrorMessage = "No such alarm in the Db to delete, alarmData:$alarm, rowsAffected:0"
 					)
-				}
-				alarmScheduler.cancel(alarm).fold(
-					onSuccess = {},
-					onError = { failure ->
-						if (failure is AlarmControllerErrorSet.Unknown) {
-							alarmRepository.upsertAlarm(alarm.copy(isReadyToUse = false))
-						}
-						return@withExclusiveAccess Result.Failure(failure)
-					}
+				)
+			val rowsAffected = alarmRepository.deleteAlarm(currentAlarm)
+			if (rowsAffected == 0) {
+				return@runExclusive Result.Failure(
+					AlarmControllerErrorSet.DatabaseOperationFailed(
+						internalErrorMessage = "No such alarm in the Db to delete, alarmData:$currentAlarm, rowsAffected:$rowsAffected"
+					)
 				)
 			}
+			alarmScheduler.cancel(currentAlarm).fold(
+				onSuccess = { Result.Success(Unit) },
+				onError = { failure ->
+					if (failure is AlarmControllerErrorSet.Unknown) {
+						alarmRepository.upsertAlarm(currentAlarm.copy(isReadyToUse = false))
+					}
+					Result.Failure(failure)
+				}
+			)
 		}
 }

@@ -40,12 +40,13 @@ class AndroidAlarmScheduler(
 	override fun schedule(
 		alarm: AlarmData,
 		triggerTimeMillis: Long,
-		nowEpochMillis: Long,
+		nowEpochMillis: Long?,
 	): Result<Unit, ScheduleAlarmError> {
 		return Result.runCatching(
 			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
 		) {
-			validateScheduleInput(alarm, triggerTimeMillis, nowEpochMillis)?.let { error ->
+			val liveNow = nowEpochMillis ?: System.currentTimeMillis()
+			validateScheduleInput(alarm, triggerTimeMillis, liveNow)?.let { error ->
 				return Result.Failure(errorClass = error)
 			}
 			val pendingIntents = getPendingIntentForAlarm(

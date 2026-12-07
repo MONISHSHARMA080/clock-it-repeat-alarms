@@ -30,7 +30,7 @@ class AlarmSchedulingRegressionTest {
 		val scheduled = mutableListOf<Pair<AlarmData, Long>>()
 		val cancelled = mutableListOf<AlarmData>()
 
-		override fun schedule(alarm: AlarmData, triggerTimeMillis: Long, nowEpochMillis: Long): Result<Unit, ScheduleAlarmError> {
+		override fun schedule(alarm: AlarmData, triggerTimeMillis: Long, nowEpochMillis: Long?): Result<Unit, ScheduleAlarmError> {
 			if (shouldFailSchedule) {
 				return Result.Failure(AlarmControllerErrorSet.Unknown(internalErrorMessage = "schedule failed"))
 			}

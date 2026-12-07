@@ -15,25 +15,29 @@ class CancelAlarmUseCase(
 	private val mutationSerializer: AlarmMutationSerializer,
 ) {
 	suspend operator fun invoke(alarm: AlarmData): Result<Unit, CancelAlarmHandlerError> =
-		mutationSerializer.withExclusiveAccess {
-			Result.runCatching(
-				{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
-			) {
-				val rowsAffected = alarmRepository.updateAlarm(alarm.copy(isReadyToUse = false))
-				if (rowsAffected == 0) {
-					return@withExclusiveAccess Result.Failure(
-						AlarmControllerErrorSet.DatabaseOperationFailed(
-							internalErrorMessage = "No rows affected for alarmData:$alarm"
-						)
+		mutationSerializer.runExclusive(
+			mapException = { exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) },
+		) {
+			val currentAlarm = alarmRepository.getAlarmById(alarm.id)
+				?: return@runExclusive Result.Failure(
+					AlarmControllerErrorSet.DatabaseOperationFailed(
+						internalErrorMessage = "No rows affected for alarmData:$alarm"
 					)
-				}
-				alarmScheduler.cancel(alarm).fold(
-					onSuccess = {},
-					onError = { failure ->
-						alarmRepository.updateAlarm(alarm)
-						return@withExclusiveAccess Result.Failure(failure)
-					}
+				)
+			val rowsAffected = alarmRepository.updateAlarm(currentAlarm.copy(isReadyToUse = false))
+			if (rowsAffected == 0) {
+				return@runExclusive Result.Failure(
+					AlarmControllerErrorSet.DatabaseOperationFailed(
+						internalErrorMessage = "No rows affected for alarmData:$currentAlarm"
+					)
 				)
 			}
+			alarmScheduler.cancel(currentAlarm).fold(
+				onSuccess = { Result.Success(Unit) },
+				onError = { failure ->
+					alarmRepository.updateAlarm(currentAlarm)
+					Result.Failure(failure)
+				}
+			)
 		}
 }

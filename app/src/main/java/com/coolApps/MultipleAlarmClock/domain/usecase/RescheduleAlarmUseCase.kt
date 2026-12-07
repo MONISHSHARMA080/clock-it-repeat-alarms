@@ -20,23 +20,20 @@ class RescheduleAlarmUseCase(
 		nowEpochMillis: Long? = null,
 		disableOnFailure: Boolean = true,
 		requireCurrentlyEnabled: Boolean = false,
-	): Result<Unit, ResetAlarmError> = mutationSerializer.withExclusiveAccess {
-		Result.runCatching(
-			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
-		) {
-			val effectiveNow = nowEpochMillis ?: System.currentTimeMillis()
-			return@withExclusiveAccess resolveAndReschedule(
-				alarmId = alarm.id,
-				effectiveNow = effectiveNow,
-				disableOnFailure = disableOnFailure,
-				requireCurrentlyEnabled = requireCurrentlyEnabled,
-			)
-		}
+	): Result<Unit, ResetAlarmError> = mutationSerializer.runExclusive(
+		mapException = { exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) },
+	) {
+		resolveAndReschedule(
+			alarmId = alarm.id,
+			overrideNow = nowEpochMillis,
+			disableOnFailure = disableOnFailure,
+			requireCurrentlyEnabled = requireCurrentlyEnabled,
+		)
 	}
 
 	private suspend fun resolveAndReschedule(
 		alarmId: Int,
-		effectiveNow: Long,
+		overrideNow: Long?,
 		disableOnFailure: Boolean,
 		requireCurrentlyEnabled: Boolean,
 	): Result<Unit, ResetAlarmError> {
@@ -49,46 +46,59 @@ class RescheduleAlarmUseCase(
 				)
 			)
 			requireCurrentlyEnabled && !currentAlarm.isReadyToUse -> Result.Success(Unit)
-			else -> rescheduleStoredAlarm(currentAlarm, effectiveNow, disableOnFailure)
+			else -> rescheduleStoredAlarm(currentAlarm, overrideNow, disableOnFailure)
 		}
 	}
 
 	private suspend fun rescheduleStoredAlarm(
 		currentAlarm: AlarmData,
-		effectiveNow: Long,
+		overrideNow: Long?,
 		disableOnFailure: Boolean,
 	): Result<Unit, ResetAlarmError> {
+		val effectiveNow = overrideNow ?: System.currentTimeMillis()
 		val newAlarm = currentAlarm.rollOverIfTimeIntervalPassed(effectiveNow).copy(isReadyToUse = true)
 		val newTriggerTime = newAlarm.getNextAlarmTriggerTime(effectiveNow)
-			?: return Result.Failure(
-				AlarmControllerErrorSet.ValidationFailed(
-					internalErrorMessage = "Can't get first alarm to start the series: $newAlarm"
-				)
-			)
-
-		val validationResult = newAlarm.validate(effectiveNow)
-		if (validationResult != AlarmDataValidationResult.Success) {
-			return Result.Failure(
-				AlarmControllerErrorSet.ValidationFailed(
-					internalErrorMessage = validationResult.errorMessage()
-				)
-			)
+		val validationFailure = validateReschedule(newAlarm, newTriggerTime, effectiveNow)
+		if (validationFailure != null) {
+			disableIfRequired(currentAlarm, disableOnFailure)
+			return Result.Failure(validationFailure)
 		}
 
 		alarmRepository.updateAlarm(newAlarm)
 		return alarmScheduler.schedule(
 			alarm = newAlarm,
-			triggerTimeMillis = newTriggerTime,
-			nowEpochMillis = effectiveNow,
+			triggerTimeMillis = checkNotNull(newTriggerTime),
+			nowEpochMillis = overrideNow,
 		).fold(
 			onSuccess = { Result.Success(Unit) },
 			onError = { failure ->
-				if (disableOnFailure) {
-					alarmRepository.updateAlarm(newAlarm.copy(isReadyToUse = false))
-					alarmScheduler.cancel(newAlarm)
-				}
+				disableIfRequired(newAlarm, disableOnFailure)
 				Result.Failure(failure)
 			}
 		)
+	}
+
+	private fun validateReschedule(
+		newAlarm: AlarmData,
+		newTriggerTime: Long?,
+		effectiveNow: Long,
+	): ResetAlarmError? {
+		val validationResult = newAlarm.validate(effectiveNow)
+		val errorMessage = when {
+			newTriggerTime == null -> "Can't get first alarm to start the series: $newAlarm"
+			validationResult != AlarmDataValidationResult.Success -> validationResult.errorMessage()
+			else -> null
+		}
+		return errorMessage?.let { AlarmControllerErrorSet.ValidationFailed(internalErrorMessage = it) }
+	}
+
+	private suspend fun disableIfRequired(
+		alarm: AlarmData,
+		disableOnFailure: Boolean,
+	) {
+		if (disableOnFailure) {
+			alarmRepository.updateAlarm(alarm.copy(isReadyToUse = false))
+			alarmScheduler.cancel(alarm)
+		}
 	}
 }
