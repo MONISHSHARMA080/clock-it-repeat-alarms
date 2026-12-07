@@ -106,7 +106,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.AlarmMission
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -299,23 +298,18 @@ fun SettingsCard(
 private fun ExpressiveSettingIconBadge(
 	icon: ImageVector,
 	modifier: Modifier = Modifier,
-	containerColor: Color = colorScheme.surfaceContainer,
 	contentColor: Color = colorScheme.onSurface,
 ) {
-	Surface(
-		shape = RoundedCornerShape(12.dp),
-		color = containerColor,
-		contentColor = contentColor,
+	Box(
 		modifier = modifier.size(36.dp),
+		contentAlignment = Alignment.Center,
 	) {
-		Box(contentAlignment = Alignment.Center) {
-			Icon(
-				imageVector = icon,
-				contentDescription = null,
-				tint = contentColor,
-				modifier = Modifier.size(20.dp),
-			)
-		}
+		Icon(
+			imageVector = icon,
+			contentDescription = null,
+			tint = contentColor,
+			modifier = Modifier.size(20.dp),
+		)
 	}
 }
 
@@ -365,8 +359,7 @@ fun AlarmVolumeRow(
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				ExpressiveSettingIconBadge(
 					icon = Icons.AutoMirrored.Rounded.VolumeUp,
-					containerColor = colorScheme.surfaceContainer,
-					contentColor = colorScheme.onSurface,
+						contentColor = colorScheme.onSurface,
 				)
 				Spacer(modifier = Modifier.width(14.dp))
 				Column(modifier = Modifier.weight(1f)) {
@@ -410,7 +403,6 @@ fun AlarmVolumeRow(
 private fun systemAlarmVolumeFraction(context: Context): Float {
 	val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 0f
 	val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-	logD("current alarm stream volume ${audioManager.getStreamVolume(AudioManager.STREAM_ALARM).toFloat()}")
 	return if (maxVolume > 0) {
 		audioManager.getStreamVolume(AudioManager.STREAM_ALARM).toFloat() / maxVolume
 	} else {
@@ -427,8 +419,6 @@ fun MessageRow(
 	onValueChange: (String) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	val colorScheme = colorScheme
-	val typography = typography
 	val coroutineScope = rememberCoroutineScope()
 	val focusManager = LocalFocusManager.current
 
