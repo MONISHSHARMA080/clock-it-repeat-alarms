@@ -16,7 +16,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,21 +34,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActionScope
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,33 +54,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
@@ -122,9 +102,6 @@ import androidx.compose.ui.semantics.selectableGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -165,8 +142,6 @@ private val ClockDisplayBottomMargin = 36.dp
 private val ClockFaceBottomMargin = 24.dp
 private val DisplaySeparatorWidth = 24.dp
 
-private val SupportLabelTop = 7.dp
-private val TimeInputBottomPadding = 24.dp
 private val MaxDistance = 74.dp
 private val MinimumInteractiveSize = 48.dp
 private val Minutes = intListOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)
@@ -182,16 +157,12 @@ private val ClockDialMinContainerSize = 200.dp
 private val ClockDialSelectorHandleContainerSize = 48.dp
 private val ClockDialSelectorCenterContainerSize = 8.dp
 private val ClockDialSelectorTrackContainerWidth = 2.dp
-private val PeriodSelectorContainerWidth = 52.dp
-private val PeriodSelectorContainerHeight = 80.dp
 private val PeriodSelectorHorizontalContainerWidth = 216.dp
 private val PeriodSelectorHorizontalContainerHeight = 40.dp
 private val PeriodSelectorVerticalContainerWidth = 52.dp
 private val PeriodSelectorVerticalContainerHeight = 80.dp
 private val TimeSelectorContainerWidth = 96.dp
 private val TimeSelectorContainerHeight = 80.dp
-private val TimeFieldContainerWidth = 96.dp
-private val TimeFieldContainerHeight = 80.dp
 private val PeriodSelectorOutlineWidth = 1.dp
 
 internal class UserOverrideRef(var value: Boolean = false)
@@ -315,29 +286,6 @@ fun TimePicker(
     }
 }
 
-/**
- * Custom Material 3 [TimeInput] supporting minTime restriction.
- */
-@Composable
-@ExperimentalMaterial3Api
-fun TimeInput(
-    state: TimePickerState,
-    modifier: Modifier = Modifier,
-    colors: TimePickerColors = TimePickerDefaults.colors(),
-    minHour: Int? = null,
-    minMinute: Int? = null,
-    onDisabledTimeSelected: (() -> Unit)? = null,
-) {
-    TimeInputImpl(
-        modifier = modifier,
-        colors = colors,
-        state = state,
-        minHour = minHour,
-        minMinute = minMinute,
-        onDisabledTimeSelected = onDisabledTimeSelected,
-    )
-}
-
 internal fun isHourDisabled(hour24: Int, minHour: Int?): Boolean {
     if (minHour == null) return false
     return hour24 < minHour
@@ -354,16 +302,6 @@ internal fun isMinuteDisabled(
     if (currentHour24 > minHour) return false
     if (minMinute == null) return false
     return minute < minMinute
-}
-
-internal fun isPeriodAmDisabled(minHour: Int?): Boolean {
-    if (minHour == null) return false
-    return minHour >= 12
-}
-
-internal fun isPeriodPmDisabled(minHour: Int?): Boolean {
-    if (minHour == null) return false
-    return minHour > 23
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -662,157 +600,6 @@ internal fun HorizontalTimePicker(
 
 @Composable
 @ExperimentalMaterial3Api
-private fun TimeInputImpl(
-    modifier: Modifier,
-    colors: TimePickerColors,
-    state: TimePickerState,
-    minHour: Int?,
-    minMinute: Int?,
-    onDisabledTimeSelected: (() -> Unit)?,
-) {
-    fun hourTextValue() = TextFieldValue(state.hourForDisplay.toLocalString(minDigits = 2))
-    fun minuteTextValue() = TextFieldValue(state.minute.toLocalString(minDigits = 2))
-
-    var hourValue by
-        rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(hourTextValue()) }
-
-    var minuteValue by
-        rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(minuteTextValue()) }
-
-    val userOverride = remember { UserOverrideRef() }
-    LaunchedEffect(state.hour, state.minute) {
-        if (userOverride.value) {
-            hourValue = hourTextValue()
-            minuteValue = minuteTextValue()
-        }
-        userOverride.value = true
-    }
-
-    Row(
-        modifier = modifier.padding(bottom = TimeInputBottomPadding),
-        verticalAlignment = Alignment.Top,
-    ) {
-        val textStyle =
-            MaterialTheme.typography.displayLarge.copy(
-                textAlign = TextAlign.Center,
-                color = colors.timeSelectorContentColor(true),
-            )
-
-        CompositionLocalProvider(
-            LocalTextStyle provides textStyle,
-            LocalLayoutDirection provides LayoutDirection.Ltr,
-        ) {
-            Row {
-                TimePickerTextField(
-                    modifier =
-                        Modifier.onKeyEvent { event ->
-                            val isDigit = event.key.keyCode in 7..16
-                            val switchFocus =
-                                isDigit &&
-                                    hourValue.selection.start == 2 &&
-                                    hourValue.text.length == 2
-
-                            if (switchFocus) {
-                                state.selection = TimePickerSelectionMode.Minute
-                            }
-
-                            false
-                        },
-                    value = hourValue,
-                    onValueChange = { newValue ->
-                        timeInputOnChange(
-                            selection = TimePickerSelectionMode.Hour,
-                            state = state,
-                            value = newValue,
-                            prevValue = hourValue,
-                            max = if (state.is24hour) 23 else 12,
-                            userOverride = userOverride,
-                            minHour = minHour,
-                            minMinute = minMinute,
-                            onDisabledTimeSelected = onDisabledTimeSelected,
-                        ) {
-                            hourValue = it
-                        }
-                    },
-                    state = state,
-                    selection = TimePickerSelectionMode.Hour,
-                    keyboardOptions =
-                        KeyboardOptions(
-                            imeAction = ImeAction.Next,
-                            keyboardType = KeyboardType.Number,
-                        ),
-                    keyboardActions =
-                        KeyboardActions(
-                            onNext = { state.selection = TimePickerSelectionMode.Minute }
-                        ),
-                    colors = colors,
-                )
-                DisplaySeparator(
-                    Modifier.size(DisplaySeparatorWidth, PeriodSelectorContainerHeight)
-                )
-                TimePickerTextField(
-                    modifier =
-                        Modifier.onPreviewKeyEvent { event ->
-                            val isBackspace = event.key == Key.Backspace
-                            val switchFocus =
-                                isBackspace && minuteValue.selection.start == 0
-
-                            if (switchFocus) {
-                                state.selection = TimePickerSelectionMode.Hour
-                            }
-
-                            switchFocus
-                        },
-                    value = minuteValue,
-                    onValueChange = { newValue ->
-                        timeInputOnChange(
-                            selection = TimePickerSelectionMode.Minute,
-                            state = state,
-                            value = newValue,
-                            prevValue = minuteValue,
-                            max = 59,
-                            userOverride = userOverride,
-                            minHour = minHour,
-                            minMinute = minMinute,
-                            onDisabledTimeSelected = onDisabledTimeSelected,
-                        ) {
-                            minuteValue = it
-                        }
-                    },
-                    state = state,
-                    selection = TimePickerSelectionMode.Minute,
-                    keyboardOptions =
-                        KeyboardOptions(
-                            imeAction = ImeAction.Done,
-                            keyboardType = KeyboardType.Number,
-                        ),
-                    keyboardActions =
-                        KeyboardActions(
-                            onNext = { state.selection = TimePickerSelectionMode.Minute }
-                        ),
-                    colors = colors,
-                )
-            }
-        }
-
-        if (!state.is24hour) {
-            Box(Modifier.padding(start = PeriodToggleMargin)) {
-                VerticalPeriodToggle(
-                    modifier =
-                        Modifier.size(PeriodSelectorContainerWidth, PeriodSelectorContainerHeight),
-                    state = state,
-                    colors = colors,
-                    minHour = minHour,
-                    minMinute = minMinute,
-                    onDisabledTimeSelected = onDisabledTimeSelected,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-@ExperimentalMaterial3Api
 private fun HorizontalClockDisplay(
     state: TimePickerState,
     colors: TimePickerColors,
@@ -1022,8 +809,6 @@ private fun PeriodToggleImpl(
     val borderStroke =
         BorderStroke(PeriodSelectorOutlineWidth, colors.periodSelectorBorderColor)
     val shape = RoundedCornerShape(14.dp)
-//    val amDisabled = isPeriodAmDisabled(minHour)
-//    val pmDisabled = isPeriodPmDisabled(minHour)
 	val amDisabled = false
 	val pmDisabled = false
 
@@ -1611,214 +1396,6 @@ private fun ClockText(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-private fun timeInputOnChange(
-    selection: TimePickerSelectionMode,
-    state: TimePickerState,
-    value: TextFieldValue,
-    prevValue: TextFieldValue,
-    max: Int,
-    userOverride: UserOverrideRef,
-    minHour: Int?,
-    minMinute: Int?,
-    onDisabledTimeSelected: (() -> Unit)?,
-    onNewValue: (value: TextFieldValue) -> Unit,
-) {
-    userOverride.value = false
-    if (value.text == prevValue.text) {
-        onNewValue(value)
-        return
-    }
-
-    if (value.text.isEmpty()) {
-        if (selection == TimePickerSelectionMode.Hour) {
-            val targetHour = if (state.isPm && !state.is24hour) 12 else 0
-            if (isHourDisabled(targetHour, minHour)) {
-                onDisabledTimeSelected?.invoke()
-                return
-            }
-            state.hour = targetHour
-        } else {
-            if (isMinuteDisabled(state.hour, 0, minHour, minMinute)) {
-                onDisabledTimeSelected?.invoke()
-                return
-            }
-            state.minute = 0
-        }
-        onNewValue(value.copy(text = ""))
-        return
-    }
-
-    try {
-        val newValue =
-            if (value.text.length == 3 && value.selection.start == 1) {
-                value.text[0].digitToInt()
-            } else {
-                value.text.toInt()
-            }
-
-        if (newValue <= max) {
-            if (selection == TimePickerSelectionMode.Hour) {
-                val targetHour =
-                    if (newValue == 12 && state.isPm) {
-                        12
-                    } else if (newValue == 12 && !state.isPm && !state.is24hour) {
-                        0
-                    } else {
-                        newValue + if (state.isPm && !state.is24hour) 12 else 0
-                    }
-
-                val isPotentialPrefix = if (state.is24hour) {
-                    (newValue == 0 && (minHour ?: 0) <= 9) ||
-                    (newValue == 1 && (minHour ?: 0) <= 19) ||
-                    (newValue == 2 && (minHour ?: 0) <= 23)
-                } else {
-                    newValue == 1
-                }
-
-                if (isHourDisabled(targetHour, minHour) && !isPotentialPrefix) {
-                    onDisabledTimeSelected?.invoke()
-                    return
-                }
-
-                state.hour = targetHour
-                if (newValue > 1 && !state.is24hour) {
-                    state.selection = TimePickerSelectionMode.Minute
-                }
-            } else {
-                if (isMinuteDisabled(state.hour, newValue, minHour, minMinute)) {
-                    onDisabledTimeSelected?.invoke()
-                    return
-                }
-                state.minute = newValue
-            }
-
-            onNewValue(
-                if (value.text.length <= 2) {
-                    value
-                } else {
-                    value.copy(text = value.text[0].toString())
-                }
-            )
-        }
-    } catch (_: NumberFormatException) {
-    } catch (_: IllegalArgumentException) {
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TimePickerTextField(
-    modifier: Modifier,
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-    state: TimePickerState,
-    selection: TimePickerSelectionMode,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
-    colors: TimePickerColors,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focusRequester = remember { FocusRequester() }
-    val textFieldColors =
-        OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.timeSelectorContainerColor(true),
-            unfocusedContainerColor = colors.timeSelectorContainerColor(true),
-            focusedTextColor = colors.timeSelectorContentColor(true),
-        )
-    val selected = selection == state.selection
-    val textFieldState = rememberTextFieldState(initialText = value.text, initialSelection = value.selection)
-
-    LaunchedEffect(value) {
-        if (value.text != textFieldState.text.toString()) {
-            textFieldState.setTextAndPlaceCursorAtEnd(value.text)
-        }
-    }
-
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text to textFieldState.selection }.collect { (text, selection) ->
-            onValueChange(TextFieldValue(text.toString(), selection))
-        }
-    }
-    Column(modifier = modifier) {
-        if (!selected) {
-            TimeSelector(
-                modifier = Modifier.size(TimeFieldContainerWidth, TimeFieldContainerHeight),
-                value =
-                    if (selection == TimePickerSelectionMode.Hour) {
-                        state.hourForDisplay
-                    } else {
-                        state.minute
-                    },
-                state = state,
-                selection = selection,
-                colors = colors,
-            )
-        }
-
-        val contentDescription =
-            if (selection == TimePickerSelectionMode.Minute) "Minute text field" else "Hour text field"
-
-        Box(Modifier.visible(selected)) {
-            BasicTextField(
-                state = textFieldState,
-                modifier =
-                    Modifier.focusRequester(focusRequester)
-                        .size(TimeFieldContainerWidth, TimeFieldContainerHeight)
-                        .semantics { this.contentDescription = contentDescription },
-                interactionSource = interactionSource,
-                keyboardOptions = keyboardOptions,
-                onKeyboardAction =
-					KeyboardActionHandler { performDefaultAction ->
-						val scope =
-							object : KeyboardActionScope {
-								override fun defaultKeyboardAction(imeAction: ImeAction) {
-									performDefaultAction()
-								}
-							}
-						(keyboardActions.onNext?.let { with(scope) { it() } }) ?: performDefaultAction()
-					},
-                textStyle = LocalTextStyle.current,
-                enabled = true,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                cursorBrush =
-                    Brush.verticalGradient(
-                        0.00f to Color.Transparent,
-                        0.10f to Color.Transparent,
-                        0.10f to MaterialTheme.colorScheme.primary,
-                        0.90f to MaterialTheme.colorScheme.primary,
-                        0.90f to Color.Transparent,
-                        1.00f to Color.Transparent,
-                    ),
-                decorator = { innerTextField ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = textFieldColors.focusedContainerColor,
-                        modifier = Modifier.size(TimeFieldContainerWidth, TimeFieldContainerHeight)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(TimeFieldContainerWidth, TimeFieldContainerHeight)) {
-                            innerTextField()
-                        }
-                    }
-                },
-            )
-        }
-
-        Text(
-            modifier = Modifier.offset(y = SupportLabelTop).clearAndSetSemantics {},
-            text = if (selection == TimePickerSelectionMode.Hour) "Hour" else "Minute",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-
-    LaunchedEffect(state.selection) {
-        if (state.selection == selection) {
-            focusRequester.requestFocus()
-        }
-    }
-}
-
 @Composable
 private fun CircularLayout(
     modifier: Modifier = Modifier,
@@ -1901,36 +1478,6 @@ private fun CornerBasedShape.bottom(): CornerBasedShape =
 private enum class LayoutId {
     Selector,
     InnerCircle,
-}
-
-@Stable
-private fun Modifier.visible(visible: Boolean) =
-    this.then(
-        VisibleModifier(
-            visible
-        )
-    )
-
-private class VisibleModifier(val visible: Boolean) : LayoutModifier {
-
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
-        val placeable = measurable.measure(constraints)
-
-        if (!visible) {
-            return layout(0, 0) {}
-        }
-        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    }
-
-    override fun hashCode(): Int = visible.hashCode()
-
-    override fun equals(other: Any?): Boolean {
-        val otherModifier = other as? VisibleModifier ?: return false
-        return visible == otherModifier.visible
-    }
 }
 
 internal class ClockFaceSizeModifier : LayoutModifier {
