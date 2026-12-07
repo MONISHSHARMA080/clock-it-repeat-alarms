@@ -1,0 +1,26 @@
+name: PR
+
+on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - '.agents/**'
+      - '.codex/**'
+      - 'material-3-skill/**'
+      - 'opencode.json'
+      - 'skills-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+    secrets:
+      GRADLE_ENCRYPTION_KEY: ${{ secrets.GRADLE_ENCRYPTION_KEY }}

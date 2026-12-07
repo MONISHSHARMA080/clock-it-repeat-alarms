@@ -1,0 +1,20 @@
+name: Set up build
+description: JetBrains JDK 21 (matches gradle-daemon-jvm.properties) and Gradle with caching.
+
+inputs:
+  cache-encryption-key:
+    description: Enables configuration-cache reuse across runs when set.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: jetbrains
+        java-version: '21'
+
+    - uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-encryption-key: ${{ inputs.cache-encryption-key }}
