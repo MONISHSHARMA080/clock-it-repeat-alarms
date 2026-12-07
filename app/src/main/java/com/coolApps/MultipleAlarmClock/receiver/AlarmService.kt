@@ -68,10 +68,10 @@ class AlarmService(
 		super.onStartCommand(intent, flags, startId)
 		notificationHandler.createNotificationChannel(NotificationChannelType.AlarmNotification)
 		if (intent == null) {
-			return stopServiceWithError("intent was null in AlarmService", emptyMap())
+			return stopServiceWithError("intent was null in AlarmService", emptyMap(), startId)
 		}
 		return when (intent.action) {
-			ACTION_START_ALARM -> handleStartAlarm(intent)
+			ACTION_START_ALARM -> handleStartAlarm(intent, startId)
 			ACTION_DISMISS_ALARM -> {
 				val intentData = IntentCompat.getParcelableExtra(
 					intent,
@@ -79,13 +79,13 @@ class AlarmService(
 					AlarmActivityIntentData::class.java,
 				)
 				val targetKey = intentData?.ringKey ?: sessionManager.activeAlarm.value?.ringKey
-					?: return stopServiceWithError("intentData parsed is null", mapOf("fun" to "handleDismissAlarm"))
-				dismissSession(targetKey, intentData?.toString().orEmpty())
+					?: return stopServiceWithError("intentData parsed is null", mapOf("fun" to "handleDismissAlarm"), startId)
+				dismissSession(targetKey, intentData?.toString().orEmpty(), startId)
 			}
 			ACTION_REPOST_MISSION_NOTIFICATION -> {
 				val active = sessionManager.activeAlarm.value
 				if (active == null || !active.intentData.hasMission) {
-					stopServiceCleanly()
+					stopServiceCleanly(startId)
 				} else {
 					val notification = buildAlarmNotification(this, active.intentData, cachedLargeIcon)
 					if (isInForeground) {
@@ -96,16 +96,16 @@ class AlarmService(
 					START_REDELIVER_INTENT
 				}
 			}
-			else -> stopServiceWithError("Unknown action: ${intent.action}", emptyMap())
+			else -> stopServiceWithError("Unknown action: ${intent.action}", emptyMap(), startId)
 		}
 	}
 
-	private fun handleStartAlarm(intent: Intent): Int {
+	private fun handleStartAlarm(intent: Intent, startId: Int): Int {
 		val intentData = IntentCompat.getParcelableExtra(
 			intent,
 			EXTRA_ALARM_INTENT_DATA,
 			AlarmActivityIntentData::class.java,
-		) ?: return stopServiceWithError("intentData parsed is null", mapOf("fun" to "handleStartAlarm"))
+		) ?: return stopServiceWithError("intentData parsed is null", mapOf("fun" to "handleStartAlarm"), startId)
 
 		val ringDurationMin = intentData.ringDurationInMin.coerceAtLeast(1L).toInt()
 		val newlyActive = sessionManager.enqueue(
@@ -127,18 +127,19 @@ class AlarmService(
 		}
 
 		return if (newlyActive != null) {
-			startPlayingSession(newlyActive)
+			startPlayingSession(newlyActive, startId)
 		} else {
 			if (!isInForeground) {
-				sessionManager.activeAlarm.value?.let {
-					startForegroundSafely(buildAlarmNotification(this, it.intentData, cachedLargeIcon))
-				}
+				val notification = sessionManager.activeAlarm.value?.let {
+					buildAlarmNotification(this, it.intentData, cachedLargeIcon)
+				} ?: buildFallbackAlarmNotification(this)
+				startForegroundSafely(notification)
 			}
 			START_REDELIVER_INTENT
 		}
 	}
 
-	private fun startPlayingSession(session: ActiveAlarmSession): Int {
+	private fun startPlayingSession(session: ActiveAlarmSession, startId: Int? = null): Int {
 		playbackJob?.cancel()
 		timeoutJob?.cancel()
 		val notification = buildAlarmNotification(this, session.intentData, cachedLargeIcon)
@@ -152,6 +153,7 @@ class AlarmService(
 					"function" to "startPlayingSession",
 					"exception" to startError.toString(),
 				),
+				startId = startId,
 			)
 		}
 
@@ -204,7 +206,7 @@ class AlarmService(
 		}
 	}
 
-	private fun dismissSession(ringKey: Pair<Int, Long>, intentDescription: String): Int {
+	private fun dismissSession(ringKey: Pair<Int, Long>, intentDescription: String, startId: Int? = null): Int {
 		val isActiveSession = sessionManager.activeAlarm.value?.ringKey == ringKey
 		val nextSession = sessionManager.dismiss(ringKey, SystemClock.elapsedRealtime())
 		serviceScope.launch {
@@ -219,13 +221,13 @@ class AlarmService(
 			)
 		}
 		return when {
-			nextSession == null -> stopServiceCleanly()
-			isActiveSession -> startPlayingSession(nextSession)
+			nextSession == null -> stopServiceCleanly(startId)
+			isActiveSession -> startPlayingSession(nextSession, startId)
 			else -> START_REDELIVER_INTENT
 		}
 	}
 
-	private fun stopServiceCleanly(): Int {
+	private fun stopServiceCleanly(startId: Int? = null): Int {
 		playbackJob?.cancel()
 		playbackJob = null
 		timeoutJob?.cancel()
@@ -235,11 +237,19 @@ class AlarmService(
 			stopForeground(STOP_FOREGROUND_REMOVE)
 			isInForeground = false
 		}
-		stopSelf()
+		if (startId != null) {
+			stopSelf(startId)
+		} else {
+			stopSelf()
+		}
 		return START_NOT_STICKY
 	}
 
-	private fun stopServiceWithError(errorMessage: String, properties: Map<String, Any>): Int {
+	private fun stopServiceWithError(
+		errorMessage: String,
+		properties: Map<String, Any>,
+		startId: Int? = null,
+	): Int {
 		analytics.captureEvent(
 			"error occurred, so we are stopping the alarm(s)",
 			mapOf("error" to errorMessage) + properties,
@@ -247,7 +257,7 @@ class AlarmService(
 		if (!isInForeground) {
 			startForegroundSafely(buildFallbackAlarmNotification(this))
 		}
-		return stopServiceCleanly()
+		return stopServiceCleanly(startId)
 	}
 
 	private fun startForegroundSafely(notification: Notification): Throwable? {

@@ -106,10 +106,8 @@ internal fun getRandomAlarmUri(context: Context): Uri {
 	val ringtoneManager = RingtoneManager(context).apply {
 		setType(RingtoneManager.TYPE_ALARM)
 	}
-	val count = ringtoneManager.cursor.use { cursor -> cursor.count }
-	return if (count > 0) {
-		ringtoneManager.getRingtoneUri(Random.nextInt(count))
-	} else {
-		RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+	val randomUri = ringtoneManager.cursor?.use { cursor ->
+		if (cursor.count > 0) ringtoneManager.getRingtoneUri(Random.nextInt(cursor.count)) else null
 	}
+	return randomUri ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
 }
