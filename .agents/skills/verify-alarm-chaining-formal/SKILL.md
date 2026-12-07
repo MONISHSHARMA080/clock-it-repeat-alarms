@@ -9,12 +9,13 @@ Exhaustively model-check every interleaving of alarm ringing/chaining, user togg
 
 ## Coverage record
 
-- **Sync commit:** `005501315555d8d731d99c11aa4de8546e944746`
+- **Sync commit:** `8a891f7ae614e85bb3a2248e05f3e7efb879f907`
 - **Model files:**
   - Spec: `.agents/skills/verify-alarm-chaining-formal/model/AlarmChainingLifecycle.tla`
   - Config: `.agents/skills/verify-alarm-chaining-formal/model/AlarmChainingLifecycle.cfg`
   - View: `.agents/skills/verify-alarm-chaining-formal/model/AlarmChainingLifecycle.view.mjs`
 - **Covered code:**
+  - `app/src/main/java/com/coolApps/MultipleAlarmClock/domain/usecase/AlarmLifecycleLock.kt` (`AlarmLifecycleLock.withLock`)
   - `app/src/main/java/com/coolApps/MultipleAlarmClock/data/local/AlarmEntity.kt` (`AlarmData.alarmTimeSequence`, `getNextAlarmTriggerTime`, `rollOverIfTimeIntervalPassed`, `validate`)
   - `app/src/main/java/com/coolApps/MultipleAlarmClock/domain/usecase/ScheduleNextAlarmInSeriesUseCase.kt` (`invoke`, `scheduleWithinWindow`, `rollOverToNextRepeatDay`, `markSeriesFinished`)
   - `app/src/main/java/com/coolApps/MultipleAlarmClock/domain/usecase/CancelAlarmUseCase.kt` (`invoke`)
@@ -30,7 +31,8 @@ Exhaustively model-check every interleaving of alarm ringing/chaining, user togg
 Run:
 
 ```bash
-git diff 005501315555d8d731d99c11aa4de8546e944746 -- \
+git diff 8a891f7ae614e85bb3a2248e05f3e7efb879f907 -- \
+  app/src/main/java/com/coolApps/MultipleAlarmClock/domain/usecase/AlarmLifecycleLock.kt \
   app/src/main/java/com/coolApps/MultipleAlarmClock/data/local/AlarmEntity.kt \
   app/src/main/java/com/coolApps/MultipleAlarmClock/domain/usecase/ScheduleNextAlarmInSeriesUseCase.kt \
   app/src/main/java/com/coolApps/MultipleAlarmClock/domain/usecase/CancelAlarmUseCase.kt \
@@ -69,16 +71,9 @@ Never weaken an invariant to make a check pass. For each broken invariant report
    - If the Kotlin code genuinely allows that exact interleaving/sequence, it is a **real bug**. Replay it conceptually (or in a scratch test if requested) and report the counterexample in the code's words.
    - If the Kotlin code genuinely prevents one of the steps (for example, a new `Mutex`, `@Transaction` CAS update, or `triggerTime > now` guard in `AndroidAlarmScheduler.schedule` that the model omitted), it is a **modeling error**. Update `AlarmChainingLifecycle.tla` so the step matches the code, then rerun `/statechart`.
 
-### Baseline findings at sync commit `00550131`
+### Baseline status
 
-At commit `005501315555d8d731d99c11aa4de8546e944746`, `TypeOK`, `NoTriggerPastEndTime`, and `NoDeadlock` **hold** across all 41,394 explored states, while 4 real concurrency/rollback findings **break**:
-
-1. **`NoDuplicateTrigger`** (3 steps): `StartAlarmSeriesUseCase` (and `RescheduleAlarmUseCase`) computes `triggerTime` before `alarmScheduler.schedule`, and `AndroidAlarmScheduler.schedule` only checks `alarm.validate()` (`endTime >= now`), not `triggerTime > now`; if the slot fires mid-edit, `setAlarmClock` schedules an already-fired timestamp.
-2. **`NoSilentEnabledAlarm`** (3 steps): `ResetAlarmAfterBoot` calls `RescheduleAlarmUseCase(disableOnFailure = false)`, which cancels `AlarmManager` on schedule failure while leaving `isReadyToUse = true` in Room (and similarly `StartAlarmSeriesUseCase.rollbackFailedStart` restores `previousAlarm` with `isReadyToUse = true` then unconditionally calls `alarmScheduler.cancel`).
-3. **`NoGhostAlarm`** (4 steps): Concurrent `CancelAlarmUseCase` / `DeleteAlarmUseCase` with an in-flight `StartAlarmSeriesUseCase` or `AlarmReceiver` -> `ScheduleNextAlarmInSeriesUseCase` lets the stale `schedule()` call run after `cancel()`, leaving a live `AlarmManager` trigger for a disabled/deleted alarm.
-4. **`NoUserDisableResurrection`** (5 steps): `ResetAlarmAfterBoot` (or `ScheduleNextAlarmInSeriesUseCase.rollOverToNextRepeatDay`) snapshots `isReadyToUse = true` before `CancelAlarmUseCase` sets `isReadyToUse = false`, then blindly calls `updateAlarm(newAlarm)` with `isReadyToUse = true` and reschedules it.
-
-Any change that breaks `NoTriggerPastEndTime`, `TypeOK`, or `NoDeadlock` introduces a **new** regression. Any fix targeting the 4 findings above should eliminate the corresponding violation in `/statechart`.
+All 7 rules — `TypeOK`, `NoTriggerPastEndTime`, `NoDuplicateTrigger`, `NoGhostAlarm`, `NoSilentEnabledAlarm`, `NoUserDisableResurrection`, and `NoDeadlock` — **pass with 0 violations** across **175,759** explored states. Any broken invariant reported by `/statechart` is a new regression (or a modeling drift after an intentional code change).
 
 ## 5. Updating the model and advancing the sync commit
 
@@ -90,6 +85,6 @@ When an intentional code change modifies covered files (such as adding per-alarm
 
 ## Scope, bounds, and assumptions
 
-- **Bounded model:** 1 alarm series ID, `MAX_SLOT = 2` rings per day (start + end), `MAX_DAY = 2` days, both `repeatDays == null` and `repeatDays != null`, at most 1 edit and 1 boot-reschedule worker per trace, and at most 1 user stop (`CancelAlarmUseCase` or `DeleteAlarmUseCase`).
-- **Atomicity assumption:** Each Room DAO call (`getAlarmById`, `updateAlarm`, `upsertAlarm`, `deleteAlarm`) and each `AndroidAlarmScheduler` call (`schedule`, `cancel`) is modeled as one indivisible step; there is no cross-call lock or transaction spanning Room + `AlarmManager`.
-- **Out of scope:** Wall-clock DST / timezone arithmetic in `AlarmEntity.kt`, multi-alarm `AlarmService` / `AlarmSessionManager` playback queue ordering, and Android OS process death / WorkManager retry scheduling beyond a single failed boot-worker attempt.
+- **Bounded model:** 1 alarm series ID, `MAX_SLOT = 2` rings per day (start + end), `MAX_DAY = 2` days, both `repeatDays == null` and `repeatDays != null`, queued receivers (`rxPending \in 0..2`), OS reboot wiping `AlarmManager`, overdue clock jump into the rolled-over window, UI toggle-ON (`RescheduleAlarmUseCase(requireCurrentlyEnabled = false)`), boot reschedule (`requireCurrentlyEnabled = true`, retryable and final attempt), user edit (with rollback), and user toggle-OFF / delete.
+- **Atomicity assumption:** `AlarmLifecycleLock.withLock` serializes all 5 lifecycle use cases inside `mutex.withLock { withContext(NonCancellable) { ... } }`; OS alarm delivery (`AlarmFires`) and `OsReboot` happen independently of the lock.
+- **Out of scope:** `alarmScheduler.cancel()` throwing `Unknown` inside `CancelAlarmUseCase` / `DeleteAlarmUseCase` (where `DeleteAlarmUseCase` preserves its unit-tested `isReadyToUse = false` fallback), wall-clock DST / timezone arithmetic in `AlarmEntity.kt`, multi-alarm `AlarmService` / `AlarmSessionManager` playback queue ordering, and Android OS process death mid-critical-section.
