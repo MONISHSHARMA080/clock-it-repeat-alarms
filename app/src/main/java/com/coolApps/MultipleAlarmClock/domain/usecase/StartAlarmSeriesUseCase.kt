@@ -90,9 +90,9 @@ class StartAlarmSeriesUseCase(
 			return
 		}
 		val previousTriggerTime = previousAlarm.getNextAlarmTriggerTime(nowEpochMillis)
-		val rescheduled = previousTriggerTime != null &&
+		val isRescheduled = previousTriggerTime != null &&
 			alarmScheduler.schedule(previousAlarm, previousTriggerTime).isOk()
-		if (rescheduled) {
+		if (isRescheduled) {
 			alarmRepository.updateAlarm(previousAlarm)
 		} else {
 			alarmRepository.updateAlarm(previousAlarm.copy(isReadyToUse = false))
