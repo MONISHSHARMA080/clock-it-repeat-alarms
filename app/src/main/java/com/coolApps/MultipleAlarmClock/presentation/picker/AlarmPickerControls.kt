@@ -269,7 +269,7 @@ fun onDisabledTimeSelected(view: View) {
 
 @ReadOnlyComposable
 @Composable
-fun rememberAdaptiveHorizontalPadding(percent: Float = 0.066f, min: Dp = 14.dp, max: Dp = 30.dp): Dp {
+fun rememberAdaptiveHorizontalPadding(percent: Float = 0.0066f, min: Dp = 14.dp, max: Dp = 30.dp): Dp {
 	val density = LocalDensity.current
 	val screenWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
 	return (screenWidthDp * percent).coerceIn(minimumValue = min, maximumValue = max)
