@@ -261,20 +261,24 @@ class AlarmService(
 	}
 
 	private fun startForegroundSafely(notification: Notification): Throwable? {
-		val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-			ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+		val candidateTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+			intArrayOf(
+				ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
+				ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
+			)
 		} else {
-			0
+			intArrayOf(0)
 		}
-		return try {
-			ServiceCompat.startForeground(this, ALARM_FOREGROUND_NOTIFICATION_ID, notification, foregroundServiceType)
-			isInForeground = true
-			null
-		} catch (e: ForegroundServiceStartNotAllowedException) {
-			e
-		} catch (e: SecurityException) {
-			e
+		var lastError: Throwable? = null
+		for (type in candidateTypes) {
+			val error = tryStartForeground(this, notification, type)
+			if (error == null) {
+				isInForeground = true
+				return null
+			}
+			lastError = error
 		}
+		return lastError
 	}
 
 	override fun onDestroy() {
@@ -300,4 +304,17 @@ private fun buildPlaybackContext(service: Service, isInForeground: Boolean): Pla
 			notificationManager.canUseFullScreenIntent(),
 		areNotificationsEnabled = notificationManager.areNotificationsEnabled(),
 	)
+}
+
+private fun tryStartForeground(
+	service: Service,
+	notification: Notification,
+	foregroundServiceType: Int,
+): Throwable? = try {
+	ServiceCompat.startForeground(service, ALARM_FOREGROUND_NOTIFICATION_ID, notification, foregroundServiceType)
+	null
+} catch (e: ForegroundServiceStartNotAllowedException) {
+	e
+} catch (e: SecurityException) {
+	e
 }

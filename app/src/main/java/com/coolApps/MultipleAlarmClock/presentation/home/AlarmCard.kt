@@ -1,7 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.home
 
 import android.os.Build
-import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -20,8 +19,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Card
@@ -59,12 +55,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewFontScale
 import androidx.compose.ui.unit.dp
@@ -77,17 +71,12 @@ import com.coolApps.MultipleAlarmClock.presentation.AlarmContainerZIndex
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCornerSpatialSpec
 import com.coolApps.MultipleAlarmClock.presentation.AlarmSharedEnterTransition
 import com.coolApps.MultipleAlarmClock.presentation.AlarmSharedExitTransition
-import com.coolApps.MultipleAlarmClock.presentation.AlarmTimeBoundsTransform
-import com.coolApps.MultipleAlarmClock.presentation.AlarmTimeEnterTransition
-import com.coolApps.MultipleAlarmClock.presentation.AlarmTimeExitTransition
-import com.coolApps.MultipleAlarmClock.presentation.AlarmTimeZIndex
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 import kotlin.math.abs
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -309,7 +298,7 @@ fun AlarmCardContent(
 				verticalAlignment = Alignment.CenterVertically,
 				horizontalArrangement = Arrangement.spacedBy(12.dp),
 			) {
-				AlarmTimeRangeFlow(
+				AlarmTimeRangeRow(
 					alarmData = alarmData,
 					isActive = isActive,
 					contentColor = contentColor,
@@ -320,75 +309,6 @@ fun AlarmCardContent(
 				)
 				AlarmActiveSwitch(isActive = isActive, onToggle = onToggle)
 			}
-		}
-	}
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
-@Composable
-private fun AlarmTimeRangeFlow(
-	alarmData: AlarmData,
-	isActive: Boolean,
-	contentColor: Color,
-	secondaryContentColor: Color,
-	sharedTransitionScope: SharedTransitionScope,
-	animatedVisibilityScope: AnimatedVisibilityScope,
-	modifier: Modifier = Modifier,
-) {
-	with(sharedTransitionScope) {
-		FlowRow(
-			modifier = modifier,
-			horizontalArrangement = Arrangement.spacedBy(10.dp),
-			verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-			itemVerticalAlignment = Alignment.CenterVertically,
-		) {
-			TimeDisplay(
-				millis = alarmData.startTime,
-				contentColor = contentColor,
-				isActive = isActive,
-				textStyle = typography.displaySmall,
-				modifier = Modifier.sharedBounds(
-					sharedContentState = rememberSharedContentState(key = "start_time_${alarmData.id}"),
-					animatedVisibilityScope = animatedVisibilityScope,
-					enter = AlarmTimeEnterTransition,
-					exit = AlarmTimeExitTransition,
-					boundsTransform = AlarmTimeBoundsTransform,
-					resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-					zIndexInOverlay = AlarmTimeZIndex,
-				),
-			)
-			Icon(
-				imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-				contentDescription = null,
-				modifier = Modifier
-					.padding(vertical = 6.dp)
-					.sharedBounds(
-						sharedContentState = rememberSharedContentState(key = "arrow_${alarmData.id}"),
-						animatedVisibilityScope = animatedVisibilityScope,
-						enter = AlarmTimeEnterTransition,
-						exit = AlarmTimeExitTransition,
-						boundsTransform = AlarmTimeBoundsTransform,
-						resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-						zIndexInOverlay = AlarmTimeZIndex,
-					)
-					.size(18.dp),
-				tint = secondaryContentColor,
-			)
-			TimeDisplay(
-				millis = alarmData.endTime,
-				contentColor = contentColor,
-				isActive = isActive,
-				textStyle = typography.displaySmall,
-				modifier = Modifier.sharedBounds(
-					sharedContentState = rememberSharedContentState(key = "end_time_${alarmData.id}"),
-					animatedVisibilityScope = animatedVisibilityScope,
-					enter = AlarmTimeEnterTransition,
-					exit = AlarmTimeExitTransition,
-					boundsTransform = AlarmTimeBoundsTransform,
-					resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-					zIndexInOverlay = AlarmTimeZIndex,
-				),
-			)
 		}
 	}
 }
@@ -420,78 +340,6 @@ private fun AlarmActiveSwitch(
 			uncheckedTrackColor = colorScheme.surfaceContainerHighest,
 		),
 	)
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun TimeDisplay(
-	millis: Long,
-	contentColor: Color,
-	isActive: Boolean,
-	modifier: Modifier = Modifier,
-	textStyle: TextStyle = typography.displaySmall,
-) {
-	val timeAlpha by animateFloatAsState(
-		targetValue = if (isActive) 1f else 0.56f,
-		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-		label = "timeAlpha",
-	)
-	val amPmAlpha by animateFloatAsState(
-		targetValue = if (isActive) 0.78f else 0.50f,
-		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-		label = "amPmAlpha",
-	)
-
-	val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
-	val locale = LocalLocale.current.platformLocale
-	val zoneId = ZoneId.systemDefault()
-	val (timeText, amPmText) = remember(millis, locale, is24Hour, zoneId) {
-		formatAlarmTimeParts(millis, locale, is24Hour, zoneId)
-	}
-
-	Row(
-		modifier = modifier,
-		verticalAlignment = Alignment.Bottom,
-	) {
-		Text(
-			text = timeText,
-			style = textStyle,
-			fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Normal,
-			color = contentColor,
-			modifier = Modifier
-				.alignByBaseline()
-				.graphicsLayer { alpha = timeAlpha },
-			softWrap = false,
-			maxLines = 1,
-		)
-		amPmText?.let { period ->
-			Spacer(modifier = Modifier.width(4.dp))
-			Text(
-				text = period,
-				style = typography.labelSmall,
-				fontWeight = FontWeight.ExtraBold,
-				color = contentColor,
-				modifier = Modifier
-					.alignByBaseline()
-					.graphicsLayer { alpha = amPmAlpha },
-				softWrap = false,
-				maxLines = 1,
-			)
-		}
-	}
-}
-
-
-private fun formatAlarmTimeParts(
-	millis: Long,
-	locale: Locale,
-	is24Hour: Boolean,
-	zoneId: ZoneId,
-): Pair<String, String?> {
-	val zoned = Instant.ofEpochMilli(millis).atZone(zoneId)
-	val time = zoned.format(DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm", locale))
-	val period = if (is24Hour) null else zoned.format(DateTimeFormatter.ofPattern("a", locale))
-	return time to period
 }
 
 @Composable
