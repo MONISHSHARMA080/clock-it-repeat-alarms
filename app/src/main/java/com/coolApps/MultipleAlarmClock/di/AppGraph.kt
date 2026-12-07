@@ -13,6 +13,7 @@ import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metrox.android.MetroAppComponentProviders
 import dev.zacsweers.metrox.viewmodel.ViewModelGraph
+import kotlinx.coroutines.CoroutineDispatcher
 
 @DependencyGraph(AppScope::class)
 interface AppGraph : MetroAppComponentProviders, ViewModelGraph {
@@ -24,6 +25,8 @@ interface AppGraph : MetroAppComponentProviders, ViewModelGraph {
 	val startAlarmSeriesUseCase: StartAlarmSeriesUseCase
 	val cancelAlarmUseCase: CancelAlarmUseCase
 	val deleteAlarmUseCase: DeleteAlarmUseCase
+	@DefaultDispatcher
+	val defaultDispatcher: CoroutineDispatcher
 
 	@DependencyGraph.Factory
 	fun interface Factory {

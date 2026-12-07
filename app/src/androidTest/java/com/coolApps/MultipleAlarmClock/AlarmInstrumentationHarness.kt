@@ -15,7 +15,7 @@ import com.coolApps.MultipleAlarmClock.receiver.ActiveAlarmSession
 import com.coolApps.MultipleAlarmClock.receiver.AlarmService
 import com.coolApps.MultipleAlarmClock.receiver.EXTRA_ALARM_INTENT_DATA
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -45,10 +45,8 @@ internal class AlarmInstrumentationHarness {
 		"Expected applicationContext to be AlarmApp"
 	}
 
-	@Suppress("InjectDispatcher")
-	private val realTimeDispatcher = Dispatchers.Default
-
 	val graph = alarmApp.graph
+	private val realTimeDispatcher: CoroutineDispatcher = graph.defaultDispatcher
 	val alarmManager: AlarmManager = checkNotNull(context.getSystemService(AlarmManager::class.java)) {
 		"AlarmManager service unavailable"
 	}
