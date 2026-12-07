@@ -2,7 +2,7 @@ package com.coolApps.MultipleAlarmClock.receiver
 
 import android.annotation.SuppressLint
 import android.app.Service
-import android.util.Log
+import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.NotificationChannelType
 import com.coolApps.MultipleAlarmClock.util.NotificationHandler
@@ -44,7 +44,7 @@ class FirebaseMessagingService(
 
         logD("title:$title, message: $message and  remoteMessage:  $remoteMessage ")
 
-        showNotification(title, message, remoteMessage.data)
+        showNotification(title, message)
         analytics.captureEvent("fcm_message_received",
 			mapOf(
 				"title" to title,
@@ -55,7 +55,7 @@ class FirebaseMessagingService(
 
     }
 
-    private fun showNotification(title: String, message: String, data: Map<String, String>) {
+    private fun showNotification(title: String, message: String) {
         val notification = notificationHandler.build(
             notificationChannel = NotificationChannelType.PushNotification,
             notificationTitle = title,
@@ -65,16 +65,8 @@ class FirebaseMessagingService(
     }
 
 
-    /**
-     * Send the Firebase Installation ID (FID) to your application server.
-     * Left blank for future implementation.
-     */
     private fun sendRegistrationToPostHog(fid: String) {
-		logD("in sendRegistrationToServer and fid: $fid")
+		logD("[FirebaseMessagingService] in sendRegistrationToPostHog and fid: $fid")
 		analytics.setFcmToken(fid)
     }
-
-	fun logD(message: String){
-		Log.d("AAAAAA", "[FirebaseMessagingService] $message")
-	}
 }

@@ -17,11 +17,6 @@ sealed class Result<out SuccessType, out ErrorType : AlarmControllerError> {
 		is Success -> "Result_Success: value:${value.toString()}"
 	}
 
-	inline fun <R> map(transform: (SuccessType) -> R): Result<R, ErrorType> = when (this) {
-		is Success -> Success(transform(value))
-		is Failure -> Failure(errorClass)
-	}
-
 	inline fun <R> fold(
 		onSuccess: (SuccessType) -> R,
 		onError: (ErrorType) -> R,
@@ -44,17 +39,5 @@ sealed class Result<out SuccessType, out ErrorType : AlarmControllerError> {
 			}
 		}
 
-		inline fun <SuccessType, ErrorType : AlarmControllerError> runCatching(
-			defaultError: ErrorType,
-			codeBlock: () -> SuccessType,
-		): Result<SuccessType, ErrorType> {
-			return try {
-				Success(codeBlock())
-			} catch (e: CancellationException) {
-				throw e
-			} catch (e: Exception) {
-				Failure(defaultError)
-			}
-		}
 	}
 }

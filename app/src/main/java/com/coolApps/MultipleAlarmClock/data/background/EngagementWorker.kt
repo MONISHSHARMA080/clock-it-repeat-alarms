@@ -15,7 +15,6 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
 
 
 @AssistedInject
@@ -39,7 +38,6 @@ class EngagementWorker(
 		val config = analytics.getEngagementConfig()
 
 		if (!config.enabled) {
-//			scheduleNextCheck(now + config.checkIntervalHours.hoursToMillis)
 			return Result.success()
 		}
 
@@ -79,9 +77,6 @@ class EngagementWorker(
 		return Result.success()
 	}
 }
-
-private val Long.hoursToMillis: Long
-	get() = this.hours.inWholeMilliseconds
 
 private val Long.daysToMillis: Long
 	get() = this.days.inWholeMilliseconds

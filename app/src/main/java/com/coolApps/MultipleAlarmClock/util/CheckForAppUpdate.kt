@@ -6,10 +6,13 @@ import androidx.activity.result.IntentSenderRequest
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.google.android.play.core.install.InstallException
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.ktx.AppUpdateResult
 import com.google.android.play.core.ktx.requestCompleteUpdate
 import com.google.android.play.core.ktx.requestUpdateFlow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 
@@ -26,7 +29,15 @@ class AppUpdateChecker(context: Context) {
 	fun startImmediateUpdate(info: AppUpdateInfo, launcher: ActivityResultLauncher<IntentSenderRequest>): Boolean =
 		startUpdate(info, launcher, AppUpdateType.IMMEDIATE)
 
-	suspend fun completeUpdate(): Boolean = runCatching { appUpdateManager.requestCompleteUpdate() }.isSuccess
+	suspend fun completeUpdate(): Boolean = try {
+		appUpdateManager.requestCompleteUpdate()
+		true
+	} catch (e: CancellationException) {
+		throw e
+	} catch (e: InstallException) {
+		logD("completeUpdate failed: ${e.message.orEmpty()}")
+		false
+	}
 
 	private fun startUpdate(
 		info: AppUpdateInfo,
