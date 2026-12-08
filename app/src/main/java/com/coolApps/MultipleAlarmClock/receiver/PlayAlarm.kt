@@ -57,28 +57,37 @@ class PlayAlarm @Inject constructor(
 	val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
 	private var mediaPlayer: MediaPlayer? = null
+	private var currentSoundUri: Uri? = null
 	private var hasAudioFocus = false
 	private var activeAudioFocusRequest: AudioFocusRequest? = null
 	private var originalAlarmVolume: Int? = null
 	private var playJob: Job? = null
 
-	private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
 	private val mainScope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
 	private val audioFocusChangeListener =
 		AudioManager.OnAudioFocusChangeListener { focusChange ->
-			scope.launch {
+			mainScope.launch {
 				analytics.captureEvent("audio focus changed", mapOf("focus_change" to focusChange))
-			}
-			when (focusChange) {
-				AudioManager.AUDIOFOCUS_GAIN -> {
-					hasAudioFocus = true
-					mediaPlayer?.let { resumePlaybackAfterFocusGain(it, scope, analytics) }
-				}
-				AudioManager.AUDIOFOCUS_LOSS,
-				AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-				AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-					hasAudioFocus = false
+				when (focusChange) {
+					AudioManager.AUDIOFOCUS_GAIN -> {
+						hasAudioFocus = true
+						val player = mediaPlayer ?: return@launch
+						val error = resumePlaybackAfterFocusGain(player)
+						if (error != null) {
+							analytics.captureEvent("play alarm delayed start failed", mapOf("message" to error))
+							_playbackState.value = PlaybackState.Failed(error)
+						} else {
+							currentSoundUri?.let { uri ->
+								_playbackState.value = PlaybackState.Playing(soundUri = uri, hasAudioFocus = true)
+							}
+						}
+					}
+					AudioManager.AUDIOFOCUS_LOSS,
+					AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+					AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+						hasAudioFocus = false
+					}
 				}
 			}
 		}
@@ -98,13 +107,20 @@ class PlayAlarm @Inject constructor(
 		stop(abandonFocus = true)
 		val job = mainScope.launch(start = CoroutineStart.LAZY) {
 			val currentJob = coroutineContext[Job]
-			val player = prepareMediaPlayer(soundUri, currentJob) ?: return@launch
+			val (player, prepareFailure) = prepareMediaPlayer(soundUri, currentJob)
 			if (!isActive || playJob !== currentJob) {
-				releasePlayerSafely(player)
+				player?.let(::releasePlayerSafely)
+				return@launch
+			}
+			if (player == null) {
+				val msg = prepareFailure ?: "unknown"
+				_playbackState.value = PlaybackState.Failed(msg)
+				analytics.captureEvent("play alarm create failed", mapOf("message" to msg))
 				return@launch
 			}
 
 			mediaPlayer = player
+			currentSoundUri = soundUri
 			if (alarmVolume != null) {
 				applyAlarmVolume(alarmVolume)
 			}
@@ -134,6 +150,7 @@ class PlayAlarm @Inject constructor(
 			releasePlayerSafely(player)
 		}
 		mediaPlayer = null
+		currentSoundUri = null
 		_playbackState.value = PlaybackState.Idle
 
 		if (abandonFocus) {
@@ -143,7 +160,6 @@ class PlayAlarm @Inject constructor(
 
 	fun destroy() {
 		stop(abandonFocus = true)
-		scope.cancel()
 		mainScope.cancel()
 	}
 
@@ -189,9 +205,7 @@ class PlayAlarm @Inject constructor(
 						audioMode = audioManager.mode,
 						fallbackPlaybackError = fallbackPlaybackError,
 					)
-					scope.launch {
-						analytics.captureEvent("audio focus permanently failed - falling back", properties)
-					}
+					analytics.captureEvent("audio focus permanently failed - falling back", properties)
 					fallbackPlaybackError
 				}
 			}
@@ -209,7 +223,7 @@ class PlayAlarm @Inject constructor(
 		}
 	}
 
-	private suspend fun prepareMediaPlayer(soundUri: Uri, ownerJob: Job?): MediaPlayer? =
+	private suspend fun prepareMediaPlayer(soundUri: Uri, ownerJob: Job?): Pair<MediaPlayer?, String?> =
 		withContext(ioDispatcher) {
 			val player = MediaPlayer()
 			val errorListener = MediaPlayer.OnErrorListener { mp, what, extra ->
@@ -218,28 +232,22 @@ class PlayAlarm @Inject constructor(
 			val failure = runPrepare(player, appContext, soundUri, errorListener)
 			if (failure != null) {
 				releasePlayerSafely(player)
-				val msg = failure.message ?: "unknown"
-				_playbackState.value = PlaybackState.Failed(msg)
-				scope.launch {
-					analytics.captureEvent("play alarm create failed", mapOf("message" to msg))
-				}
-				null
+				null to (failure.message ?: "unknown")
 			} else if (!isActive) {
 				releasePlayerSafely(player)
-				null
+				null to null
 			} else {
-				player
+				player to null
 			}
 		}
 
 	private fun onMediaPlayerError(mp: MediaPlayer, what: Int, extra: Int, ownerJob: Job?): Boolean {
-		scope.launch {
-			analytics.captureEvent("play alarm error", mapOf("what" to what, "extra" to extra))
-		}
 		mainScope.launch {
+			analytics.captureEvent("play alarm error", mapOf("what" to what, "extra" to extra))
 			releasePlayerSafely(mp)
 			if (mediaPlayer === mp) {
 				mediaPlayer = null
+				currentSoundUri = null
 				_playbackState.value = PlaybackState.Failed("MediaPlayer error what=$what extra=$extra")
 				if (playJob === ownerJob) {
 					restoreAlarmVolume()
@@ -395,26 +403,12 @@ private fun startPlayerSafely(player: MediaPlayer): String? = try {
 	e.message.orEmpty().ifBlank { e.javaClass.simpleName }
 }
 
-private fun resumePlaybackAfterFocusGain(
-	player: MediaPlayer,
-	scope: CoroutineScope,
-	analytics: Analytics,
-) {
+private fun resumePlaybackAfterFocusGain(player: MediaPlayer): String? {
 	val isCurrentlyPlaying = try {
 		player.isPlaying
 	} catch (e: IllegalStateException) {
 		Log.w(PLAY_ALARM_LOG_TAG, "Failed to query MediaPlayer state", e)
 		true
 	}
-	if (!isCurrentlyPlaying) {
-		val error = startPlayerSafely(player)
-		if (error != null) {
-			scope.launch {
-				analytics.captureEvent(
-					"play alarm delayed start failed",
-					mapOf("message" to error),
-				)
-			}
-		}
-	}
+	return if (!isCurrentlyPlaying) startPlayerSafely(player) else null
 }

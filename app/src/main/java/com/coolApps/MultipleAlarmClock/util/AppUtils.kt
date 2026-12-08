@@ -5,13 +5,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.net.toUri
+import com.coolApps.MultipleAlarmClock.presentation.logD
 
-fun getFirstInstallTimeMs(context: Context): Long = runCatching {
+fun getFirstInstallTimeMs(context: Context): Long = try {
 	context.packageManager.getPackageInfo(
 		context.packageName,
-		PackageManager.PackageInfoFlags.of(0)
+		PackageManager.PackageInfoFlags.of(0),
 	).firstInstallTime
-}.getOrDefault(0L)
+} catch (e: PackageManager.NameNotFoundException) {
+	logD("Unable to read install time: ${e.message.orEmpty()}")
+	0L
+}
 
 fun openPlayStore(context: Context) {
 	val packageName = context.packageName
@@ -24,12 +28,13 @@ fun openPlayStore(context: Context) {
 		try {
 			val webIntent = Intent(
 				Intent.ACTION_VIEW,
-				"https://play.google.com/store/apps/details?id=$packageName".toUri()
+				"https://play.google.com/store/apps/details?id=$packageName".toUri(),
 			).apply {
 				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 			}
 			context.startActivity(webIntent)
-		} catch (_: ActivityNotFoundException) {
+		} catch (e: ActivityNotFoundException) {
+			logD("Unable to open Play Store: ${e.message.orEmpty()}")
 		}
 	}
 }

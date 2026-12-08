@@ -1,12 +1,13 @@
 package com.coolApps.MultipleAlarmClock.util
 
 import android.content.Context
+import android.content.IntentSender
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
+import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.google.android.play.core.install.InstallException
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.ktx.AppUpdateResult
@@ -42,14 +43,18 @@ class AppUpdateChecker(context: Context) {
 	private fun startUpdate(
 		info: AppUpdateInfo,
 		launcher: ActivityResultLauncher<IntentSenderRequest>,
-		updateType: Int
+		updateType: Int,
 	): Boolean = try {
 		appUpdateManager.startUpdateFlowForResult(
 			info,
 			launcher,
-			AppUpdateOptions.newBuilder(updateType).build()
+			AppUpdateOptions.newBuilder(updateType).build(),
 		)
-	} catch (e: Exception) {
+	} catch (e: IntentSender.SendIntentException) {
+		logD("startUpdate failed: ${e.message.orEmpty()}")
+		false
+	} catch (e: IllegalStateException) {
+		logD("startUpdate failed: ${e.message.orEmpty()}")
 		false
 	}
 

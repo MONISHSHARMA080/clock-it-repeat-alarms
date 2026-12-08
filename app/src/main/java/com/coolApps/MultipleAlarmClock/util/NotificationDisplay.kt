@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.app.NotificationCompat
@@ -15,7 +16,9 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.presentation.MainActivity
 import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
+import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import kotlin.random.Random
 
 enum class NotificationChannelType(
@@ -56,11 +59,16 @@ enum class NotificationChannelType(
 	);
 }
 
+@SingleIn(AppScope::class)
 @Inject
 class NotificationHandler(@ApplicationContext val context: Context) {
 
 	private val notificationManager: NotificationManager =
 		context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+	private val largeIconBitmap: Bitmap? by lazy {
+		BitmapFactory.decodeResource(context.resources, R.mipmap.app_icon)
+	}
 
 	fun build(
 		notificationChannel: NotificationChannelType,
@@ -70,8 +78,6 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 	): Notification {
 		val deepLinkUri = getDeepLinkUriForScreen(targetScreen)
 		val contentIntent = createPendingIntent(deepLinkUri)
-
-		val largeIconBitmap = BitmapFactory.decodeResource(context.resources, R.mipmap.app_icon)
 
 		return NotificationCompat.Builder(context, notificationChannel.channelId)
 			.setSmallIcon(R.drawable.ic_notification)

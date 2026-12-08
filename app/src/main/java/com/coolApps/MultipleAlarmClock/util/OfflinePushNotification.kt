@@ -10,11 +10,7 @@ data class OfflineNotificationContent(
 	val id: Int,
 	@StringRes val titleRes: Int,
 	@StringRes val messageRes: Int,
-) {
-	override fun toString(): String {
-		return "OfflineNotificationContent(id=$id, titleRes=$titleRes, messageRes=$messageRes)"
-	}
-}
+)
 
 sealed class OfflineNotificationTimeSlot(
 	val slotName: String,
@@ -114,6 +110,5 @@ sealed class OfflineNotificationTimeSlot(
 				else -> Night
 			}
 		}
-
 	}
 }
