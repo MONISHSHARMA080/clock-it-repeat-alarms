@@ -11,6 +11,8 @@ import dev.zacsweers.metro.MapKey
 import dev.zacsweers.metro.SingleIn
 import kotlin.reflect.KClass
 
+private const val LOG_TAG = "MetroWorkerFactory"
+
 @MapKey
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 annotation class WorkerKey(val value: KClass<out ListenableWorker>)
@@ -33,10 +35,10 @@ class MetroWorkerFactory(
 		val workerClass = try {
 			Class.forName(workerClassName).asSubclass(ListenableWorker::class.java).kotlin
 		} catch (e: ClassNotFoundException) {
-			Log.w("MetroWorkerFactory", "Worker class not found: $workerClassName", e)
+			Log.w(LOG_TAG, "Worker class not found: $workerClassName", e)
 			return null
 		} catch (e: ClassCastException) {
-			Log.w("MetroWorkerFactory", "Class is not a ListenableWorker: $workerClassName", e)
+			Log.w(LOG_TAG, "Class is not a ListenableWorker: $workerClassName", e)
 			return null
 		}
 		return workerFactories[workerClass]?.invoke()?.create(appContext, workerParameters)

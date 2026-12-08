@@ -65,5 +65,7 @@ private val dbErrorTitle = UiText.StringResource(R.string.error_title_database)
 private val defaultErrorTitle = UiText.StringResource(R.string.error_title_generic)
 private val defaultErrorToDisplayUser = UiText.StringResource(R.string.error_generic)
 
-fun AlarmControllerError.toDebugString(): String =
-	"Error_Class:${this::class.simpleName.orEmpty()}, errorMessage:$internalErrorMessage"
+fun AlarmControllerError.toDebugString(): String {
+	val className = this::class.simpleName.orEmpty()
+	return "Error_Class:$className, errorMessage:$internalErrorMessage"
+}

@@ -48,7 +48,10 @@ class InAppReviewEligibilityChecker {
 
 	sealed interface Result {
 		data object Eligible : Result
-		data class NotEligible(val reason: Reason) : Result
+
+		data class NotEligible(
+			val reason: Reason,
+		) : Result
 	}
 
 	enum class Reason {

@@ -85,10 +85,10 @@ class MainActivity(
 			"home" -> Screen.AlarmContainer
 			"settings" -> Screen.SettingsScreen
 			"create" -> Screen.AlarmCreateRoute
+			"customercenter" -> Screen.CustomerCenter
 			"onboarding" -> Screen.OnboardingScreen
 			"onboarding3" -> Screen.OnboardingScreen3
 			"onboarding4" -> Screen.OnboardingScreen4
-			"customercenter" -> Screen.CustomerCenter
 			else -> null
 		}
 	}

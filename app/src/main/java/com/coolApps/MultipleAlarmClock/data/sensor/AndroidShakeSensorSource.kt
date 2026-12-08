@@ -5,8 +5,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.SystemClock
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.domain.mission.AccelSample
@@ -14,9 +12,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 
 private const val SHAKE_SENSOR_THREAD_NAME = "ShakeSensorThread"
@@ -32,12 +28,14 @@ class AndroidShakeSensorSource(
 	override fun accelerometerSamples(): Flow<AccelSample>? {
 		val manager = sensorManager ?: return null
 		val accelerometer = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return null
-		return callbackFlow {
-			val handlerThread = HandlerThread(SHAKE_SENSOR_THREAD_NAME).apply { start() }
-			val handler = Handler(handlerThread.looper)
-			val listener = object : SensorEventListener {
+		return sensorCallbackFlow(
+			manager = manager,
+			threadName = SHAKE_SENSOR_THREAD_NAME,
+			primarySensor = accelerometer,
+		) { emitSample ->
+			object : SensorEventListener {
 				override fun onSensorChanged(event: SensorEvent) {
-					trySend(
+					emitSample(
 						AccelSample(
 							x = event.values[0],
 							y = event.values[1],
@@ -48,21 +46,6 @@ class AndroidShakeSensorSource(
 				}
 
 				override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-			}
-			val isRegistered = manager.registerListener(
-				listener,
-				accelerometer,
-				SensorManager.SENSOR_DELAY_GAME,
-				handler,
-			)
-			if (!isRegistered) {
-				handlerThread.quitSafely()
-				close()
-				return@callbackFlow
-			}
-			awaitClose {
-				manager.unregisterListener(listener)
-				handlerThread.quitSafely()
 			}
 		}.conflate()
 	}

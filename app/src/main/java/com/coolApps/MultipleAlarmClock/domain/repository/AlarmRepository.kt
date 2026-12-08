@@ -10,6 +10,5 @@ interface AlarmRepository {
 	suspend fun saveAlarm(alarm: AlarmData): Long
 	suspend fun upsertAlarm(alarm: AlarmData): Long
 	suspend fun deleteAlarm(alarm: AlarmData): Int
-//	suspend fun deleteAlarmById(id: Int): Int
 	suspend fun updateAlarm(alarm: AlarmData): Int
 }
