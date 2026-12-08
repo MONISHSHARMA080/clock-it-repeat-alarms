@@ -59,6 +59,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +91,9 @@ import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.mission.displayLabel
 import com.coolApps.MultipleAlarmClock.presentation.mission.icon
 import com.coolApps.MultipleAlarmClock.presentation.mission.titleRes
+
+private val DEFAULT_CHECK_BADGE_SIZE = 30.dp
+private val DEFAULT_CHECK_ICON_SIZE = 16.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -317,18 +321,17 @@ private fun MissionSelectBottomBar(
 }
 
 @Composable
+@ReadOnlyComposable
 private fun resolveMissionCtaLabel(
 	selectedMission: AlarmMission?,
 	selectedHuntItem: HuntItem?,
 	isSelectedLocked: Boolean,
 	hasInitialMission: Boolean,
 ): String = when {
-	selectedMission == AlarmMission.ITEM_HUNT && selectedHuntItem == null ->
-		stringResource(R.string.mission_item_hunt_pick_cta_prompt)
+	selectedMission == AlarmMission.ITEM_HUNT ->
+		itemHuntCtaLabel(selectedItem = selectedHuntItem, isLocked = isSelectedLocked)
 	selectedMission != null && isSelectedLocked ->
 		stringResource(R.string.alarm_missions_unlock_mission, stringResource(selectedMission.titleRes))
-	selectedMission == AlarmMission.ITEM_HUNT && selectedHuntItem != null ->
-		stringResource(R.string.mission_item_hunt_confirm_target, stringResource(selectedHuntItem.titleRes()))
 	selectedMission != null ->
 		stringResource(R.string.alarm_missions_select_mission, stringResource(selectedMission.titleRes))
 	hasInitialMission -> stringResource(R.string.alarm_missions_clear_button)
@@ -534,12 +537,12 @@ private fun MissionCard(
 					}
 				}
 
-				MissionSelectedBadge(
-					isSelected = isSelected,
+				SelectionCheckBadge(
+					isVisible = isSelected,
 					shape = checkBadgeShape,
 					modifier = Modifier
 						.align(Alignment.TopEnd)
-						.padding(8.dp)
+						.padding(8.dp),
 				)
 			}
 
@@ -573,13 +576,15 @@ private fun MissionCard(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MissionSelectedBadge(
-	isSelected: Boolean,
-	shape: Shape,
+internal fun SelectionCheckBadge(
+	isVisible: Boolean,
 	modifier: Modifier = Modifier,
+	shape: Shape = CircleShape,
+	size: Dp = DEFAULT_CHECK_BADGE_SIZE,
+	iconSize: Dp = DEFAULT_CHECK_ICON_SIZE,
 ) {
 	AnimatedVisibility(
-		visible = isSelected,
+		visible = isVisible,
 		enter = scaleIn(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
 			fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
 		exit = scaleOut(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
@@ -590,13 +595,13 @@ private fun MissionSelectedBadge(
 			color = MaterialTheme.colorScheme.primary,
 			contentColor = MaterialTheme.colorScheme.onPrimary,
 			shape = shape,
-			modifier = Modifier.size(30.dp)
+			modifier = Modifier.size(size),
 		) {
 			Box(contentAlignment = Alignment.Center) {
 				Icon(
 					imageVector = Icons.Rounded.Check,
 					contentDescription = null,
-					modifier = Modifier.size(16.dp)
+					modifier = Modifier.size(iconSize),
 				)
 			}
 		}
