@@ -2,7 +2,7 @@ package com.coolApps.MultipleAlarmClock.receiver
 
 import android.annotation.SuppressLint
 import android.app.Service
-import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.NotificationChannelType
 import com.coolApps.MultipleAlarmClock.util.NotificationHandler

@@ -9,7 +9,6 @@ import com.coolApps.MultipleAlarmClock.data.preferences.Settings
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.google.android.gms.appset.AppSet
 import com.google.android.gms.appset.AppSetIdInfo
 import com.posthog.PersonProfiles

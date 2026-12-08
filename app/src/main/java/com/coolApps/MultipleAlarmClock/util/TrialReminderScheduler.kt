@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.receiver.ScheduledNotificationReceiver
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.PeriodType
