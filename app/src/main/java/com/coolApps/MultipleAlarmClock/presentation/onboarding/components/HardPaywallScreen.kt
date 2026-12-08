@@ -41,7 +41,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +53,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 import com.coolApps.MultipleAlarmClock.util.extractTrialOfferDetails
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.models.Period
@@ -66,14 +64,8 @@ import kotlin.time.Duration.Companion.milliseconds
 fun HardPaywallScreen(
 	offering: Offering,
 	onContinue: () -> Unit,
-	onButtonStateChange: (ButtonState) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
-	LaunchedEffect(Unit) {
-		latestOnButtonStateChange(ButtonState.Hidden)
-	}
-
 	val offerDetails = extractTrialOfferDetails(offering)
 	val trialHeadline = offerDetails.trialPeriod
 		?.let { stringResource(R.string.paywall_trial_headline, formatPeriod(it)) }

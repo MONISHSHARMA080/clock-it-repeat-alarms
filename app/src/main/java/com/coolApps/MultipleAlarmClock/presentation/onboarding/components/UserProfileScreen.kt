@@ -56,7 +56,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 
 data class ProfileOption(
 	val stringResId: Int,
@@ -76,17 +75,12 @@ private val ProfileOptions = listOf(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UserProfileScreen(
-	onButtonStateChange: (ButtonState) -> Unit,
 	onProfileSelected: (String?) -> Unit,
 	modifier: Modifier = Modifier,
 	initialSelectedProfile: String? = null,
 ) {
-	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
 	val latestOnProfileSelected by rememberUpdatedState(onProfileSelected)
 
-	LaunchedEffect(Unit) {
-		latestOnButtonStateChange(ButtonState.Enabled)
-	}
 	var selectedProfile by rememberSaveable { mutableStateOf(initialSelectedProfile) }
 
 	LaunchedEffect(selectedProfile) {

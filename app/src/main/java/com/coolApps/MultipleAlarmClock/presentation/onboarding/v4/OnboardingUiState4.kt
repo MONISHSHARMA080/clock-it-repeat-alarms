@@ -157,8 +157,4 @@ data class OnboardingUiState4(
 	val alarmData: AlarmData? = null,
 	val previewAlarmTimes: List<Long> = emptyList(),
 	val onboardingFlow: OnboardingFlow = OnboardingFlow.ONBOARDING_FLOW_UNSPECIFIED,
-) {
-	override fun toString(): String {
-		return "OnboardingUiState4: primaryStruggle=$primaryStruggle, wakeUp=${wakeUpHour}:${wakeUpMinute}, alarmData=$alarmData, onboardingFlow=$onboardingFlow"
-	}
-}
+)

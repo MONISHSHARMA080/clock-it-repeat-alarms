@@ -40,7 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingPersonalization
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,22 +49,16 @@ fun WakeUpTimeScreen(
 	initialMinute: Int,
 	personalization: OnboardingPersonalization,
 	onTimeChanged: (hour: Int, minute: Int) -> Unit,
-	onButtonStateChange: (ButtonState) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	val view = LocalView.current
 	val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
 	val latestOnTimeChanged by rememberUpdatedState(onTimeChanged)
-	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
 	val timePickerState = rememberTimePickerState(
 		initialHour = initialHour,
 		initialMinute = initialMinute,
 		is24Hour = is24Hour,
 	)
-
-	LaunchedEffect(Unit) {
-		latestOnButtonStateChange(ButtonState.Enabled)
-	}
 
 	var isFirstRun by remember { mutableStateOf(true) }
 	LaunchedEffect(timePickerState.hour, timePickerState.minute) {

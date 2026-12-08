@@ -51,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingPersonalization
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -94,18 +92,12 @@ fun PixelLockScreenPreviewScreen(
 	alarmData: AlarmData?,
 	alarmTimes: List<Long>,
 	personalization: OnboardingPersonalization,
-	onButtonStateChange: (ButtonState) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	val view = LocalView.current
-	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
-
 	LaunchedEffect(alarmData != null) {
 		if (alarmData != null) {
-			latestOnButtonStateChange(ButtonState.Enabled)
 			view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-		} else {
-			latestOnButtonStateChange(ButtonState.Hidden)
 		}
 	}
 

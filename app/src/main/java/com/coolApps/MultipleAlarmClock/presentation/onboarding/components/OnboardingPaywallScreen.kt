@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager.RevenueCatEntitlements
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEvent
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 import com.coolApps.MultipleAlarmClock.presentation.settings.rememberPaywallOptions
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.ui.revenuecatui.Paywall
@@ -30,16 +29,11 @@ fun OnboardingPaywallScreen(
 	onBackPress: () -> Unit,
 	onFinished: () -> Unit,
 	offering: Offering?,
-	onButtonStateChange: (ButtonState) -> Unit,
 	onEvent: (PaywallEvent) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
 	val latestOnFinished by rememberUpdatedState(onFinished)
 
-	LaunchedEffect(Unit) {
-		latestOnButtonStateChange(ButtonState.Hidden)
-	}
 	BackHandler(onBack = if (isHardPaywall) onBackPress else onFinished)
 
 	if (offering == null) {
