@@ -285,6 +285,7 @@ class AlarmPickerViewModel(
 			)
 		}
 		captureUiStateAndSendAnalytics(_uiState.value)
+		previewSound(sound)
 	}
 
 	private fun createDefaultAlarm(alarm: AlarmData?): AlarmData {
@@ -314,16 +315,19 @@ class AlarmPickerViewModel(
 		)
 	}
 
-	fun checkPermissions() {
-		val isCameraRequired = _uiState.value.alarmData.mission == MissionType.ITEM_HUNT
-		val isAllGranted = PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired)
-		_uiState.update { it.copy(areAllPermissionsGranted = isAllGranted) }
-		captureUiStateAndSendAnalytics(_uiState.value)
+	fun checkPermissions(context: Context) {
+		viewModelScope.launch {
+			val isCameraRequired = _uiState.value.alarmData.mission == MissionType.ITEM_HUNT
+			val isAllGranted = PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired)
+			_uiState.update { it.copy(areAllPermissionsGranted = isAllGranted) }
+			captureUiStateAndSendAnalytics(_uiState.value)
+		}
 	}
 
 	fun dismissPermissionDialog() {
 		_uiState.update { it.copy(showPermissionDialog = false) }
-		checkPermissions()
+		captureUiStateAndSendAnalytics(_uiState.value)
+		checkPermissions(context)
 	}
 
 	fun onDeleteClicked() {
@@ -344,12 +348,28 @@ class AlarmPickerViewModel(
 	}
 
 	fun updateDate(targetDate: LocalDate) {
-		updateAlarmData { alarm -> alarm.withLocalDate(targetDate).copy(repeatDays = null) }
+		val updated = _uiState.value.alarmData
+			.withLocalDate(targetDate)
+			.copy(repeatDays = null)
+			.rollOverIfTimeIntervalPassed()
+
+		_uiState.update { state ->
+			state.copy(
+				alarmData = updated,
+				validationResult = updated.validate(),
+			)
+		}
 		captureUiStateAndSendAnalytics(_uiState.value)
 	}
 
 	fun updateFrequency(newFreq: Long) {
-		updateAlarmData { alarm -> alarm.copy(frequencyInMin = newFreq) }
+		_uiState.update { state ->
+			val updated = state.alarmData.copy(frequencyInMin = newFreq).rollOverIfTimeIntervalPassed()
+			state.copy(
+				alarmData = updated,
+				validationResult = updated.validate(),
+			)
+		}
 	}
 
 	fun updateRingDuration(newDuration: Long) {
@@ -363,7 +383,17 @@ class AlarmPickerViewModel(
 			}
 			return
 		}
-		updateAlarmData { alarm -> alarm.copy(ringDurationInMin = newDuration) }
+		applyRingDuration(newDuration)
+	}
+
+	private fun applyRingDuration(newDuration: Long) {
+		_uiState.update { state ->
+			val updated = state.alarmData.copy(ringDurationInMin = newDuration).rollOverIfTimeIntervalPassed()
+			state.copy(
+				alarmData = updated,
+				validationResult = updated.validate(),
+			)
+		}
 	}
 
 	fun updateMessage(newMessage: String) {
@@ -421,11 +451,15 @@ class AlarmPickerViewModel(
 	}
 
 	fun captureEvent(name: String, properties: Map<String, Any>) {
-		analytics.captureEvent(name, properties)
+		viewModelScope.launch {
+			analytics.captureEvent(name, properties)
+		}
 	}
 
 	fun screen(screenName: String, properties: Map<String, Any>? = null) {
-		analytics.screen(screenName, properties)
+		viewModelScope.launch {
+			analytics.screen(screenName, properties)
+		}
 	}
 
 	private suspend fun setNewOrUpdateAlarm(newAlarmData: AlarmData, oldAlarm: AlarmData?): AlarmData? {
@@ -451,79 +485,79 @@ class AlarmPickerViewModel(
 	}
 
 	fun onRepeatDayClicked(day: DayOfWeek) {
-		val isWeeklyRepeatPremium = analytics.featureFlagsData.value?.isWeeklyRepeatPremium ?: true
-		if (!isWeeklyRepeatPremium || isPremium.value) {
-			toggleRepeatDay(day)
-		} else {
-			_uiState.update { state ->
-				state.copy(
-					paywallTriggerType = PaywallTriggerType.PremiumFeature,
-					pendingRepeatDay = day,
-				)
+		viewModelScope.launch {
+			val isWeeklyRepeatPremium = analytics.featureFlagsData.value?.isWeeklyRepeatPremium ?: true
+			if (!isWeeklyRepeatPremium || isPremium.value) {
+				toggleRepeatDay(day)
+			} else {
+				_uiState.update { state ->
+					state.copy(
+						paywallTriggerType = PaywallTriggerType.PremiumFeature,
+						pendingRepeatDay = day,
+					)
+				}
 			}
 		}
 	}
 
 	fun toggleRepeatDay(day: DayOfWeek) {
-		updateAlarmData { current -> applyRepeatDayToggle(current, day) }
+		_uiState.update { state ->
+			val current = state.alarmData
+			val currentSet = current.repeatDays?.toSet().orEmpty()
+			val newSet = if (day in currentSet) currentSet - day else currentSet + day
+			val newRepeatDays = RepeatDays.of(newSet)
+			val targetDate = newRepeatDays?.nextRepeatDate(LocalDate.now()) ?: LocalDate.now()
+			val rebasedAlarm = current
+				.withLocalDate(targetDate)
+				.copy(repeatDays = newRepeatDays)
+			val corrected = rebasedAlarm.rollOverIfTimeIntervalPassed()
+			state.copy(alarmData = corrected, validationResult = corrected.validate())
+		}
 		captureUiStateAndSendAnalytics(_uiState.value)
-	}
-
-	private fun applyRepeatDayToggle(current: AlarmData, day: DayOfWeek): AlarmData {
-		val currentSet = current.repeatDays?.toSet().orEmpty()
-		val newSet = if (day in currentSet) currentSet - day else currentSet + day
-		val newRepeatDays = RepeatDays.of(newSet)
-		val targetDate = newRepeatDays?.nextRepeatDate(LocalDate.now()) ?: LocalDate.now()
-		return current.withLocalDate(targetDate).copy(repeatDays = newRepeatDays)
 	}
 
 	private fun observePremiumAccess() {
 		viewModelScope.launch {
-			entitlementManager.isPremium.collect { hasPremium ->
-				if (!hasPremium) return@collect
-				var appliedSound: AlarmSound? = null
-				var appliedMission: MissionType? = null
-				_uiState.update { state ->
-					val (nextState, sound) = applyPendingPremiumActions(state)
-					appliedSound = sound
-					appliedMission = state.pendingMission
-					nextState
-				}
-				appliedSound?.let { _selectedAlarmSound.value = it }
-				if (appliedMission == MissionType.ITEM_HUNT || appliedMission == MissionType.RANDOM) {
-					itemHuntEnvironment.prepareModel()
+			entitlementManager.isPremium.collect { isPremium ->
+				if (isPremium) {
+					val pendingDay = _uiState.value.pendingRepeatDay
+					val pendingSound = _uiState.value.pendingSound
+					val pendingRingDuration = _uiState.value.pendingRingDuration
+					val pendingMission = _uiState.value.pendingMission
+
+					if (pendingDay != null) toggleRepeatDay(pendingDay)
+					if (pendingRingDuration != null) applyRingDuration(pendingRingDuration)
+					if (pendingSound != null) {
+						_selectedAlarmSound.value = pendingSound
+						_uiState.update { state ->
+							state.copy(
+								alarmData = state.alarmData.copy(sound = pendingSound.soundUri.toString()),
+								soundSelectionCompletedGoBack = true,
+							)
+						}
+					}
+					if (pendingMission != null) applyMissionSelection(pendingMission)
+
+					val hasPendingAction = listOfNotNull(
+						pendingDay,
+						pendingSound,
+						pendingRingDuration,
+						pendingMission,
+					).isNotEmpty()
+					if (hasPendingAction) {
+						_uiState.update { state ->
+							state.copy(
+								paywallTriggerType = null,
+								pendingRepeatDay = null,
+								pendingSound = null,
+								pendingRingDuration = null,
+								pendingMission = null,
+							)
+						}
+					}
 				}
 			}
 		}
-	}
-
-	private fun applyPendingPremiumActions(state: AlarmPickerUiState): Pair<AlarmPickerUiState, AlarmSound?> {
-		val hasPending = listOfNotNull(
-			state.pendingRepeatDay,
-			state.pendingSound,
-			state.pendingRingDuration,
-			state.pendingMission,
-		).isNotEmpty()
-		if (!hasPending) return state to null
-
-		var alarm = state.alarmData
-		state.pendingRepeatDay?.let { alarm = applyRepeatDayToggle(alarm, it) }
-		state.pendingRingDuration?.let { alarm = alarm.copy(ringDurationInMin = it) }
-		state.pendingSound?.let { alarm = alarm.copy(sound = it.soundUri.toString()) }
-		state.pendingMission?.let { alarm = alarm.copy(mission = it) }
-		val corrected = alarm.rollOverIfTimeIntervalPassed()
-		return state.copy(
-			alarmData = corrected,
-			validationResult = corrected.validate(),
-			paywallTriggerType = null,
-			pendingRepeatDay = null,
-			pendingSound = null,
-			pendingRingDuration = null,
-			pendingMission = null,
-			soundSelectionCompletedGoBack = state.soundSelectionCompletedGoBack || state.pendingSound != null,
-			isMissionSelectionCompleted = state.isMissionSelectionCompleted || state.pendingMission != null,
-			areAllPermissionsGranted = PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = corrected.mission == MissionType.ITEM_HUNT),
-		) to state.pendingSound
 	}
 
 	override fun onCleared() {

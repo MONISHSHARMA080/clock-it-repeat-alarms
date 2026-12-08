@@ -100,7 +100,7 @@ fun AlarmMissionListScreen(
 
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,
-		contentWindowInsets = if (showTopBar) WindowInsets.safeDrawing else WindowInsets(0),
+		contentWindowInsets = WindowInsets.safeDrawing,
 		modifier = Modifier.let {
 			if (showTopBar) it.nestedScroll(scrollBehavior.nestedScrollConnection) else it
 		},
@@ -144,7 +144,6 @@ fun AlarmMissionListScreen(
 		bottomBar = {
 			MissionSelectBottomBar(
 				selectedMission = selectedMission,
-				showTopBar = showTopBar,
 				isSelectedLocked = selectedMission?.missionType in premiumMissions,
 				hasInitialMission = initialMission != null,
 				onConfirmClick = {
@@ -221,7 +220,6 @@ fun AlarmMissionListScreen(
 @Composable
 private fun MissionSelectBottomBar(
 	selectedMission: AlarmMission?,
-	showTopBar: Boolean,
 	isSelectedLocked: Boolean,
 	hasInitialMission: Boolean,
 	onConfirmClick: () -> Unit,
@@ -231,7 +229,7 @@ private fun MissionSelectBottomBar(
 	Box(
 		modifier = modifier
 			.fillMaxWidth()
-			.then(if (showTopBar) Modifier.navigationBarsPadding() else Modifier)
+			.navigationBarsPadding()
 			.padding(horizontal = 20.dp, vertical = 16.dp),
 		contentAlignment = Alignment.Center,
 	) {

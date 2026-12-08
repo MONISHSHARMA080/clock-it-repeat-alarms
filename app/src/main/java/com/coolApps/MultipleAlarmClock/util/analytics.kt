@@ -162,26 +162,25 @@ class Analytics(
 
 	private fun loadFeatureFlagsFromPostHog() {
 		if (!isEnabled) return
-		val defaults = FeatureFlagsData()
-		val isInAppReviewEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.IN_APP_REVIEW_ENABLED, defaultValue = defaults.inAppReviewEnabled)
-		val isHardPaywall = PostHog.isFeatureEnabled(FeatureFlagKeys.HARD_PAYWALL_ENABLED, defaultValue = defaults.isHardPaywallEnabled)
+		val isInAppReviewEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.IN_APP_REVIEW_ENABLED, defaultValue = true)
+		val isHardPaywall = PostHog.isFeatureEnabled(FeatureFlagKeys.HARD_PAYWALL_ENABLED, defaultValue = false)
 		val minAlarms = getIntFeatureFlag(FeatureFlagKeys.MIN_ALARMS_CREATED)
 		val cooldownDays = getIntFeatureFlag(FeatureFlagKeys.COOLDOWN_DAYS)
 		val minDaysSinceInstall = getIntFeatureFlag(FeatureFlagKeys.MIN_DAYS_SINCE_INSTALL)
-		val isFeedbackEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.IN_APP_FEEDBACK_ENABLED, defaultValue = false)
+		val feedbackEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.IN_APP_FEEDBACK_ENABLED, defaultValue = false)
 		val feedbackStartDay = getIntFeatureFlag(FeatureFlagKeys.IN_APP_FEEDBACK_START_DAY)
-			?.takeIf { it >= 0 } ?: defaults.feedbackPromptConfig.startDay
+			?.takeIf { it >= 0 } ?: 14
 		val feedbackCooldownDays = getIntFeatureFlag(FeatureFlagKeys.IN_APP_FEEDBACK_COOLDOWN_DAYS)
-			?.takeIf { it > 0 } ?: defaults.feedbackPromptConfig.cooldownDays
-		val isWeeklyRepeatPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.WEEKLY_REPEAT_PREMIUM_ENABLED, defaultValue = defaults.isWeeklyRepeatPremium)
-		val isSnoozePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SNOOZE_PREMIUM_ENABLED, defaultValue = defaults.isSnoozePremium)
+			?.takeIf { it > 0 } ?: 14
+		val isWeeklyRepeatPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.WEEKLY_REPEAT_PREMIUM_ENABLED, defaultValue = true)
+		val isSnoozePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SNOOZE_PREMIUM_ENABLED, defaultValue = false)
 		val isSoundPickerPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SOUND_PICKER_PREMIUM_ENABLED, defaultValue = false)
-		val isCustomAlarmVolumePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.ALARM_VOLUME_PREMIUM_ENABLED, defaultValue = defaults.isCustomAlarmVolumePremium)
+		val isCustomAlarmVolumePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.ALARM_VOLUME_PREMIUM_ENABLED, defaultValue = false)
 		val missionPaywallTier = getMissionPaywallTier()
-		val isBannerAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.BANNER_ADS_ENABLED, defaultValue = defaults.isBannerAdsEnabled)
-		val isInterstitialAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.INTERSTITIAL_ADS_ENABLED, defaultValue = defaults.isInterstitialAdsEnabled)
+		val isBannerAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.BANNER_ADS_ENABLED, defaultValue = false)
+		val isInterstitialAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.INTERSTITIAL_ADS_ENABLED, defaultValue = false)
 
-		logD("loading feature flags from PostHog: reviewEnabled=$isInAppReviewEnabled, minAlarms=$minAlarms, reviewCooldownDays=$cooldownDays, minDaysSinceInstall=$minDaysSinceInstall, feedbackEnabled=$isFeedbackEnabled, feedbackStartDay=$feedbackStartDay, feedbackCooldownDays=$feedbackCooldownDays, hardPaywall=$isHardPaywall, weeklyRepeatPremium=$isWeeklyRepeatPremium, snoozePremium=$isSnoozePremium, soundPickerPremium=$isSoundPickerPremium, customAlarmVolumePremium=$isCustomAlarmVolumePremium, missionPaywallTier=$missionPaywallTier, bannerAdsEnabled=$isBannerAdsEnabled, interstitialAdsEnabled=$isInterstitialAdsEnabled")
+		logD("loading feature flags from PostHog: reviewEnabled=$isInAppReviewEnabled, minAlarms=$minAlarms, reviewCooldownDays=$cooldownDays, minDaysSinceInstall=$minDaysSinceInstall, feedbackEnabled=$feedbackEnabled, feedbackStartDay=$feedbackStartDay, feedbackCooldownDays=$feedbackCooldownDays, hardPaywall=$isHardPaywall, weeklyRepeatPremium=$isWeeklyRepeatPremium, snoozePremium=$isSnoozePremium, soundPickerPremium=$isSoundPickerPremium, customAlarmVolumePremium=$isCustomAlarmVolumePremium, missionPaywallTier=$missionPaywallTier, bannerAdsEnabled=$isBannerAdsEnabled, interstitialAdsEnabled=$isInterstitialAdsEnabled")
 		if (minAlarms == null || cooldownDays == null || minDaysSinceInstall == null) {
 			this.captureEvent(
 				"loading_featureFlags_failed",
@@ -198,7 +197,7 @@ class Analytics(
 			cooldownDays = cooldownDays?.takeIf { it > 0 } ?: 30,
 			minDaysSinceInstall = minDaysSinceInstall?.takeIf { it >= 0 } ?: 3,
 			feedbackPromptConfig = FeedbackPromptConfig(
-				enabled = isFeedbackEnabled,
+				enabled = feedbackEnabled,
 				startDay = feedbackStartDay,
 				cooldownDays = feedbackCooldownDays,
 			),

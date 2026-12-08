@@ -51,6 +51,3 @@ data class AlarmPickerUiState(
 	val soundSelectionCompletedGoBack: Boolean = false,
 	val isMissionSelectionCompleted: Boolean = false,
 )
-
-internal fun AlarmPickerUiState.canSetAlarm(): Boolean =
-	validationResult == AlarmDataValidationResult.Success || initialAlarm?.isReadyToUse == false

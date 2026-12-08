@@ -60,17 +60,9 @@ fun AlarmFlowScreen(
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
 	val viewModel = assistedMetroViewModel<AlarmPickerViewModel, AlarmPickerViewModel.Factory> { create(mode) }
-	val flowUiState by viewModel.uiState.collectAsStateWithLifecycle()
 	val shouldShowInterstitialAds by viewModel.shouldShowInterstitialAds.collectAsStateWithLifecycle()
-	val latestOnShowPaywall by rememberUpdatedState(onShowPaywall)
 	LaunchedEffect(shouldShowInterstitialAds, onAlarmSaveOverride) {
 		if (onAlarmSaveOverride == null && shouldShowInterstitialAds) viewModel.preloadSetAlarmAd()
-	}
-	LaunchedEffect(flowUiState.paywallTriggerType) {
-		flowUiState.paywallTriggerType?.let { trigger ->
-			latestOnShowPaywall(trigger)
-			viewModel.consumePaywallTrigger()
-		}
 	}
 
 	val flowBackStack = rememberNavBackStack(AlarmFlowRoute.AlarmPicker)
@@ -99,12 +91,14 @@ fun AlarmFlowScreen(
 				val selected by viewModel.selectedAlarmSound.collectAsStateWithLifecycle()
 				val previewing by viewModel.previewingSound.collectAsStateWithLifecycle()
 				DisposableEffect(Unit) { onDispose { viewModel.stopPreview() } }
-				ListAlarmSoundScreen(vm = viewModel, previewingUri = previewing?.soundUri, selectedUri = selected?.soundUri, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, showTopBar = config.shouldShowTopBar)
+				ListAlarmSoundScreen(vm = viewModel, previewingUri = previewing?.soundUri, selectedUri = selected?.soundUri, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, showTopBar = config.shouldShowTopBar, onShowPaywall = onShowPaywall)
 			}
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
+				val pickerState by viewModel.uiState.collectAsStateWithLifecycle()
 				val lockedMissions by viewModel.lockedMissions.collectAsStateWithLifecycle()
-				MissionCompletionEffect(isSelectionCompleted = flowUiState.isMissionSelectionCompleted, onBack = popFlow, onConsumeComplete = viewModel::consumeMissionSelectionCompleted, onClearPending = viewModel::clearPendingMission)
-				AlarmMissionListScreen(onBack = popFlow, onTrackEvent = viewModel::captureEvent, initialMission = flowUiState.alarmData.mission, onConfirmMission = viewModel::onMissionSelected, showTopBar = config.shouldShowTopBar, premiumMissions = lockedMissions)
+				MissionPaywallEffect(pickerState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
+				MissionCompletionEffect(isSelectionCompleted = pickerState.isMissionSelectionCompleted, onBack = popFlow, onConsumeComplete = viewModel::consumeMissionSelectionCompleted, onClearPending = viewModel::clearPendingMission)
+				AlarmMissionListScreen(onBack = popFlow, onTrackEvent = viewModel::captureEvent, initialMission = pickerState.alarmData.mission, onConfirmMission = viewModel::onMissionSelected, showTopBar = config.shouldShowTopBar, premiumMissions = lockedMissions)
 			}
 		},
 	)
@@ -128,6 +122,22 @@ private fun AlarmFlowSideEffects(
 		latestOnBackOverrideChange(override)
 	}
 	DisposableEffect(Unit) { onDispose { latestOnBackOverrideChange(null) } }
+}
+
+@Composable
+private fun MissionPaywallEffect(
+	paywallTriggerType: PaywallTriggerType?,
+	onShowPaywall: (PaywallTriggerType) -> Unit,
+	onConsumePaywallTrigger: () -> Unit,
+) {
+	val latestOnShowPaywall by rememberUpdatedState(onShowPaywall)
+	val latestOnConsume by rememberUpdatedState(onConsumePaywallTrigger)
+	LaunchedEffect(paywallTriggerType) {
+		paywallTriggerType?.let { trigger ->
+			latestOnShowPaywall(trigger)
+			latestOnConsume()
+		}
+	}
 }
 
 @Composable
