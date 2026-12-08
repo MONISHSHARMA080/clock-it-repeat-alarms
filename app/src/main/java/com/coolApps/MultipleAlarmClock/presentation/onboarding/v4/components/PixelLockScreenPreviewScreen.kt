@@ -95,6 +95,7 @@ fun PixelLockScreenPreviewScreen(
 	modifier: Modifier = Modifier,
 ) {
 	val view = LocalView.current
+
 	LaunchedEffect(alarmData != null) {
 		if (alarmData != null) {
 			view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)

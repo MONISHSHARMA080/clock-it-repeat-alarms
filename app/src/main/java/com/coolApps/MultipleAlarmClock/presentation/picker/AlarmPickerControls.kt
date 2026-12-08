@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 
+private val ACTION_BUTTON_HEIGHT = 56.dp
+
 @Composable
 internal fun AlarmPickerBottomBar(
 	uiState: AlarmPickerUiState,
@@ -128,20 +130,18 @@ internal fun ExpressiveAlarmTopBar(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun CancelAndDeleteButton(
+fun CancelAndDeleteButton(
 	isNewAlarm: Boolean,
 	onClick: () -> Unit,
 	modifier: Modifier = Modifier,
 	cancelLabel: String = stringResource(R.string.alarm_picker_cancel),
 ) {
-	val buttonHeight = 56.dp
-	val shapes = ButtonDefaults.shapesFor(buttonHeight)
 	if (!isNewAlarm) {
 		TextButton(
 			onClick = onClick,
-			shapes = shapes,
-			modifier = modifier.height(buttonHeight),
+			modifier = modifier.height(ACTION_BUTTON_HEIGHT),
 			contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
+			shapes = ButtonDefaults.shapesFor(ACTION_BUTTON_HEIGHT),
 			colors = ButtonDefaults.textButtonColors(
 				containerColor = colorScheme.errorContainer.copy(alpha = 0.45f),
 				contentColor = colorScheme.error,
@@ -155,9 +155,9 @@ internal fun CancelAndDeleteButton(
 	} else {
 		OutlinedButton(
 			onClick = onClick,
-			shapes = shapes,
-			modifier = modifier.height(buttonHeight),
+			modifier = modifier.height(ACTION_BUTTON_HEIGHT),
 			contentPadding = PaddingValues(horizontal = 28.dp, vertical = 0.dp),
+			shapes = ButtonDefaults.shapesFor(ACTION_BUTTON_HEIGHT),
 		) {
 			Text(
 				text = cancelLabel,
@@ -169,12 +169,11 @@ internal fun CancelAndDeleteButton(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun PrimaryActionButton(
+fun PrimaryActionButton(
 	uiState: AlarmPickerUiState,
 	onAction: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	val buttonHeight = 56.dp
 	val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 	val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
 
@@ -192,10 +191,10 @@ internal fun PrimaryActionButton(
 
 	Button(
 		onClick = onAction,
-		shapes = ButtonDefaults.shapesFor(buttonHeight),
 		colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor),
-		modifier = modifier.height(buttonHeight),
+		modifier = modifier.height(ACTION_BUTTON_HEIGHT),
 		contentPadding = PaddingValues(horizontal = 36.dp, vertical = 0.dp),
+		shapes = ButtonDefaults.shapesFor(ACTION_BUTTON_HEIGHT),
 	) {
 		AnimatedContent(
 			targetState = canSetAlarm,

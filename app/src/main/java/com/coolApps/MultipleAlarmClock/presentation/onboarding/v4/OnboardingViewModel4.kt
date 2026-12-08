@@ -157,7 +157,7 @@ class OnboardingViewModel4(
 		val stepProps = buildMap<String, Any> {
 			put("step", currentStep.stepName)
 			put("onboarding_flow", currentState.onboardingFlow.name)
-			put("has_alarm", currentState.savedAlarmId != null)
+			put("has_alarm", displayState.value.alarmData != null)
 			currentState.primaryStruggle?.let { put("primary_struggle", it.analyticsKey) }
 		}
 		analytics.captureEvent("onboarding_next_clicked", stepProps)
@@ -229,8 +229,12 @@ class OnboardingViewModel4(
 
 		analytics.captureEvent(event.eventName, event.eventParams)
 		when (event) {
-			is PaywallEvent.PurchaseCompleted -> TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-			is PaywallEvent.RestoreCompleted -> TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
+			is PaywallEvent.PurchaseCompleted -> {
+				TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
+			}
+			is PaywallEvent.RestoreCompleted -> {
+				TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
+			}
 			is PaywallEvent.PurchaseStarted,
 			PaywallEvent.PurchaseCancelled,
 			is PaywallEvent.PurchaseError,

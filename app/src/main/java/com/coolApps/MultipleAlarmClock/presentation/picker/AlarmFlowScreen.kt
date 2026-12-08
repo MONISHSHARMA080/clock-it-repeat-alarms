@@ -61,10 +61,12 @@ fun AlarmFlowScreen(
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
 	val viewModel = assistedMetroViewModel<AlarmPickerViewModel, AlarmPickerViewModel.Factory> { create(mode) }
+	val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 	val shouldShowInterstitialAds by viewModel.shouldShowInterstitialAds.collectAsStateWithLifecycle()
 	LaunchedEffect(shouldShowInterstitialAds, onAlarmSaveOverride) {
 		if (onAlarmSaveOverride == null && shouldShowInterstitialAds) viewModel.preloadSetAlarmAd()
 	}
+	AlarmFlowPaywallEffect(uiState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
 
 	val flowBackStack = rememberNavBackStack(AlarmFlowRoute.AlarmPicker)
 	val popFlow: () -> Unit = { flowBackStack.removeLastOrNull() }
@@ -74,7 +76,7 @@ fun AlarmFlowScreen(
 	val displayConfig = remember(isEditMode, mode, config) {
 		AlarmPickerDisplayConfig(isEditMode, (mode as? AlarmEditorMode.Edit)?.alarm?.id, config.shouldShowTopBar, config.cancelLabel)
 	}
-	val navigation = rememberAlarmPickerFlowNavigation(isEditMode, viewModel, flowBackStack, onCloseFlow, onShowPaywall, onAlarmSaveOverride)
+	val navigation = rememberAlarmPickerFlowNavigation(isEditMode, viewModel, flowBackStack, onCloseFlow, onAlarmSaveOverride)
 
 	NavDisplay(
 		backStack = flowBackStack,
@@ -92,19 +94,17 @@ fun AlarmFlowScreen(
 				val selected by viewModel.selectedAlarmSound.collectAsStateWithLifecycle()
 				val previewing by viewModel.previewingSound.collectAsStateWithLifecycle()
 				DisposableEffect(Unit) { onDispose { viewModel.stopPreview() } }
-				ListAlarmSoundScreen(vm = viewModel, previewingUri = previewing?.soundUri, selectedUri = selected?.soundUri, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, showTopBar = config.shouldShowTopBar, onShowPaywall = onShowPaywall)
+				ListAlarmSoundScreen(vm = viewModel, previewingUri = previewing?.soundUri, selectedUri = selected?.soundUri, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, showTopBar = config.shouldShowTopBar)
 			}
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
-				val pickerState by viewModel.uiState.collectAsStateWithLifecycle()
 				val lockedMissions by viewModel.lockedMissions.collectAsStateWithLifecycle()
-				MissionPaywallEffect(pickerState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
-				MissionCompletionEffect(isSelectionCompleted = pickerState.isMissionSelectionCompleted, onBack = popFlow, onConsumeComplete = viewModel::consumeMissionSelectionCompleted, onClearPending = viewModel::clearPendingMission)
+				MissionCompletionEffect(isSelectionCompleted = uiState.isMissionSelectionCompleted, onBack = popFlow, onConsumeComplete = viewModel::consumeMissionSelectionCompleted, onClearPending = viewModel::clearPendingMission)
 				AlarmMissionListScreen(
 					onBack = popFlow,
 					onTrackEvent = viewModel::captureEvent,
 					config = MissionPickerConfig(
-						initialMission = pickerState.alarmData.mission,
-						initialItemHuntTarget = pickerState.alarmData.itemHuntTarget,
+						initialMission = uiState.alarmData.mission,
+						initialItemHuntTarget = uiState.alarmData.itemHuntTarget,
 						shouldShowTopBar = config.shouldShowTopBar,
 						premiumMissions = lockedMissions,
 					),
@@ -136,7 +136,7 @@ private fun AlarmFlowSideEffects(
 }
 
 @Composable
-private fun MissionPaywallEffect(
+private fun AlarmFlowPaywallEffect(
 	paywallTriggerType: PaywallTriggerType?,
 	onShowPaywall: (PaywallTriggerType) -> Unit,
 	onConsumePaywallTrigger: () -> Unit,
@@ -204,12 +204,11 @@ private fun rememberAlarmPickerFlowNavigation(
 	viewModel: AlarmPickerViewModel,
 	flowBackStack: NavBackStack<NavKey>,
 	onCloseFlow: () -> Unit,
-	onShowPaywall: (PaywallTriggerType) -> Unit,
 	onAlarmSaveOverride: ((AlarmData) -> Unit)? = null,
 ): AlarmPickerNavigation {
 	val activity = LocalActivity.current
 	val resultBus = LocalResultEventBus.current
-	return remember(isEditMode, viewModel, flowBackStack, onCloseFlow, onShowPaywall, onAlarmSaveOverride, activity, resultBus) {
+	return remember(isEditMode, viewModel, flowBackStack, onCloseFlow, onAlarmSaveOverride, activity, resultBus) {
 		AlarmPickerNavigation(
 			onAlarmSaved = onAlarmSaveOverride ?: {
 				// Pop before showing the ad: onCloseFlow uses dropUnlessResumed and would drop pops fired while AdActivity is dismissing.
@@ -230,7 +229,6 @@ private fun rememberAlarmPickerFlowNavigation(
 					flowBackStack.add(AlarmFlowRoute.AlarmMissionListScreen)
 				}
 			},
-			onShowPaywall = onShowPaywall,
 		)
 	}
 }
