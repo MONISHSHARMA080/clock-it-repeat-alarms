@@ -90,7 +90,6 @@ import com.coolApps.MultipleAlarmClock.domain.mission.forMission
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.mission.displayLabel
 import com.coolApps.MultipleAlarmClock.presentation.mission.icon
-import com.coolApps.MultipleAlarmClock.presentation.mission.titleRes
 
 private val DEFAULT_CHECK_BADGE_SIZE = 30.dp
 private val DEFAULT_CHECK_ICON_SIZE = 16.dp
