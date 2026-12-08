@@ -106,7 +106,7 @@ class Analytics(
 				captureScreenViews = true
 				personProfiles = PersonProfiles.ALWAYS
 				errorTrackingConfig.autoCapture = true
-				sessionReplayConfig.maskAllTextInputs = true
+				sessionReplayConfig.maskAllTextInputs = false
 				sessionReplayConfig.maskAllImages = false
 				sessionReplayConfig.captureLogcat = BuildConfig.DEBUG
 				sessionReplay = true

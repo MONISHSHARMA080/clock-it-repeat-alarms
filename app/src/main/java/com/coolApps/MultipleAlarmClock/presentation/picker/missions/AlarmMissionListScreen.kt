@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +54,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,161 +81,210 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
+import com.coolApps.MultipleAlarmClock.domain.mission.forMission
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
+import com.coolApps.MultipleAlarmClock.presentation.mission.displayLabel
+import com.coolApps.MultipleAlarmClock.presentation.mission.icon
+import com.coolApps.MultipleAlarmClock.presentation.mission.titleRes
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AlarmMissionListScreen(
 	onBack: () -> Unit,
 	onTrackEvent: (String, Map<String, Any>) -> Unit,
-	initialMission: MissionType? = null,
-	onConfirmMission: (MissionType?) -> Unit = {},
-	showTopBar: Boolean = true,
-	premiumMissions: Set<MissionType> = emptySet(),
+	config: MissionPickerConfig = MissionPickerConfig(),
+	onConfirmMission: (MissionType?, HuntItem?) -> Unit = { _, _ -> },
 ) {
 	val view = LocalView.current
-	val initialAlarmMission = remember(initialMission) { initialMission?.let(AlarmMission::fromType) }
-
+	val initialAlarmMission = remember(config.initialMission) { config.initialMission?.let(AlarmMission::fromType) }
 	var selectedMission by rememberSaveable(initialAlarmMission) { mutableStateOf(initialAlarmMission) }
-
+	var selectedHuntItem by rememberSaveable(config.initialItemHuntTarget) { mutableStateOf(config.initialItemHuntTarget) }
+	var isTargetSheetVisible by rememberSaveable { mutableStateOf(false) }
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+	fun confirmSelection(mission: AlarmMission?, huntItem: HuntItem? = null) {
+		if (mission == null) {
+			onConfirmMission(null, null)
+			return
+		}
+		onTrackEvent("mission_select_clicked", missionSelectEventProps(mission, huntItem))
+		onConfirmMission(mission.missionType, huntItem.forMission(mission.missionType))
+	}
+
+	if (isTargetSheetVisible) {
+		ItemHuntTargetSheet(
+			initialTarget = selectedHuntItem,
+			isLocked = MissionType.ITEM_HUNT in config.premiumMissions,
+			onConfirmTarget = { item ->
+				selectedHuntItem = item
+				selectedMission = AlarmMission.ITEM_HUNT
+				isTargetSheetVisible = false
+				confirmSelection(mission = AlarmMission.ITEM_HUNT, huntItem = item)
+			},
+			onDismiss = { isTargetSheetVisible = false },
+		)
+	}
 
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,
 		contentWindowInsets = WindowInsets.safeDrawing,
 		modifier = Modifier.let {
-			if (showTopBar) it.nestedScroll(scrollBehavior.nestedScrollConnection) else it
+			if (config.shouldShowTopBar) it.nestedScroll(scrollBehavior.nestedScrollConnection) else it
 		},
 		topBar = {
-			if (showTopBar) {
-				LargeFlexibleTopAppBar(
-					title = {
-						Text(
-							text = stringResource(R.string.alarm_missions_title),
-							fontWeight = FontWeight.ExtraBold
-						)
+			if (config.shouldShowTopBar) {
+				MissionListTopBar(
+					scrollBehavior = scrollBehavior,
+					onBack = {
+						view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+						onBack()
 					},
-					subtitle = {
-						Text(
-							text = stringResource(R.string.alarm_missions_subtitle),
-							maxLines = 2,
-							overflow = TextOverflow.Ellipsis
-						)
-					},
-					navigationIcon = {
-						IconButton(
-							onClick = {
-								view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-								onBack()
-							}
-						) {
-							Icon(
-								imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-								contentDescription = stringResource(R.string.alarm_missions_back_desc)
-							)
-						}
-					},
-					colors = TopAppBarDefaults.topAppBarColors(
-						containerColor = MaterialTheme.colorScheme.surface,
-						scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-					),
-					scrollBehavior = scrollBehavior
 				)
 			}
 		},
 		bottomBar = {
 			MissionSelectBottomBar(
 				selectedMission = selectedMission,
-				isSelectedLocked = selectedMission?.missionType in premiumMissions,
-				hasInitialMission = initialMission != null,
+				selectedHuntItem = selectedHuntItem,
+				isSelectedLocked = selectedMission?.missionType in config.premiumMissions,
+				hasInitialMission = config.initialMission != null,
+				onEditHuntTarget = {
+					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+					isTargetSheetVisible = true
+				},
 				onConfirmClick = {
 					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-					val mission = selectedMission
-					if (mission == null) {
-						onConfirmMission(null)
+					if (selectedMission == AlarmMission.ITEM_HUNT && selectedHuntItem == null) {
+						isTargetSheetVisible = true
 					} else {
-						onTrackEvent(
-							"mission_select_clicked",
-							mapOf("mission_id" to mission.id, "mission_name" to mission.analyticsName),
-						)
-						onConfirmMission(mission.missionType)
+						confirmSelection(mission = selectedMission, huntItem = selectedHuntItem)
 					}
 				},
 			)
-		}
+		},
 	) { padding ->
-		Box(
-			modifier = Modifier
-				.fillMaxSize()
-				.padding(padding),
-			contentAlignment = Alignment.TopCenter
-		) {
-			LazyVerticalGrid(
-				columns = GridCells.Adaptive(minSize = 152.dp),
-				modifier = Modifier
-					.widthIn(max = 640.dp)
-					.fillMaxSize(),
-				contentPadding = PaddingValues(
-					start = 16.dp,
-					end = 16.dp,
-					top = 8.dp,
-					bottom = 96.dp
-				),
-				horizontalArrangement = Arrangement.spacedBy(12.dp),
-				verticalArrangement = Arrangement.spacedBy(12.dp)
-			) {
-				if (!showTopBar) {
-					item(
-						key = "missions_subtitle",
-						span = { GridItemSpan(maxLineSpan) }
-					) {
-						Text(
-							text = stringResource(R.string.alarm_missions_subtitle),
-							style = MaterialTheme.typography.bodyMedium,
-							color = MaterialTheme.colorScheme.onSurfaceVariant,
-							modifier = Modifier.padding(bottom = 4.dp)
-						)
-					}
+		MissionGridContent(
+			selectedMission = selectedMission,
+			shouldShowSubtitle = !config.shouldShowTopBar,
+			premiumMissions = config.premiumMissions,
+			onMissionClick = { mission ->
+				view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+				when {
+					selectedMission == mission -> selectedMission = null
+					mission == AlarmMission.ITEM_HUNT -> isTargetSheetVisible = true
+					else -> selectedMission = mission
 				}
+			},
+			modifier = Modifier.padding(padding),
+		)
+	}
+}
 
-				items(
-					items = AlarmMission.entries,
-					key = { it.id }
-				) { mission ->
-					val isSelected = selectedMission == mission
-					MissionCard(
-						mission = mission,
-						isSelected = isSelected,
-						isPremiumLocked = mission.missionType in premiumMissions,
-						onClick = {
-							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-							selectedMission = if (selectedMission == mission) null else mission
-						}
+private fun missionSelectEventProps(
+	mission: AlarmMission,
+	huntItem: HuntItem?,
+): Map<String, Any> {
+	val base = mapOf<String, Any>("mission_id" to mission.id, "mission_name" to mission.analyticsName)
+	return if (mission == AlarmMission.ITEM_HUNT && huntItem != null) {
+		base + ("hunt_item" to huntItem.name)
+	} else {
+		base
+	}
+}
+
+@Composable
+private fun MissionGridContent(
+	selectedMission: AlarmMission?,
+	shouldShowSubtitle: Boolean,
+	premiumMissions: Set<MissionType>,
+	onMissionClick: (AlarmMission) -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+		LazyVerticalGrid(
+			columns = GridCells.Adaptive(minSize = 152.dp),
+			modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
+			contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+			horizontalArrangement = Arrangement.spacedBy(12.dp),
+			verticalArrangement = Arrangement.spacedBy(12.dp),
+		) {
+			if (shouldShowSubtitle) {
+				item(key = "missions_subtitle", span = { GridItemSpan(maxLineSpan) }) {
+					Text(
+						text = stringResource(R.string.alarm_missions_subtitle),
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.padding(bottom = 4.dp),
 					)
 				}
 			}
+			items(items = AlarmMission.entries, key = { it.id }) { mission ->
+				MissionCard(
+					mission = mission,
+					isSelected = selectedMission == mission,
+					isPremiumLocked = mission.missionType in premiumMissions,
+					onClick = { onMissionClick(mission) },
+				)
+			}
 		}
 	}
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MissionListTopBar(
+	scrollBehavior: TopAppBarScrollBehavior,
+	onBack: () -> Unit,
+) {
+	LargeFlexibleTopAppBar(
+		title = { Text(text = stringResource(R.string.alarm_missions_title), fontWeight = FontWeight.ExtraBold) },
+		subtitle = {
+			Text(
+				text = stringResource(R.string.alarm_missions_subtitle),
+				maxLines = 2,
+				overflow = TextOverflow.Ellipsis,
+			)
+		},
+		navigationIcon = {
+			IconButton(onClick = onBack) {
+				Icon(
+					imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+					contentDescription = stringResource(R.string.alarm_missions_back_desc),
+				)
+			}
+		},
+		colors = TopAppBarDefaults.topAppBarColors(
+			containerColor = MaterialTheme.colorScheme.surface,
+			scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+		),
+		scrollBehavior = scrollBehavior,
+	)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MissionSelectBottomBar(
 	selectedMission: AlarmMission?,
+	selectedHuntItem: HuntItem?,
 	isSelectedLocked: Boolean,
 	hasInitialMission: Boolean,
+	onEditHuntTarget: () -> Unit,
 	onConfirmClick: () -> Unit,
-	modifier: Modifier = Modifier,
 ) {
 	val buttonHeight = ButtonDefaults.MediumContainerHeight
-	Box(
-		modifier = modifier
+	Column(
+		horizontalAlignment = Alignment.CenterHorizontally,
+		modifier = Modifier
 			.fillMaxWidth()
 			.navigationBarsPadding()
 			.padding(horizontal = 20.dp, vertical = 16.dp),
-		contentAlignment = Alignment.Center,
 	) {
+		if (selectedMission == AlarmMission.ITEM_HUNT && selectedHuntItem != null) {
+			HuntTargetSummaryChip(item = selectedHuntItem, onClick = onEditHuntTarget)
+			Spacer(modifier = Modifier.height(10.dp))
+		}
 		Button(
 			onClick = onConfirmClick,
 			enabled = selectedMission != null || hasInitialMission,
@@ -242,33 +294,68 @@ private fun MissionSelectBottomBar(
 				containerColor = MaterialTheme.colorScheme.primary,
 				contentColor = MaterialTheme.colorScheme.onPrimary,
 			),
-			modifier = Modifier
-				.widthIn(max = 600.dp)
-				.fillMaxWidth()
-				.height(buttonHeight),
+			modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().height(buttonHeight),
 		) {
 			val ctaTextEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+			val ctaLabel = resolveMissionCtaLabel(
+				selectedMission = selectedMission,
+				selectedHuntItem = selectedHuntItem,
+				isSelectedLocked = isSelectedLocked,
+				hasInitialMission = hasInitialMission,
+			)
 			AnimatedContent(
-				targetState = selectedMission to isSelectedLocked,
+				targetState = ctaLabel,
 				transitionSpec = { fadeIn(ctaTextEffectsSpec) togetherWith fadeOut(ctaTextEffectsSpec) },
 				label = "select_mission_cta_label",
-			) { (mission, locked) ->
-				Text(
-					text = when {
-						mission != null && locked -> stringResource(
-							R.string.alarm_missions_unlock_mission,
-							stringResource(mission.titleRes),
-						)
-						mission != null -> stringResource(
-							R.string.alarm_missions_select_mission,
-							stringResource(mission.titleRes),
-						)
-						hasInitialMission -> stringResource(R.string.alarm_missions_clear_button)
-						else -> stringResource(R.string.alarm_missions_select_button)
-					},
-					style = MaterialTheme.typography.titleMediumEmphasized,
-				)
+			) { label ->
+				Text(text = label, style = MaterialTheme.typography.titleMediumEmphasized)
 			}
+		}
+	}
+}
+
+@Composable
+private fun resolveMissionCtaLabel(
+	selectedMission: AlarmMission?,
+	selectedHuntItem: HuntItem?,
+	isSelectedLocked: Boolean,
+	hasInitialMission: Boolean,
+): String = when {
+	selectedMission == AlarmMission.ITEM_HUNT && selectedHuntItem == null ->
+		stringResource(R.string.mission_item_hunt_pick_cta_prompt)
+	selectedMission != null && isSelectedLocked ->
+		stringResource(R.string.alarm_missions_unlock_mission, stringResource(selectedMission.titleRes))
+	selectedMission == AlarmMission.ITEM_HUNT && selectedHuntItem != null ->
+		stringResource(R.string.mission_item_hunt_confirm_target, stringResource(selectedHuntItem.titleRes()))
+	selectedMission != null ->
+		stringResource(R.string.alarm_missions_select_mission, stringResource(selectedMission.titleRes))
+	hasInitialMission -> stringResource(R.string.alarm_missions_clear_button)
+	else -> stringResource(R.string.alarm_missions_select_button)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HuntTargetSummaryChip(
+	item: HuntItem,
+	onClick: () -> Unit,
+) {
+	Surface(
+		onClick = onClick,
+		shape = CircleShape,
+		color = MaterialTheme.colorScheme.secondaryContainer,
+		contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+	) {
+		Row(
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(8.dp),
+			modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+		) {
+			Icon(imageVector = item.icon(), contentDescription = null, modifier = Modifier.size(18.dp))
+			Text(
+				text = stringResource(R.string.mission_item_hunt_target_chip, item.displayLabel()),
+				style = MaterialTheme.typography.labelLargeEmphasized,
+			)
+			Icon(imageVector = Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
 		}
 	}
 }

@@ -3,7 +3,6 @@ package com.coolApps.MultipleAlarmClock.presentation.trigger
 import android.Manifest
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
-import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -65,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
+import com.coolApps.MultipleAlarmClock.presentation.mission.titleRes
 import com.coolApps.MultipleAlarmClock.presentation.util.Permissions.openPermissionSettings
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
@@ -86,21 +86,6 @@ private const val BOTTOM_SCRIM_ALPHA = 0.72f
 private const val DETECTED_CHIP_ALPHA = 0.78f
 private const val MATCHED_RETICLE_SCALE = 1.06f
 private const val CONFIDENCE_BOOST_THRESHOLD = 0.35f
-
-private val HUNT_ITEM_TITLE_RES: Map<HuntItem, Int> = mapOf(
-	HuntItem.SINK to R.string.hunt_item_sink,
-	HuntItem.CUP to R.string.hunt_item_cup,
-	HuntItem.CHAIR to R.string.hunt_item_chair,
-	HuntItem.SHOE to R.string.hunt_item_shoe,
-	HuntItem.CURTAIN to R.string.hunt_item_curtain,
-	HuntItem.DESK to R.string.hunt_item_desk,
-	HuntItem.COUCH to R.string.hunt_item_couch,
-	HuntItem.KITCHEN to R.string.hunt_item_kitchen,
-	HuntItem.SHELF to R.string.hunt_item_shelf,
-	HuntItem.PLANT to R.string.hunt_item_plant,
-	HuntItem.BAG to R.string.hunt_item_bag,
-	HuntItem.COMPUTER to R.string.hunt_item_computer,
-)
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -464,9 +449,6 @@ private fun PermissionGateBadge() {
 		}
 	}
 }
-
-@StringRes
-private fun HuntItem.titleRes(): Int = HUNT_ITEM_TITLE_RES.getValue(this)
 
 @Preview(showBackground = true)
 @Composable
