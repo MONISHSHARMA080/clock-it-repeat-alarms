@@ -23,8 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.minutes
@@ -66,17 +64,20 @@ class AdManager(
 	private var isLoadingInterstitial = false
 
 	init {
-		shouldShowInterstitialAds
-			.onEach { if (!it) clearCachedInterstitial() }
-			.launchIn(scope)
+		scope.launch(mainDispatcher) {
+			shouldShowInterstitialAds.collect { shouldShow ->
+				if (!shouldShow) clearCachedInterstitial()
+			}
+		}
 	}
 
 	fun preloadSetAlarmInterstitial() {
-		if (!shouldShowInterstitialAds.value || isLoadingInterstitial || hasFreshInterstitial() || !Purchases.isConfigured) return
-		clearCachedInterstitial()
-		isLoadingInterstitial = true
-
 		scope.launch(mainDispatcher) {
+			if (!shouldShowInterstitialAds.value || isLoadingInterstitial || hasFreshInterstitial() || !Purchases.isConfigured) {
+				return@launch
+			}
+			clearCachedInterstitial()
+			isLoadingInterstitial = true
 			try {
 				val request = AdRequest.Builder(BuildConfig.ADMOB_INTERSTITIAL_SET_ALARM_AD_UNIT_ID).build()
 				when (val result = Purchases.sharedInstance.adTracker.loadAndTrackInterstitialAd(request, PLACEMENT_SET_ALARM)) {
@@ -149,7 +150,7 @@ class AdManager(
 					)
 					complete()
 				}
-			}
+			},
 		)
 		ad.show(activity)
 	}

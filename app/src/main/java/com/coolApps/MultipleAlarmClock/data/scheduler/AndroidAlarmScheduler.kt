@@ -10,7 +10,6 @@ import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.domain.model.AlarmControllerErrorSet
 import com.coolApps.MultipleAlarmClock.domain.model.CancelAlarmError
-import com.coolApps.MultipleAlarmClock.domain.model.GetPendingIntentForAlarmError
 import com.coolApps.MultipleAlarmClock.domain.model.ScheduleAlarmError
 import com.coolApps.MultipleAlarmClock.domain.scheduler.AlarmScheduler
 import com.coolApps.MultipleAlarmClock.presentation.trigger.AlarmActivityIntentData
@@ -42,7 +41,7 @@ class AndroidAlarmScheduler(
 		triggerTimeMillis: Long,
 	): Result<Unit, ScheduleAlarmError> {
 		return Result.runCatching(
-			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
+			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) },
 		) {
 			val validationError = validateScheduleInput(
 				alarm = alarm,
@@ -56,9 +55,6 @@ class AndroidAlarmScheduler(
 				receiverClass = AlarmReceiver::class.java,
 				alarmTriggerTime = triggerTimeMillis,
 				alarmData = alarm,
-			).fold(
-				onSuccess = { it },
-				onError = { failure -> return Result.Failure(failure) }
 			)
 			val alarmClockInfo = AlarmManager.AlarmClockInfo(
 				triggerTimeMillis,
@@ -76,13 +72,13 @@ class AndroidAlarmScheduler(
 		val validation = alarm.validate(nowEpochMillis)
 		return when {
 			validation != AlarmDataValidationResult.Success -> AlarmControllerErrorSet.ValidationFailed(
-				internalErrorMessage = "AlarmData validation failed, and res:$validation"
+				internalErrorMessage = "AlarmData validation failed, and res:$validation",
 			)
 			triggerTimeMillis <= nowEpochMillis -> AlarmControllerErrorSet.ValidationFailed(
-				internalErrorMessage = "Trigger time $triggerTimeMillis must be in the future ahead of now $nowEpochMillis"
+				internalErrorMessage = "Trigger time $triggerTimeMillis must be in the future ahead of now $nowEpochMillis",
 			)
 			!alarmManager.canScheduleExactAlarms() -> AlarmControllerErrorSet.ValidationFailed(
-				internalErrorMessage = "Exact alarm scheduling permission is not granted"
+				internalErrorMessage = "Exact alarm scheduling permission is not granted",
 			)
 			else -> null
 		}
@@ -90,7 +86,7 @@ class AndroidAlarmScheduler(
 
 	override fun cancel(alarm: AlarmData): Result<Unit, CancelAlarmError> {
 		return Result.runCatching(
-			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
+			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) },
 		) {
 			val infoIntent = Intent(ALARM_ACTION).setClass(context, AlarmInfoNotification::class.java)
 			cancelPendingIntentReceiver(infoIntent, alarm.id)
@@ -104,35 +100,31 @@ class AndroidAlarmScheduler(
 		receiverClass: Class<out BroadcastReceiver>,
 		alarmTriggerTime: Long,
 		alarmData: AlarmData,
-	): Result<PendingIntentCreated, GetPendingIntentForAlarmError> {
-		return Result.runCatching(
-			{ exception -> AlarmControllerErrorSet.Unknown(internalErrorMessage = exception.toString()) }
-		) {
-			val intent = intentAsAlarmActionData(
-				alarmData = alarmData,
-				alarmTriggerTime = alarmTriggerTime,
-				receiverClass = receiverClass,
-			)
-			val pendingIntentForAlarm = PendingIntent.getBroadcast(
-				context,
-				alarmData.id,
-				intent,
-				PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-			)
-			val intentForAlarmMetaData = Intent(intent).apply {
-				setClass(context, AlarmInfoNotification::class.java)
-			}
-			val pendingIntentForAlarmInfo = PendingIntent.getBroadcast(
-				context,
-				alarmData.id,
-				intentForAlarmMetaData,
-				PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-			)
-			PendingIntentCreated(
-				infoPendingIntent = pendingIntentForAlarmInfo,
-				alarmPendingIntent = pendingIntentForAlarm,
-			)
+	): PendingIntentCreated {
+		val intent = intentAsAlarmActionData(
+			alarmData = alarmData,
+			alarmTriggerTime = alarmTriggerTime,
+			receiverClass = receiverClass,
+		)
+		val pendingIntentForAlarm = PendingIntent.getBroadcast(
+			context,
+			alarmData.id,
+			intent,
+			PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+		)
+		val intentForAlarmMetaData = Intent(intent).apply {
+			setClass(context, AlarmInfoNotification::class.java)
 		}
+		val pendingIntentForAlarmInfo = PendingIntent.getBroadcast(
+			context,
+			alarmData.id,
+			intentForAlarmMetaData,
+			PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+		)
+		return PendingIntentCreated(
+			infoPendingIntent = pendingIntentForAlarmInfo,
+			alarmPendingIntent = pendingIntentForAlarm,
+		)
 	}
 
 	private fun cancelPendingIntentReceiver(baseIntent: Intent, intentRequestCode: Int) {

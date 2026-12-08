@@ -5,8 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -14,7 +12,6 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.presentation.trigger.AlarmActivity
 import com.coolApps.MultipleAlarmClock.presentation.trigger.AlarmActivityIntentData
 import com.coolApps.MultipleAlarmClock.util.NotificationChannelType
-import kotlin.random.Random
 
 private const val REPOST_REQUEST_CODE = 1002
 internal const val EXTRA_ALARM_INTENT_DATA = "intentData"
@@ -102,14 +99,4 @@ private fun attachAlarmNotificationActions(
 	)
 	builder.addAction(android.R.drawable.ic_delete, "Dismiss", dismissPendingIntent)
 	builder.setDeleteIntent(dismissPendingIntent)
-}
-
-internal fun getRandomAlarmUri(context: Context): Uri {
-	val ringtoneManager = RingtoneManager(context).apply {
-		setType(RingtoneManager.TYPE_ALARM)
-	}
-	val randomUri = ringtoneManager.cursor?.use { cursor ->
-		if (cursor.count > 0) ringtoneManager.getRingtoneUri(Random.nextInt(cursor.count)) else null
-	}
-	return randomUri ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
 }

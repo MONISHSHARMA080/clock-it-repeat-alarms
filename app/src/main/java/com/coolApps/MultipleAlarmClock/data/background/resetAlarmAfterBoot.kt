@@ -47,14 +47,14 @@ class ResetAlarmAfterBoot(
 		analytics.captureEvent(
 			"resetting Alarm after boot or app update",
 			mapOf(
-				"enabledAlarms" to enabledAlarms.toString(),
-				"allAlarmsInDb" to allAlarmsInDb.toString(),
+				"enabledAlarmCount" to enabledAlarms.size,
+				"totalAlarmCount" to allAlarmsInDb.size,
 				"isPackageReplaced" to inputData.getBoolean("isPackageReplaced", false),
 				"isBootCompleted" to inputData.getBoolean("isBootCompleted", false),
 				"isTimeChanged" to inputData.getBoolean("isTimeChanged", false),
 				"isTimezoneChanged" to inputData.getBoolean("isTimezoneChanged", false),
 				"class" to "ResetAlarmAfterBoot",
-			)
+			),
 		)
 
 		val isFinalAttempt = runAttemptCount >= MAX_RETRIES
@@ -72,7 +72,7 @@ class ResetAlarmAfterBoot(
 				onSuccess = {},
 				onError = { error ->
 					errorHandler.handleError(ResultsCustom.Failure(error))
-				}
+				},
 			)
 		}
 
@@ -86,14 +86,13 @@ class ResetAlarmAfterBoot(
 	}
 
 	private suspend fun rescheduleTrialReminderIfNeeded() {
+		if (!Purchases.isConfigured) return
 		try {
 			val customerInfo = Purchases.sharedInstance.awaitCustomerInfo()
 			TrialReminderScheduler.scheduleIfOnTrial(applicationContext, customerInfo)
 		} catch (e: CancellationException) {
 			throw e
 		} catch (e: PurchasesException) {
-			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
-		} catch (e: UninitializedPropertyAccessException) {
 			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
 		} catch (e: IllegalStateException) {
 			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
