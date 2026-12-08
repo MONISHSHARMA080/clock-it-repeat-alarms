@@ -1,7 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.navigation
 
 import androidx.navigation3.runtime.NavKey
-import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingStartVariant
 import kotlinx.serialization.Serializable
 
@@ -30,7 +29,7 @@ sealed interface Screen : NavKey {
 
 	@Serializable
 	data class AlarmEditRoute(
-		val alarmData: AlarmData
+		val alarmId: Int,
 	) : Screen {
 		override val screenName = "AlarmEditRoute"
 	}

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
@@ -211,7 +212,7 @@ fun NavigationStack(
 						val onNavigateToEdit = remember(lifecycleOwner, backStack) {
 							{ alarm: AlarmData ->
 								if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-									backStack.add(Screen.AlarmEditRoute(alarm))
+									backStack.add(Screen.AlarmEditRoute(alarm.id))
 								}
 							}
 						}
@@ -240,13 +241,26 @@ fun NavigationStack(
 						},
 					) { key ->
 						val onClose = dropUnlessResumed { popBackStack() }
-						AlarmFlowScreen(
-							mode = AlarmEditorMode.Edit(key.alarmData),
-							onCloseFlow = onClose,
-							onShowPaywall = showPaywall,
-							sharedTransitionScope = sharedTransitionScope,
-							animatedVisibilityScope = LocalNavAnimatedContentScope.current,
-						)
+						var isLoaded by remember(key.alarmId) { mutableStateOf(false) }
+						val alarm by produceState<AlarmData?>(initialValue = null, key1 = key.alarmId) {
+							value = navViewModel.getAlarmById(key.alarmId)
+							isLoaded = true
+						}
+						LaunchedEffect(isLoaded, alarm) {
+							if (isLoaded && alarm == null) {
+								popBackStack()
+							}
+						}
+						val loadedAlarm = alarm
+						if (loadedAlarm != null) {
+							AlarmFlowScreen(
+								mode = AlarmEditorMode.Edit(loadedAlarm),
+								onCloseFlow = onClose,
+								onShowPaywall = showPaywall,
+								sharedTransitionScope = sharedTransitionScope,
+								animatedVisibilityScope = LocalNavAnimatedContentScope.current,
+							)
+						}
 					}
 
 					entry<Screen.AlarmCreateRoute> {
