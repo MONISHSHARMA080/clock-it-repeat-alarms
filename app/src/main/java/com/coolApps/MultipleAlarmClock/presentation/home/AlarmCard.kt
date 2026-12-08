@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewFontScale
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardActiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardInactiveCorner
@@ -149,7 +150,7 @@ fun AlarmCard(
 		backgroundContent = {
 			val direction = dismissState.dismissDirection
 			val alignment = if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
-			val rawOffset = runCatching { dismissState.requireOffset() }.getOrDefault(0f)
+			val rawOffset = try { dismissState.requireOffset() } catch (e: IllegalStateException) { logD("Swipe offset unavailable: ${e.message.orEmpty()}"); 0f }
 			val chipWidth = with(currentDensity) { abs(rawOffset).toDp() }
 
 			Box(

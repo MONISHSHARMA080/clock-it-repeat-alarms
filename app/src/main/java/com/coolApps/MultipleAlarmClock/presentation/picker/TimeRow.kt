@@ -7,14 +7,11 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -36,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -81,7 +80,6 @@ fun TimeRow(
 	uiState: AlarmPickerUiState,
 	onStartTimeChange: (hour: Int, minute: Int) -> Unit,
 	onEndTimeChange: (hour: Int, minute: Int) -> Unit,
-	onDisabledTimeSelected: () -> Unit,
 	modifier: Modifier = Modifier,
 	sharedTransitionScope: SharedTransitionScope? = null,
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -118,7 +116,6 @@ fun TimeRow(
 				titleSpacing = titleSpacing,
 				fullTimeFormatter = fullTimeFormatter,
 			),
-			onDisabledTimeSelect = onDisabledTimeSelected,
 			onDismiss = { activeDialog = null },
 			onConfirm = { hour, minute ->
 				if (target == TimeRowModels.PickerTarget.End) onEndTimeChange(hour, minute) else onStartTimeChange(hour, minute)
@@ -201,7 +198,6 @@ private object TimeRowModels {
 		val initialTime: LocalTime,
 		val is24Hour: Boolean,
 		val titleSpacing: Dp,
-		val minTime: LocalTime?,
 		val invalidErrorMessage: String?,
 	)
 }
@@ -320,18 +316,12 @@ private fun TimeRowErrorBanner(errorMessage: String?) {
 @Composable
 private fun ActiveTimePickerDialog(
 	state: TimeRowModels.ActivePickerState,
-	onDisabledTimeSelect: () -> Unit,
 	onDismiss: () -> Unit,
 	onConfirm: (hour: Int, minute: Int) -> Unit,
 ) {
 	val isEnd = state.target == TimeRowModels.PickerTarget.End
 	val startFormatted = remember(state.startLocalTime, state.fullTimeFormatter) {
 		state.startLocalTime.format(state.fullTimeFormatter)
-	}
-	val minTime = if (isEnd) {
-		state.startLocalTime.takeIf { it.hour == 23 && it.minute == 59 } ?: state.startLocalTime.plusMinutes(1)
-	} else {
-		null
 	}
 	AlarmTimePickerDialog(
 		config = TimeRowModels.DialogConfig(
@@ -341,7 +331,6 @@ private fun ActiveTimePickerDialog(
 			initialTime = if (isEnd) state.endLocalTime else state.startLocalTime,
 			is24Hour = state.is24Hour,
 			titleSpacing = state.titleSpacing,
-			minTime = minTime,
 			invalidErrorMessage = if (isEnd) {
 				stringResource(R.string.alarm_error_fix_alarm_time, startFormatted)
 			} else {
@@ -349,7 +338,6 @@ private fun ActiveTimePickerDialog(
 			},
 		),
 		isTimeInvalid = { hour, minute -> isEnd && !LocalTime.of(hour, minute).isAfter(state.startLocalTime) },
-		onDisabledTimeSelect = if (isEnd) onDisabledTimeSelect else null,
 		onDismiss = onDismiss,
 		onConfirm = onConfirm,
 	)
@@ -424,7 +412,6 @@ private fun TimeSlotButton(
 private fun AlarmTimePickerDialog(
 	config: TimeRowModels.DialogConfig,
 	isTimeInvalid: (hour: Int, minute: Int) -> Boolean,
-	onDisabledTimeSelect: (() -> Unit)?,
 	onDismiss: () -> Unit,
 	onConfirm: (hour: Int, minute: Int) -> Unit,
 ) {
@@ -440,12 +427,23 @@ private fun AlarmTimePickerDialog(
 		shape = RoundedCornerShape(32.dp),
 		containerColor = colorScheme.surfaceContainerHigh,
 		confirmButton = {
-			DialogConfirmButton(
+			TimePickerConfirmButton(
 				enabled = !isCandidateInvalid,
 				onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
 			)
 		},
-		dismissButton = { DialogDismissButton(onClick = onDismiss) },
+		dismissButton = {
+			FilledTonalButton(
+				onClick = onDismiss,
+				shapes = ButtonDefaults.shapesFor(40.dp),
+				contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+			) {
+				Text(
+					text = stringResource(R.string.alarm_picker_cancel),
+					style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+				)
+			}
+		},
 		title = {
 			AlarmTimePickerTitle(
 				title = config.title,
@@ -461,61 +459,27 @@ private fun AlarmTimePickerDialog(
 			if (isFirstRun) {
 				isFirstRun = false
 			} else {
-				view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+				view.performHapticFeedback(
+					if (isCandidateInvalid) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.CLOCK_TICK,
+				)
 			}
 		}
-		TimePicker(
-			state = timePickerState,
-			minHour = config.minTime?.hour,
-			minMinute = config.minTime?.minute,
-			onDisabledTimeSelected = onDisabledTimeSelect,
-		)
+		TimePicker(state = timePickerState)
 	}
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DialogConfirmButton(enabled: Boolean, onClick: () -> Unit) {
-	val interaction = remember { MutableInteractionSource() }
-	val isPressed by interaction.collectIsPressedAsState()
-	val corner by animateDpAsState(
-		targetValue = if (isPressed) 12.dp else 20.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "time_picker_confirm_corner",
-	)
+private fun TimePickerConfirmButton(enabled: Boolean, onClick: () -> Unit) {
 	Button(
 		onClick = onClick,
 		enabled = enabled,
-		interactionSource = interaction,
-		shape = RoundedCornerShape(corner),
+		shapes = ButtonDefaults.shapesFor(40.dp),
 		contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
 	) {
 		Text(
 			text = stringResource(R.string.alarm_picker_ok),
 			style = typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-		)
-	}
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun DialogDismissButton(onClick: () -> Unit) {
-	val interaction = remember { MutableInteractionSource() }
-	val isPressed by interaction.collectIsPressedAsState()
-	val corner by animateDpAsState(
-		targetValue = if (isPressed) 12.dp else 20.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "time_picker_dismiss_corner",
-	)
-	FilledTonalButton(
-		onClick = onClick,
-		interactionSource = interaction,
-		shape = RoundedCornerShape(corner),
-		contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-	) {
-		Text(
-			text = stringResource(R.string.alarm_picker_cancel),
-			style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
 		)
 	}
 }

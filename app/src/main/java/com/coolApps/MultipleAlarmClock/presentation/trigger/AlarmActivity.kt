@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
@@ -192,7 +193,15 @@ class AlarmActivity(
 			action = AlarmService.ACTION_DISMISS_ALARM
 			putExtra(EXTRA_INTENT_DATA, intentData)
 		}
-		startService(dismissIntent)
+		try {
+			startService(dismissIntent)
+		} catch (e: IllegalStateException) {
+			logD("Unable to deliver dismiss to AlarmService: ${e.message.orEmpty()}")
+			finishAndRemoveTask()
+		} catch (e: SecurityException) {
+			logD("Unable to deliver dismiss to AlarmService: ${e.message.orEmpty()}")
+			finishAndRemoveTask()
+		}
 	}
 
 	internal data class RingingActions(
