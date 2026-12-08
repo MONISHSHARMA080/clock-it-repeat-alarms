@@ -106,9 +106,6 @@ class Analytics(
 		_featureFlagsData.value = flags
 	}
 
-	fun getEngagementConfig(): EngagementConfig =
-		featureFlagLoader.getEngagementConfig(isEnabled)
-
 	fun captureEvent(event: String, properties: Map<String, Any>) {
 		if (!isEnabled) return
 		PostHog.capture(

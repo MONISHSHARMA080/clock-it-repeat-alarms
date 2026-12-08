@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,22 +121,29 @@ internal fun RepeatAlarmCard() {
 }
 
 @Composable
-internal fun RepeatAlarmDemoCard(modifier: Modifier = Modifier) {
+internal fun RepeatAlarmDemoCard(
+	modifier: Modifier = Modifier,
+	onAlarmDismiss: () -> Unit = {},
+) {
 	Column(
 		modifier = modifier,
+		horizontalAlignment = Alignment.CenterHorizontally,
 		verticalArrangement = Arrangement.spacedBy(14.dp),
 	) {
 		RepeatAlarmCard()
-		RingingAlarmStack()
+		RingingAlarmStack(
+			onAlarmDismiss = { onAlarmDismiss() },
+		)
 	}
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun RingingAlarmStack(
-	onAlarmDismissed: (Int) -> Unit = {},
+	onAlarmDismiss: (Int) -> Unit = {},
 	modifier: Modifier = Modifier,
 ) {
+	val latestOnAlarmDismiss by rememberUpdatedState(onAlarmDismiss)
 	val stackPos = remember { Animatable(0f) } // continuous position in the stack
 	val swipe = remember { Animatable(0f) }    // front card's swipe, in card widths
 	val press = remember { Animatable(0f) }    // Stop pill press
@@ -166,7 +174,7 @@ internal fun RingingAlarmStack(
 			}
 			// 4. hand over to the next card
 			front++
-			onAlarmDismissed(front - 1)
+			latestOnAlarmDismiss(front - 1)
 			swipe.snapTo(0f)
 			press.snapTo(0f)
 			delay(1800.milliseconds)

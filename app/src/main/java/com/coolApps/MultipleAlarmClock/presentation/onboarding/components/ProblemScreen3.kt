@@ -108,18 +108,12 @@ fun ProblemScreen3(
 					enter = enterReveal,
 					modifier = Modifier.widthIn(max = 480.dp),
 				) {
-					Column(
+					RepeatAlarmDemoCard(
 						modifier = Modifier.fillMaxWidth(),
-						horizontalAlignment = Alignment.CenterHorizontally,
-						verticalArrangement = Arrangement.spacedBy(14.dp),
-					) {
-						RepeatAlarmCard()
-						RingingAlarmStack(
-							onAlarmDismissed = {
-								view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-							},
-						)
-					}
+						onAlarmDismiss = {
+							view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+						},
+					)
 				}
 			}
 		}

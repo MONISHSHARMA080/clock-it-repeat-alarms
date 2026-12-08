@@ -31,6 +31,7 @@ import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.presentation.navigation.AlarmFlowRoute
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavTransitions
+import com.coolApps.MultipleAlarmClock.presentation.picker.listAlarmRingtone.AlarmSoundListState
 import com.coolApps.MultipleAlarmClock.presentation.picker.listAlarmRingtone.ListAlarmSoundScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.AlarmMissionListScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.MissionPickerConfig
@@ -91,10 +92,15 @@ fun AlarmFlowScreen(
 				AlarmPickerScreen(viewModel, navigation, displayConfig, sharedTransitionScope = sharedTransitionScope, animatedVisibilityScope = animatedVisibilityScope)
 			}
 			entry<AlarmFlowRoute.AlarmSoundListScreen> {
+				val sounds by viewModel.listOfAlarms.collectAsStateWithLifecycle()
 				val selected by viewModel.selectedAlarmSound.collectAsStateWithLifecycle()
 				val previewing by viewModel.previewingSound.collectAsStateWithLifecycle()
+				val isPreviewingRandom by viewModel.previewingRandom.collectAsStateWithLifecycle()
 				DisposableEffect(Unit) { onDispose { viewModel.stopPreview() } }
-				ListAlarmSoundScreen(vm = viewModel, previewingUri = previewing?.soundUri, selectedUri = selected?.soundUri, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, showTopBar = config.shouldShowTopBar)
+				ListAlarmSoundScreen(
+					state = AlarmSoundListState(sounds = sounds, selectedSound = selected, previewingUri = previewing?.soundUri, isPreviewingRandom = isPreviewingRandom, isSelectionCompleted = uiState.soundSelectionCompletedGoBack),
+					onPreviewSound = viewModel::previewSound, onConsumeSelectionComplete = viewModel::consumeSoundSelectionCompleted, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, showTopBar = config.shouldShowTopBar,
+				)
 			}
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
 				val lockedMissions by viewModel.lockedMissions.collectAsStateWithLifecycle()

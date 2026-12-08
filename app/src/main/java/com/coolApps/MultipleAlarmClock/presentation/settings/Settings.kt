@@ -364,7 +364,7 @@ fun SettingsScreen(
 							SettingsListItem(
 								icon = Icons.Outlined.Info,
 								title = stringResource(R.string.about_version_title),
-								subtitle = appVersion,
+								subtitle = null,
 								onClick = null,
 								trailing = {
 									Surface(
@@ -396,7 +396,7 @@ fun SettingsScreen(
 private fun SettingsListItem(
 	icon: ImageVector,
 	title: String,
-	subtitle: String,
+	subtitle: String?,
 	onClick: (() -> Unit)?,
 	trailing: @Composable (() -> Unit)? = null,
 	emphasized: Boolean = false,
@@ -519,13 +519,15 @@ private fun SettingsListItem(
 					fontWeight = if (emphasized) FontWeight.ExtraBold else FontWeight.Bold,
 				)
 
-				Spacer(modifier = Modifier.height(3.dp))
+				if (subtitle != null) {
+					Spacer(modifier = Modifier.height(3.dp))
 
-				Text(
-					text = subtitle,
-					style = MaterialTheme.typography.bodyMedium,
-					color = contentColor.copy(alpha = 0.76f),
-				)
+					Text(
+						text = subtitle,
+						style = MaterialTheme.typography.bodyMedium,
+						color = contentColor.copy(alpha = 0.76f),
+					)
+				}
 			}
 
 			if (trailing != null) {

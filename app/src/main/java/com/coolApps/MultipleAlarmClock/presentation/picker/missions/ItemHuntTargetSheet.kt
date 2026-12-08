@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +68,18 @@ private val TILE_MIN_HEIGHT = 96.dp
 private val TILE_ICON_BOX = 40.dp
 private val TILE_ICON_SIZE = 22.dp
 private val TILE_CHECK_SIZE = 20.dp
+private val TILE_CHECK_ICON_SIZE = 13.dp
+
+@Composable
+@ReadOnlyComposable
+internal fun itemHuntCtaLabel(
+	selectedItem: HuntItem?,
+	isLocked: Boolean,
+): String = when {
+	selectedItem == null -> stringResource(R.string.mission_item_hunt_pick_cta_prompt)
+	isLocked -> stringResource(R.string.alarm_missions_unlock_mission, stringResource(AlarmMission.ITEM_HUNT.titleRes))
+	else -> stringResource(R.string.mission_item_hunt_confirm_target, stringResource(selectedItem.titleRes()))
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,17 +192,7 @@ private fun TargetConfirmButton(
 	onClick: () -> Unit,
 ) {
 	val buttonHeight = ButtonDefaults.MediumContainerHeight
-	val ctaText = when {
-		selectedItem != null && isLocked -> stringResource(
-			R.string.alarm_missions_unlock_mission,
-			stringResource(AlarmMission.ITEM_HUNT.titleRes),
-		)
-		selectedItem != null -> stringResource(
-			R.string.mission_item_hunt_confirm_target,
-			stringResource(selectedItem.titleRes()),
-		)
-		else -> stringResource(R.string.mission_item_hunt_pick_cta_prompt)
-	}
+	val ctaText = itemHuntCtaLabel(selectedItem = selectedItem, isLocked = isLocked)
 	Button(
 		onClick = onClick,
 		enabled = selectedItem != null,
@@ -239,7 +240,12 @@ private fun HuntItemTile(
 			},
 	) {
 		Box(modifier = Modifier.padding(8.dp)) {
-			if (isSelected) TileCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+			SelectionCheckBadge(
+				isVisible = isSelected,
+				size = TILE_CHECK_SIZE,
+				iconSize = TILE_CHECK_ICON_SIZE,
+				modifier = Modifier.align(Alignment.TopEnd),
+			)
 			Column(
 				horizontalAlignment = Alignment.CenterHorizontally,
 				verticalArrangement = Arrangement.Center,
@@ -281,20 +287,6 @@ private fun huntItemTileColors(isSelected: Boolean): Pair<Color, Color> {
 		label = "huntItemContent",
 	)
 	return containerColor to contentColor
-}
-
-@Composable
-private fun TileCheckBadge(modifier: Modifier = Modifier) {
-	Surface(
-		shape = CircleShape,
-		color = MaterialTheme.colorScheme.primary,
-		contentColor = MaterialTheme.colorScheme.onPrimary,
-		modifier = modifier.size(TILE_CHECK_SIZE),
-	) {
-		Box(contentAlignment = Alignment.Center) {
-			Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(13.dp))
-		}
-	}
 }
 
 @Composable

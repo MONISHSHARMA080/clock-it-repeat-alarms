@@ -19,13 +19,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -46,27 +39,12 @@ private val StruggleOptions = listOf(
 	StruggleOption(R.string.onboarding_struggle_forgetting, "Forgetting things"),
 )
 
-private val StringSetSaver: Saver<Set<String>, ArrayList<String>> = Saver(
-	save = { ArrayList(it) },
-	restore = { it.toSet() },
-)
-
 @Composable
 fun UserStrugglesScreen(
+	selectedStruggles: Set<String>,
 	onStrugglesSelected: (Set<String>) -> Unit,
 	modifier: Modifier = Modifier,
-	initialSelectedStruggles: Set<String> = emptySet(),
 ) {
-	val latestOnStrugglesSelected by rememberUpdatedState(onStrugglesSelected)
-
-	var selectedStruggles by rememberSaveable(stateSaver = StringSetSaver) {
-		mutableStateOf(initialSelectedStruggles)
-	}
-
-	LaunchedEffect(selectedStruggles) {
-		latestOnStrugglesSelected(selectedStruggles)
-	}
-
 	Column(
 		modifier = modifier
 			.fillMaxSize()
@@ -119,11 +97,12 @@ fun UserStrugglesScreen(
 						BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 					},
 					onClick = {
-						selectedStruggles = if (isSelected) {
+						val updatedStruggles = if (isSelected) {
 							selectedStruggles - analyticsString
 						} else {
 							selectedStruggles + analyticsString
 						}
+						onStrugglesSelected(updatedStruggles)
 					},
 				) {
 					Row(

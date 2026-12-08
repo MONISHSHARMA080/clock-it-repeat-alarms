@@ -234,14 +234,14 @@ fun OnboardingScreen4(
 
 					entry<Onboarding4Route.UserStruggles> {
 						UserStrugglesScreen(
-							initialSelectedStruggles = uiState.selectedStruggles,
+							selectedStruggles = uiState.selectedStruggles,
 							onStrugglesSelected = viewModel::onStrugglesSelected,
 						)
 					}
 
 					entry<Onboarding4Route.UserProfile> {
 						UserProfileScreen(
-							initialSelectedProfile = uiState.selectedProfile,
+							selectedProfile = uiState.selectedProfile,
 							onProfileSelected = viewModel::onProfileSelected,
 						)
 					}

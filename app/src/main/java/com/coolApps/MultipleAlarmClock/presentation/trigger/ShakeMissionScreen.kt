@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
@@ -53,26 +52,31 @@ fun ShakeMissionScreen(
 	state: AlarmRingingUiState.ShakeMission,
 	modifier: Modifier = Modifier,
 ) {
-	val rawProgress = (state.currentShakes.toFloat() / state.targetShakes.coerceAtLeast(1)).coerceIn(minimumValue = 0f, maximumValue = 1f)
-	val animatedProgress = animateFloatAsState(rawProgress, MaterialTheme.motionScheme.fastSpatialSpec(), label = "shakeProgress")
 	val jolt = remember { Animatable(0f) }
 	val pulse = remember { Animatable(0f) }
 	ShakeFeedbackEffect(shakeTick = state.shakeTick, jolt = jolt, pulse = pulse)
 
-	val isCompactHeight = isCompactMissionHeight()
-	val remaining = (state.targetShakes - state.currentShakes).coerceAtLeast(0)
-	val messageColor = if (rawProgress >= COUNTER_TOP_FILL_THRESHOLD) {
-		MaterialTheme.colorScheme.onPrimaryContainer
-	} else {
-		MaterialTheme.colorScheme.onSurfaceVariant
-	}
-
-	MissionScaffold(
-		scrollable = isCompactHeight,
-		verticalArrangement = counterVerticalArrangement(isCompactHeight),
-		backdrop = {
+	CounterMissionLayout(
+		spec = CounterMissionSpec(
+			currentCount = state.currentShakes,
+			targetCount = state.targetShakes,
+			message = state.message,
+			remainingDescRes = R.plurals.mission_shake_remaining_desc,
+			filledMessageColor = MaterialTheme.colorScheme.onPrimaryContainer,
+			emblemColor = MaterialTheme.colorScheme.primary,
+			emblemContentColor = MaterialTheme.colorScheme.onPrimary,
+			emblemShape = MaterialShapes.SoftBurst.toShape(),
+		),
+		pulse = { pulse.value },
+		emblemTransform = { progress ->
+			val s = 1f + pulse.value * COUNTER_PULSE_SCALE
+			scaleX = s
+			scaleY = s
+			rotationZ = progress * SHAKE_PROGRESS_ROTATION + jolt.value * SHAKE_JOLT_DEGREES
+		},
+		backdrop = { progress ->
 			ShakeRisingBackdrop(
-				progress = { animatedProgress.value },
+				progress = progress,
 				jolt = { jolt.value },
 				shakeCount = state.currentShakes,
 				fillColor = MaterialTheme.colorScheme.primaryContainer,
@@ -81,30 +85,6 @@ fun ShakeMissionScreen(
 		},
 		modifier = modifier,
 	) {
-		MissionTopBar(
-			currentStep = state.currentShakes,
-			totalSteps = state.targetShakes,
-			message = state.message,
-			showStepBar = false,
-			messageColor = messageColor,
-		)
-		MissionHeroCounter(
-			remaining = remaining,
-			remainingContentDescription = pluralStringResource(id = R.plurals.mission_shake_remaining_desc, count = remaining, remaining),
-			style = counterHeroStyle(
-				isCompactHeight = isCompactHeight,
-				emblemColor = MaterialTheme.colorScheme.primary,
-				contentColor = MaterialTheme.colorScheme.onPrimary,
-				emblemShape = MaterialShapes.SoftBurst.toShape(),
-			),
-			pulse = { pulse.value },
-			emblemTransform = {
-				val s = 1f + pulse.value * COUNTER_PULSE_SCALE
-				scaleX = s
-				scaleY = s
-				rotationZ = animatedProgress.value * SHAKE_PROGRESS_ROTATION + jolt.value * SHAKE_JOLT_DEGREES
-			},
-		)
 		ShakeBottomCue(hasStarted = state.currentShakes > 0)
 	}
 }

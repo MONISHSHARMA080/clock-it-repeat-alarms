@@ -17,9 +17,4 @@ object FeatureFlagKeys {
 	const val MISSION_PAYWALL_TIER = "mission_paywall_tier"
 	const val BANNER_ADS_ENABLED = "banner_ads_enabled"
 	const val INTERSTITIAL_ADS_ENABLED = "interstitial_ads_enabled"
-
-	const val PUSH_NOTIFICATION_ENABLED = "push_notification_enabled"
-	const val PUSH_NOTIFICATION_INACTIVE_DAYS = "push_notification_inactive_days"
-	const val PUSH_NOTIFICATION_INTERVAL_HOURS = "push_notification_check_interval_hours"
-	const val PUSH_NOTIFICATION_TIME_SLOT = "push_notification_time_slot"
 }

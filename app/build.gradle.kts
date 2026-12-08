@@ -302,7 +302,6 @@ dependencies {
 	implementation(libs.androidx.room3.runtime)
 	ksp(libs.androidx.room3.compiler)
 	implementation(libs.androidx.datastore)
-	implementation(libs.androidx.datastore.core)
 	implementation(libs.protobuf.kotlin.lite)
 
 	implementation(libs.firebase.messaging)
@@ -311,9 +310,7 @@ dependencies {
 	implementation(libs.purchases)
 	implementation(libs.purchases.ui)
 	implementation(libs.purchases.admob.next.gen)
-	implementation(libs.review)
 	implementation(libs.review.ktx)
-	implementation(libs.app.update)
 	implementation(libs.app.update.ktx)
 	implementation(libs.accompanist.permissions)
 	implementation(libs.posthog.android)
@@ -332,12 +329,9 @@ dependencies {
 	testImplementation(libs.mockk)
 	testImplementation(libs.truth)
 
-	androidTestImplementation(libs.androidx.junit)
 	androidTestImplementation(libs.androidx.junit.ktx)
 	androidTestImplementation(libs.androidx.espresso.core)
 	androidTestImplementation(libs.androidx.ui.test.junit4)
-	androidTestImplementation(libs.androidx.ui.test.junit4.android)
-	androidTestImplementation(libs.androidx.ui.test.android)
 	androidTestImplementation(libs.kotlinx.coroutines.test)
 	androidTestImplementation(libs.truth)
 

@@ -4,12 +4,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.NotificationChannelType
 import com.coolApps.MultipleAlarmClock.util.NotificationHandler
-import com.coolApps.MultipleAlarmClock.util.OfflineNotificationTimeSlot
+import com.coolApps.MultipleAlarmClock.util.logD
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -24,9 +23,8 @@ class ScheduledNotificationReceiver(
 ) : BroadcastReceiver() {
 
 	override fun onReceive(context: Context, intent: Intent) {
-		when (intent.action) {
-			ACTION_TRIAL_REMINDER -> handleTrialReminder(context)
-			ACTION_SHOW_OFFLINE_NOTIFICATION -> handleOfflinePush(context, intent)
+		if (intent.action == ACTION_TRIAL_REMINDER) {
+			handleTrialReminder(context)
 		}
 	}
 
@@ -49,49 +47,7 @@ class ScheduledNotificationReceiver(
 		)
 	}
 
-	private fun handleOfflinePush(context: Context, intent: Intent) {
-		val slotName = intent.getStringExtra(EXTRA_SLOT_NAME)
-		val slot = OfflineNotificationTimeSlot.fromSlotName(slotName)
-		val content = slot.getRandomNotification()
-
-		val title = context.getString(content.titleRes)
-		val message = context.getString(content.messageRes)
-
-		val notification = notificationHandler.build(
-			notificationChannel = NotificationChannelType.PushNotification,
-			notificationTitle = title,
-			notificationText = message,
-		)
-
-		notificationHandler.show(notification)
-
-		analytics.captureEvent(
-			"push_notification_displayed",
-			mapOf(
-				"slot" to slot.slotName,
-				"title" to title,
-				"message" to message,
-				"source" to "ScheduledNotificationReceiver",
-			),
-		)
-	}
-
 	companion object {
 		const val ACTION_TRIAL_REMINDER = "com.coolApps.MultipleAlarmClock.ACTION_TRIAL_REMINDER"
-		const val ACTION_SHOW_OFFLINE_NOTIFICATION = "com.coolApps.MultipleAlarmClock.ACTION_SHOW_OFFLINE_NOTIFICATION"
-
-		const val EXTRA_SLOT_NAME = "extra_slot_name"
-
-		fun createOfflinePushIntent(
-			context: Context,
-			slot: OfflineNotificationTimeSlot? = null,
-		): Intent {
-			return Intent(context, ScheduledNotificationReceiver::class.java).apply {
-				action = ACTION_SHOW_OFFLINE_NOTIFICATION
-				if (slot != null) {
-					putExtra(EXTRA_SLOT_NAME, slot.slotName)
-				}
-			}
-		}
 	}
 }
