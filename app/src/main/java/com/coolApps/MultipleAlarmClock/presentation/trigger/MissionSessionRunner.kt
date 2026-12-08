@@ -25,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -167,19 +168,22 @@ internal class MissionSessionRunner(
 	}
 
 	private fun handleItemHuntLabels(event: ItemHuntEvent.LabelsDetected) {
-		var shouldCelebrateAndDismiss = false
-		uiState.update { state ->
-			val hunt = state as? AlarmRingingUiState.ItemHuntMission ?: return@update state
-			if (hunt.isMatched) return@update hunt
-			val matcher = itemHuntMatcher ?: return@update hunt
-			val evaluation = matcher.evaluate(event.labels)
-			shouldCelebrateAndDismiss = evaluation.isMatched
+		val currentHunt = uiState.value as? AlarmRingingUiState.ItemHuntMission ?: return
+		if (currentHunt.isMatched) return
+		val matcher = itemHuntMatcher ?: return
+		val evaluation = matcher.evaluate(event.labels)
+		val previous = uiState.getAndUpdate { state ->
+			val hunt = state as? AlarmRingingUiState.ItemHuntMission ?: return@getAndUpdate state
+			if (hunt.isMatched) return@getAndUpdate hunt
 			hunt.copy(
 				detectedLabel = evaluation.topDetectedLabel,
 				matchConfidence = evaluation.bestMatchConfidence,
 				isMatched = evaluation.isMatched,
 			)
 		}
+		val shouldCelebrateAndDismiss = previous is AlarmRingingUiState.ItemHuntMission &&
+			!previous.isMatched &&
+			evaluation.isMatched
 		if (shouldCelebrateAndDismiss) {
 			activeMissionJob?.cancel()
 			activeMissionJob = scope.launch {

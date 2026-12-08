@@ -1,0 +1,143 @@
+package com.coolApps.MultipleAlarmClock.presentation.picker
+
+import android.content.Context
+import android.media.AudioManager
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.coolApps.MultipleAlarmClock.R
+
+private const val VOLUME_ANIMATION_DURATION_MS = 250
+private const val INACTIVE_VOLUME_ALPHA = 0.5f
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AlarmVolumeRow(
+	volume: Float?,
+	shape: Shape,
+	onVolumeChange: (Float) -> Unit,
+	onUseSystemVolume: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	val context = LocalContext.current
+	val isCustomVolume = volume != null
+	val systemVolume = remember(context) { systemAlarmVolumeFraction(context) }
+	val displayedVolume = (volume ?: systemVolume).coerceIn(minimumValue = 0f, maximumValue = 1f)
+	val sliderAccentColor by animateColorAsState(
+		targetValue = if (isCustomVolume) {
+			colorScheme.primary
+		} else {
+			colorScheme.secondary.copy(alpha = INACTIVE_VOLUME_ALPHA)
+		},
+		animationSpec = tween(durationMillis = VOLUME_ANIMATION_DURATION_MS),
+		label = "volumeSliderAccentColor",
+	)
+	val sliderColors = SliderDefaults.colors(
+		thumbColor = sliderAccentColor,
+		activeTrackColor = sliderAccentColor,
+		activeTickColor = sliderAccentColor,
+	)
+	val sliderState = rememberSliderState(value = displayedVolume)
+	var lastSyncedVolume by remember { mutableFloatStateOf(displayedVolume) }
+	SideEffect {
+		if (displayedVolume != lastSyncedVolume) {
+			lastSyncedVolume = displayedVolume
+			sliderState.value = displayedVolume
+		}
+	}
+
+	SegmentedSettingRow(shape = shape, modifier = modifier) {
+		Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 2.dp)) {
+			AlarmVolumeHeader(isCustomVolume = isCustomVolume, onUseSystemVolume = onUseSystemVolume)
+			Slider(
+				state = sliderState,
+				onValueChange = onVolumeChange,
+				colors = sliderColors,
+				track = { state ->
+					SliderDefaults.Track(sliderState = state, colors = sliderColors, drawStopIndicator = null)
+				},
+				modifier = Modifier.fillMaxWidth(),
+			)
+		}
+	}
+}
+
+@Composable
+private fun AlarmVolumeHeader(
+	isCustomVolume: Boolean,
+	onUseSystemVolume: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	val view = LocalView.current
+	Row(
+		modifier = modifier.fillMaxWidth(),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		ExpressiveSettingIconBadge(
+			icon = Icons.AutoMirrored.Rounded.VolumeUp,
+			contentColor = colorScheme.onSurface,
+		)
+		Spacer(modifier = Modifier.width(14.dp))
+		Text(
+			text = stringResource(R.string.alarm_picker_alarm_volume),
+			color = colorScheme.onSurface,
+			style = typography.titleSmall,
+			modifier = Modifier.weight(1f),
+		)
+		IconButton(
+			onClick = {
+				view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+				onUseSystemVolume()
+			},
+			enabled = isCustomVolume,
+		) {
+			Icon(
+				imageVector = Icons.Rounded.Close,
+				contentDescription = stringResource(R.string.alarm_picker_reset_volume_desc),
+				modifier = Modifier.size(20.dp),
+			)
+		}
+	}
+}
+
+private fun systemAlarmVolumeFraction(context: Context): Float {
+	val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 0f
+	val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+	return if (maxVolume > 0) {
+		audioManager.getStreamVolume(AudioManager.STREAM_ALARM).toFloat() / maxVolume
+	} else {
+		0f
+	}
+}

@@ -1,7 +1,7 @@
 package com.coolApps.MultipleAlarmClock.presentation.navigation
 
 import androidx.navigation3.runtime.NavKey
-import com.coolApps.MultipleAlarmClock.data.local.AlarmData
+import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingStartVariant
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -10,21 +10,16 @@ sealed interface Screen : NavKey {
 	val isOnboarding: Boolean get() = false
 
 	@Serializable
-	data object OnboardingScreen : Screen {
-		override val screenName = "OnboardingScreen"
-		override val isOnboarding = true
-	}
-
-	@Serializable
-	data object OnboardingScreen3 : Screen {
-		override val screenName = "OnboardingScreen3"
-		override val isOnboarding = true
-	}
-
-	@Serializable
-	data object OnboardingScreen4 : Screen {
-		override val screenName = "OnboardingScreen4"
-		override val isOnboarding = true
+	data class Onboarding(
+		val variant: OnboardingStartVariant = OnboardingStartVariant.ClassicProblem,
+	) : Screen {
+		override val screenName: String
+			get() = when (variant) {
+				OnboardingStartVariant.ClassicProblem -> "OnboardingScreen"
+				OnboardingStartVariant.RepeatingAlarmProblem -> "OnboardingScreen3"
+				OnboardingStartVariant.Direct -> "OnboardingScreen4"
+			}
+		override val isOnboarding: Boolean get() = true
 	}
 
 	@Serializable
@@ -34,7 +29,7 @@ sealed interface Screen : NavKey {
 
 	@Serializable
 	data class AlarmEditRoute(
-		val alarmData: AlarmData
+		val alarmId: Int,
 	) : Screen {
 		override val screenName = "AlarmEditRoute"
 	}

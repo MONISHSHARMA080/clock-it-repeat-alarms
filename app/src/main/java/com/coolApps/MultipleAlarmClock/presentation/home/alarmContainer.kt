@@ -1,20 +1,14 @@
 package com.coolApps.MultipleAlarmClock.presentation.home
 
-import android.app.Activity
 import android.view.HapticFeedbackConstants
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.ReportDrawnWhen
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -22,8 +16,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,36 +34,33 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AlarmAdd
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,9 +78,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
 import com.coolApps.MultipleAlarmClock.BuildConfig
@@ -99,26 +86,10 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.presentation.ads.AlarmListBannerAdCard
-import com.coolApps.MultipleAlarmClock.presentation.logD
-import com.coolApps.MultipleAlarmClock.util.AppUpdateChecker
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
-import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
-import com.google.android.play.core.install.model.ActivityResult
-import com.google.android.play.core.install.model.InstallStatus
-import com.google.android.play.core.install.model.UpdateAvailability
-import com.google.android.play.core.ktx.AppUpdateResult
-import com.google.android.play.core.ktx.clientVersionStalenessDays
-import com.google.android.play.core.ktx.installStatus
-import com.google.android.play.core.ktx.isFlexibleUpdateAllowed
-import com.google.android.play.core.ktx.isImmediateUpdateAllowed
-import com.google.android.play.core.ktx.launchReview
-import com.google.android.play.core.ktx.requestReview
-import com.google.android.play.core.ktx.updatePriority
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -148,11 +119,8 @@ fun AlarmContainer(
 	val items = uiState.items
 	ReportDrawnWhen { items != null }
 	val colorScheme = colorScheme
-	val inAppReviewState = uiState.showReviewUi
 	val feedbackPrompt = uiState.feedbackPrompt
 	val context = LocalContext.current
-	val activity = LocalActivity.current
-	val lifecycleOwner = LocalLifecycleOwner.current
 	val layoutDirection = LocalLayoutDirection.current
 
 	var todayStartMs by remember { mutableLongStateOf(currentDayStartMillis()) }
@@ -168,112 +136,17 @@ fun AlarmContainer(
 		todayStartMs = currentDayStartMillis()
 	}
 
-	LaunchedEffect(inAppReviewState) {
-		if (!inAppReviewState) return@LaunchedEffect
-		logD("asking for  review inAppReviewState:$inAppReviewState, :) ")
-
-		if (activity == null || activity.isFinishing || activity.isDestroyed ||
-			!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-		) {
-			alarmContainerViewModel.dismissReviewUi()
-			return@LaunchedEffect
-		}
-
-		val reviewManager = alarmContainerViewModel.reviewManager
-		var launched = false
-		try {
-			val reviewInfo = alarmContainerViewModel.consumePrefetchedReviewInfo()
-				?: reviewManager.requestReview()
-			if (activity.isFinishing || activity.isDestroyed ||
-				!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-			) {
-				alarmContainerViewModel.dismissReviewUi()
-				return@LaunchedEffect
-			}
-			launched = true
-			reviewManager.launchReview(activity, reviewInfo)
-			logD("review flow completed")
-			alarmContainerViewModel.setInAppReviewConsumed(isSuccessful = true, exception = null)
-		} catch (e: CancellationException) {
-			if (launched) {
-				alarmContainerViewModel.setInAppReviewConsumed(isSuccessful = true, exception = null)
-			} else {
-				alarmContainerViewModel.dismissReviewUi()
-			}
-			throw e
-		} catch (e: Exception) {
-			logD("review unSuccessful, $e")
-			alarmContainerViewModel.setInAppReviewConsumed(isSuccessful = false, exception = e)
-		}
-	}
-
-	val appUpdateChecker = remember { AppUpdateChecker(context) }
-	val updateState by remember {
-		appUpdateChecker.updateState
-			.map { it.toAppUpdateState() }
-			.onEach { state ->
-				if (state is AppUpdateState.Available) {
-					alarmContainerViewModel.captureEvent(
-						"app_update_available",
-						mapOf(
-							"staleness_days" to (state.stalenessDays ?: -1),
-							"update_priority" to state.updatePriority,
-						),
-					)
-				}
-			}
-	}.collectAsStateWithLifecycle(initialValue = AppUpdateState.Idle)
-	val updateLauncher = rememberLauncherForActivityResult(
-		ActivityResultContracts.StartIntentSenderForResult(),
-	) { result ->
-		val outcome = when (result.resultCode) {
-			Activity.RESULT_OK -> "accepted"
-			Activity.RESULT_CANCELED -> "dismissed"
-			ActivityResult.RESULT_IN_APP_UPDATE_FAILED -> "failed"
-			else -> "unknown_${result.resultCode}"
-		}
-		alarmContainerViewModel.captureEvent("app_update_flow_result", mapOf("outcome" to outcome))
-	}
-	var updateFlowStarted by remember { mutableStateOf(false) }
-
-	LaunchedEffect(updateState) {
-		val available = updateState as? AppUpdateState.Available ?: return@LaunchedEffect
-		if (!updateFlowStarted && (available.shouldPromptFlexible || available.shouldPromptImmediate)) {
-			val isImmediate = available.shouldPromptImmediate
-			val started = if (isImmediate) {
-				appUpdateChecker.startImmediateUpdate(available.info, updateLauncher)
-			} else {
-				appUpdateChecker.startFlexibleUpdate(available.info, updateLauncher)
-			}
-			updateFlowStarted = started
-			alarmContainerViewModel.captureEvent(
-				"app_update_prompt_started",
-				mapOf(
-					"type" to if (isImmediate) "immediate" else "flexible",
-					"started" to started,
-					"staleness_days" to (available.stalenessDays ?: -1),
-					"update_priority" to available.updatePriority,
-				),
-			)
-		}
-	}
-
-	val updateReadyToInstall = updateState is AppUpdateState.ReadyToInstall
-	val updateDownloadedMessage = stringResource(R.string.update_downloaded_restart)
-	val updateRestartActionLabel = stringResource(R.string.update_restart_action)
-
-	LaunchedEffect(updateReadyToInstall, updateDownloadedMessage, updateRestartActionLabel) {
-		if (!updateReadyToInstall) return@LaunchedEffect
-		val snackBarResult = snackBarHostState.showSnackbar(
-			message = updateDownloadedMessage,
-			actionLabel = updateRestartActionLabel,
-			duration = SnackbarDuration.Indefinite,
-		)
-		if (snackBarResult == SnackbarResult.ActionPerformed) {
-			val isCompleted = appUpdateChecker.completeUpdate()
-			alarmContainerViewModel.captureEvent("app_update_completed", mapOf("success" to isCompleted))
-		}
-	}
+	InAppReviewEffect(
+		shouldShowReview = uiState.showReviewUi,
+		reviewManager = alarmContainerViewModel.reviewManager,
+		consumePrefetchedReviewInfo = alarmContainerViewModel::consumePrefetchedReviewInfo,
+		onDismiss = alarmContainerViewModel::dismissReviewUi,
+		onReviewComplete = alarmContainerViewModel::setInAppReviewConsumed,
+	)
+	AppUpdateEffect(
+		snackBarHostState = snackBarHostState,
+		onEvent = alarmContainerViewModel::captureEvent,
+	)
 
 	val onToggleAlarm = remember(alarmContainerViewModel) {
 		{ alarmData: AlarmData, isChecked: Boolean ->
@@ -285,35 +158,6 @@ fun AlarmContainer(
 			}
 		}
 	}
-	val onBannerAdLoaded = remember(alarmContainerViewModel) {
-		{
-			alarmContainerViewModel.analytics.captureEvent(
-				"ad_banner_loaded",
-				mapOf("placement" to AdManager.PLACEMENT_HOME_LIST, "ad_format" to "banner"),
-			)
-		}
-	}
-	val onBannerAdImpression = remember(alarmContainerViewModel) {
-		{
-			alarmContainerViewModel.analytics.captureEvent(
-				"ad_banner_impression",
-				mapOf("placement" to AdManager.PLACEMENT_HOME_LIST, "ad_format" to "banner"),
-			)
-		}
-	}
-	val onBannerAdFailedToLoad = remember(alarmContainerViewModel) {
-		{ error: LoadAdError ->
-			alarmContainerViewModel.analytics.captureEvent(
-				"ad_banner_load_failed",
-				mapOf(
-					"placement" to AdManager.PLACEMENT_HOME_LIST,
-					"ad_format" to "banner",
-					"error_code" to error.code.name,
-					"error_message" to error.message,
-				),
-			)
-		}
-	}
 	val itemFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 	val itemPlacementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
 
@@ -322,67 +166,23 @@ fun AlarmContainer(
 		containerColor = colorScheme.surface,
 		contentWindowInsets = WindowInsets.safeDrawing,
 		topBar = {
-			Row(
-				modifier = Modifier
-					.fillMaxWidth()
-					.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-					.padding(end = 10.dp, top = 8.dp, bottom = 8.dp),
-				horizontalArrangement = Arrangement.End,
-				verticalAlignment = Alignment.CenterVertically,
-			) {
-				val settingsInteractionSource = remember { MutableInteractionSource() }
-				val isSettingsPressed by settingsInteractionSource.collectIsPressedAsState()
-				val settingsCorner by animateDpAsState(
-					targetValue = if (isSettingsPressed) 10.dp else 16.dp,
-					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-					label = "settingsCorner",
-				)
-				val settingsScale by animateFloatAsState(
-					targetValue = if (isSettingsPressed) 0.92f else 1f,
-					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-					label = "settingsScale",
-				)
-
-				FilledTonalIconButton(
-					onClick = {
-						view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-						onNavigateToSettings()
-					},
-					interactionSource = settingsInteractionSource,
-					modifier = Modifier
-						.size(48.dp)
-						.graphicsLayer {
-							scaleX = settingsScale
-							scaleY = settingsScale
-						},
-					shape = RoundedCornerShape(settingsCorner),
-				) {
-					Icon(
-						imageVector = Icons.Outlined.Settings,
-						contentDescription = stringResource(R.string.settings_content_description),
-						modifier = Modifier.size(24.dp),
-					)
-				}
-			}
+			HomeTopBar(
+				onNavigateToSettings = {
+					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+					onNavigateToSettings()
+				},
+			)
 		},
 	) { edgeToEdgePadding ->
 		Box(modifier = Modifier.fillMaxSize()) {
-			SnackbarHost(
+			HomeSnackbarHost(
 				hostState = snackBarHostState,
 				modifier = Modifier
 					.align(Alignment.BottomCenter)
 					.padding(bottom = 112.dp, start = 16.dp, end = 16.dp)
 					.widthIn(max = 560.dp)
 					.zIndex(10f),
-			) { snackBarData ->
-				Snackbar(
-					snackbarData = snackBarData,
-					shape = MaterialTheme.shapes.large,
-					containerColor = colorScheme.inverseSurface,
-					contentColor = colorScheme.inverseOnSurface,
-					modifier = Modifier.fillMaxWidth(),
-				)
-			}
+			)
 			if (feedbackPrompt.isVisible) {
 				InAppFeedbackPrompt(
 					state = feedbackPrompt,
@@ -439,9 +239,9 @@ fun AlarmContainer(
 								AlarmListBannerAdCard(
 									adUnitId = BuildConfig.ADMOB_BANNER_HOME_AD_UNIT_ID,
 									placement = AdManager.PLACEMENT_HOME_LIST,
-									onAdLoaded = onBannerAdLoaded,
-									onAdImpression = onBannerAdImpression,
-									onAdFailedToLoad = onBannerAdFailedToLoad,
+									onAdLoaded = alarmContainerViewModel::onBannerAdLoaded,
+									onAdImpression = alarmContainerViewModel::onBannerAdImpression,
+									onAdFailedToLoad = alarmContainerViewModel::onBannerAdFailedToLoad,
 									modifier = itemModifier,
 								)
 							}
@@ -491,50 +291,56 @@ fun AlarmContainer(
 	}
 }
 
-private fun currentDayStartMillis(): Long =
-	LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-
-private fun AppUpdateResult.toAppUpdateState(): AppUpdateState {
-	return when (this) {
-		is AppUpdateResult.Available -> {
-			val info = updateInfo
-			val stalenessDays = info.clientVersionStalenessDays
-			val priority = info.updatePriority
-			when {
-				info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS ->
-					AppUpdateState.Available(
-						info = info,
-						stalenessDays = stalenessDays,
-						updatePriority = priority,
-						shouldPromptFlexible = false,
-						shouldPromptImmediate = true,
-					)
-				else -> when (info.installStatus) {
-					InstallStatus.DOWNLOADED -> AppUpdateState.ReadyToInstall
-					InstallStatus.DOWNLOADING -> AppUpdateState.Downloading()
-					else -> AppUpdateState.Available(
-						info = info,
-						stalenessDays = stalenessDays,
-						updatePriority = priority,
-						shouldPromptFlexible = info.isFlexibleUpdateAllowed &&
-							(stalenessDays ?: -1) >= AppUpdateChecker.MIN_STALENESS_DAYS_FOR_FLEXIBLE_PROMPT,
-						shouldPromptImmediate = info.isImmediateUpdateAllowed &&
-							priority >= AppUpdateChecker.IMMEDIATE_PRIORITY_THRESHOLD,
-					)
-				}
-			}
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HomeTopBar(
+	onNavigateToSettings: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	Row(
+		modifier = modifier
+			.fillMaxWidth()
+			.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+			.padding(end = 10.dp, top = 8.dp, bottom = 8.dp),
+		horizontalArrangement = Arrangement.End,
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		FilledTonalButton(
+			onClick = onNavigateToSettings,
+			shapes = ButtonDefaults.shapesFor(48.dp),
+			contentPadding = PaddingValues(0.dp),
+			modifier = Modifier.size(48.dp),
+		) {
+			Icon(
+				imageVector = Icons.Outlined.Settings,
+				contentDescription = stringResource(R.string.settings_content_description),
+				modifier = Modifier.size(24.dp),
+			)
 		}
-		is AppUpdateResult.InProgress -> AppUpdateState.Downloading(
-			progress = if (installState.totalBytesToDownload() > 0) {
-				installState.bytesDownloaded().toFloat() / installState.totalBytesToDownload()
-			} else {
-				0f
-			},
-		)
-		is AppUpdateResult.Downloaded -> AppUpdateState.ReadyToInstall
-		AppUpdateResult.NotAvailable -> AppUpdateState.Idle
 	}
 }
+
+@Composable
+private fun HomeSnackbarHost(
+	hostState: SnackbarHostState,
+	modifier: Modifier = Modifier,
+) {
+	SnackbarHost(
+		hostState = hostState,
+		modifier = modifier,
+	) { snackBarData ->
+		Snackbar(
+			snackbarData = snackBarData,
+			shape = MaterialTheme.shapes.large,
+			containerColor = colorScheme.inverseSurface,
+			contentColor = colorScheme.inverseOnSurface,
+			modifier = Modifier.fillMaxWidth(),
+		)
+	}
+}
+
+private fun currentDayStartMillis(): Long =
+	LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -598,57 +404,41 @@ fun AddAlarmButton(
 	onClick: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	val interactionSource = remember { MutableInteractionSource() }
-	val isPressed by interactionSource.collectIsPressedAsState()
-	val scale by animateFloatAsState(
-		targetValue = if (isPressed) 0.94f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "fabScale",
-	)
-	val cornerRadius by animateDpAsState(
-		targetValue = if (isPressed) 16.dp else 37.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "fabCornerRadius",
-	)
 	val colorScheme = colorScheme
 
-	ExtendedFloatingActionButton(
+	Button(
 		onClick = onClick,
 		modifier = modifier
 			.padding(bottom = 24.dp, end = 16.dp, start = 16.dp)
-			.graphicsLayer {
-				scaleX = scale
-				scaleY = scale
-			}
 			.heightIn(min = 74.dp)
 			.widthIn(min = 196.dp)
 			.zIndex(5f),
-		interactionSource = interactionSource,
-		shape = RoundedCornerShape(cornerRadius),
-		containerColor = colorScheme.tertiaryContainer,
-		contentColor = colorScheme.onTertiaryContainer,
-		elevation = FloatingActionButtonDefaults.elevation(
+		shapes = ButtonDefaults.shapesFor(74.dp),
+		colors = ButtonDefaults.buttonColors(
+			containerColor = colorScheme.tertiaryContainer,
+			contentColor = colorScheme.onTertiaryContainer,
+		),
+		elevation = ButtonDefaults.buttonElevation(
 			defaultElevation = 6.dp,
 			pressedElevation = 8.dp,
 		),
-		icon = {
-			Icon(
-				imageVector = Icons.Default.AlarmAdd,
-				contentDescription = null,
-				modifier = Modifier.size(28.dp),
-			)
-		},
-		text = {
-			Text(
-				text = stringResource(R.string.add_alarm_button_text),
-				style = MaterialTheme.typography.titleMedium,
-				fontWeight = FontWeight.ExtraBold,
-				letterSpacing = 0.2.sp,
-				maxLines = 2,
-				overflow = TextOverflow.Ellipsis,
-			)
-		},
-	)
+		contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+	) {
+		Icon(
+			imageVector = Icons.Default.AlarmAdd,
+			contentDescription = null,
+			modifier = Modifier.size(28.dp),
+		)
+		Spacer(modifier = Modifier.width(12.dp))
+		Text(
+			text = stringResource(R.string.add_alarm_button_text),
+			style = MaterialTheme.typography.titleMedium,
+			fontWeight = FontWeight.ExtraBold,
+			letterSpacing = 0.2.sp,
+			maxLines = 2,
+			overflow = TextOverflow.Ellipsis,
+		)
+	}
 }
 
 @PreviewFontScale

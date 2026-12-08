@@ -298,7 +298,6 @@ dependencies {
 	implementation(libs.metrox.viewmodel.compose)
 	implementation(libs.kotlinx.coroutines.android)
 	implementation(libs.kotlinx.serialization.core)
-	implementation(libs.kotlinx.serialization.json)
 
 	implementation(libs.androidx.room3.runtime)
 	ksp(libs.androidx.room3.compiler)
@@ -332,16 +331,13 @@ dependencies {
 	testImplementation(libs.robolectric)
 	testImplementation(libs.mockk)
 	testImplementation(libs.truth)
-	testImplementation(libs.androidx.room3.testing)
 
 	androidTestImplementation(libs.androidx.junit)
 	androidTestImplementation(libs.androidx.junit.ktx)
 	androidTestImplementation(libs.androidx.espresso.core)
-	androidTestImplementation(libs.androidx.espresso.contrib)
 	androidTestImplementation(libs.androidx.ui.test.junit4)
 	androidTestImplementation(libs.androidx.ui.test.junit4.android)
 	androidTestImplementation(libs.androidx.ui.test.android)
-	androidTestImplementation(libs.androidx.uiautomator)
 	androidTestImplementation(libs.kotlinx.coroutines.test)
 	androidTestImplementation(libs.truth)
 

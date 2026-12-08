@@ -54,7 +54,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,9 +73,6 @@ import androidx.navigation3.ui.NavDisplay
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
-import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowConfig
-import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.HardPaywallScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.OnboardingPaywallScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.ProblemScreen
@@ -85,7 +81,10 @@ import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.UserPr
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.UserStrugglesScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.components.PixelLockScreenPreviewScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.components.WakeUpTimeScreen
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowConfig
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowScreen
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -114,27 +113,27 @@ fun OnboardingScreen4(
 	}
 
 	LaunchedEffect(currentRoute) {
-		viewModel.analytics.screen("Onboarding_${currentRoute.stepName.lowercase()}")
+		viewModel.analytics.screen("Onboarding_${currentRoute.stepName.lowercase(Locale.ROOT)}")
 	}
 
-	var buttonState by remember { mutableStateOf(ButtonState.Enabled) }
 	var childBackOverride by remember { mutableStateOf<(() -> Unit)?>(null) }
 
 	LaunchedEffect(currentRoute) {
 		if (currentRoute != Onboarding4Route.CreateFirstAlarm) {
 			childBackOverride = null
 		}
-		buttonState = when (currentRoute) {
-			Onboarding4Route.CreateFirstAlarm,
-			Onboarding4Route.PrePaywall,
-			Onboarding4Route.OnboardingPaywall -> ButtonState.Hidden
-			Onboarding4Route.Problem,
-			Onboarding4Route.Problem3,
-			Onboarding4Route.UserStruggles,
-			Onboarding4Route.UserProfile,
-			Onboarding4Route.WakeUpTime,
-			Onboarding4Route.AlarmPreview -> ButtonState.Enabled
-		}
+	}
+
+	val isContinueVisible = when (currentRoute) {
+		Onboarding4Route.CreateFirstAlarm,
+		Onboarding4Route.PrePaywall,
+		Onboarding4Route.OnboardingPaywall -> false
+		Onboarding4Route.AlarmPreview -> uiState.alarmData != null
+		Onboarding4Route.Problem,
+		Onboarding4Route.Problem3,
+		Onboarding4Route.UserStruggles,
+		Onboarding4Route.UserProfile,
+		Onboarding4Route.WakeUpTime -> true
 	}
 
 	val navigateNext: () -> Unit = {
@@ -226,21 +225,16 @@ fun OnboardingScreen4(
 				},
 				entryProvider = entryProvider {
 					entry<Onboarding4Route.Problem> {
-						ProblemScreen(
-							onButtonStateChange = { state -> buttonState = state },
-						)
+						ProblemScreen()
 					}
 
 					entry<Onboarding4Route.Problem3> {
-						ProblemScreen3(
-							onButtonStateChange = { state -> buttonState = state },
-						)
+						ProblemScreen3()
 					}
 
 					entry<Onboarding4Route.UserStruggles> {
 						UserStrugglesScreen(
 							initialSelectedStruggles = uiState.selectedStruggles,
-							onButtonStateChange = { state -> buttonState = state },
 							onStrugglesSelected = viewModel::onStrugglesSelected,
 						)
 					}
@@ -248,7 +242,6 @@ fun OnboardingScreen4(
 					entry<Onboarding4Route.UserProfile> {
 						UserProfileScreen(
 							initialSelectedProfile = uiState.selectedProfile,
-							onButtonStateChange = { state -> buttonState = state },
 							onProfileSelected = viewModel::onProfileSelected,
 						)
 					}
@@ -259,7 +252,6 @@ fun OnboardingScreen4(
 							initialMinute = uiState.wakeUpMinute,
 							personalization = personalization,
 							onTimeChanged = viewModel::onWakeUpTimeChanged,
-							onButtonStateChange = { state -> buttonState = state },
 						)
 					}
 
@@ -289,7 +281,6 @@ fun OnboardingScreen4(
 							alarmData = uiState.alarmData,
 							alarmTimes = uiState.previewAlarmTimes,
 							personalization = personalization,
-							onButtonStateChange = { state -> buttonState = state },
 						)
 					}
 
@@ -299,16 +290,13 @@ fun OnboardingScreen4(
 							navigateNext()
 						}
 						when (val billingOffering = onboardingOffering) {
-							OfferingState.Loading -> OfferingsPlaceholderScreen4(
-								onButtonStateChange = { state -> buttonState = state },
-							)
+							OfferingState.Loading -> OfferingsPlaceholderScreen4()
 							is OfferingState.Loaded -> {
 								val currentOffering = billingOffering.offering
 								if (currentOffering != null) {
 									HardPaywallScreen(
 										offering = currentOffering,
 										onContinue = onContinue,
-										onButtonStateChange = { state -> buttonState = state },
 									)
 								} else {
 									LaunchedEffect(Unit) { skipPrePaywall() }
@@ -340,11 +328,8 @@ fun OnboardingScreen4(
 								onFinished = viewModel::finishedOnboarding,
 								offering = billingOffering.offering,
 								onEvent = viewModel::onPaywallEvent,
-								onButtonStateChange = { state -> buttonState = state },
 							)
-							OfferingState.Loading -> OfferingsPlaceholderScreen4(
-								onButtonStateChange = { state -> buttonState = state },
-							)
+							OfferingState.Loading -> OfferingsPlaceholderScreen4()
 							OfferingState.Failed -> {
 								LaunchedEffect(Unit) { viewModel.finishedOnboarding() }
 							}
@@ -354,7 +339,7 @@ fun OnboardingScreen4(
 			)
 
 			AnimatedVisibility(
-				visible = buttonState != ButtonState.Hidden,
+				visible = isContinueVisible,
 				modifier = Modifier.align(Alignment.BottomCenter),
 				enter = fadeIn(motionScheme.defaultEffectsSpec()) +
 					slideInVertically(motionScheme.fastSpatialSpec()) { it },
@@ -409,7 +394,6 @@ fun OnboardingScreen4(
 								view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 								navigateNext()
 							},
-							enabled = buttonState == ButtonState.Enabled,
 							modifier = Modifier
 								.fillMaxWidth()
 								.height(56.dp),
@@ -458,11 +442,7 @@ private fun LockBadge4() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun OfferingsPlaceholderScreen4(onButtonStateChange: (ButtonState) -> Unit) {
-	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
-	LaunchedEffect(Unit) {
-		latestOnButtonStateChange(ButtonState.Hidden)
-	}
+private fun OfferingsPlaceholderScreen4() {
 	Box(
 		modifier = Modifier.fillMaxSize(),
 		contentAlignment = Alignment.Center,

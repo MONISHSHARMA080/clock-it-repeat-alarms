@@ -1,12 +1,12 @@
 package com.coolApps.MultipleAlarmClock.util
 
 import android.content.Context
+import android.content.IntentSender
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.google.android.play.core.install.InstallException
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.ktx.AppUpdateResult
@@ -18,10 +18,10 @@ import kotlinx.coroutines.flow.catch
 
 class AppUpdateChecker(context: Context) {
 
-	private val appUpdateManager by lazy { AppUpdateManagerFactory.create(context) }
+	private val appUpdateManager = AppUpdateManagerFactory.create(context.applicationContext)
 
-	val updateState: Flow<AppUpdateResult>
-		get() = appUpdateManager.requestUpdateFlow().catch { emit(AppUpdateResult.NotAvailable) }
+	val updateState: Flow<AppUpdateResult> =
+		appUpdateManager.requestUpdateFlow().catch { emit(AppUpdateResult.NotAvailable) }
 
 	fun startFlexibleUpdate(info: AppUpdateInfo, launcher: ActivityResultLauncher<IntentSenderRequest>): Boolean =
 		startUpdate(info, launcher, AppUpdateType.FLEXIBLE)
@@ -42,14 +42,18 @@ class AppUpdateChecker(context: Context) {
 	private fun startUpdate(
 		info: AppUpdateInfo,
 		launcher: ActivityResultLauncher<IntentSenderRequest>,
-		updateType: Int
+		updateType: Int,
 	): Boolean = try {
 		appUpdateManager.startUpdateFlowForResult(
 			info,
 			launcher,
-			AppUpdateOptions.newBuilder(updateType).build()
+			AppUpdateOptions.newBuilder(updateType).build(),
 		)
-	} catch (e: Exception) {
+	} catch (e: IntentSender.SendIntentException) {
+		logD("startUpdate failed (SendIntentException): ${e.message.orEmpty()}")
+		false
+	} catch (e: IllegalStateException) {
+		logD("startUpdate failed (IllegalStateException): ${e.message.orEmpty()}")
 		false
 	}
 

@@ -139,7 +139,6 @@
 
     <string name="error_generic">Something went wrong. Please try again.</string>
     <string name="error_alarm_schedule_failed">Couldn\'t set the alarm. Please try again.</string>
-    <string name="error_alarm_already_exists">An alarm is already set for this time.</string>
     <string name="error_database_failure">Database operation failed. Please try again.</string>
 
 

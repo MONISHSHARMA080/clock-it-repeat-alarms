@@ -3,9 +3,11 @@ package com.coolApps.MultipleAlarmClock.presentation.picker.missions
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -129,10 +131,8 @@ fun AlarmMissionListScreen(
 
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,
-		contentWindowInsets = WindowInsets.safeDrawing,
-		modifier = Modifier.let {
-			if (config.shouldShowTopBar) it.nestedScroll(scrollBehavior.nestedScrollConnection) else it
-		},
+		contentWindowInsets = if (config.shouldShowTopBar) WindowInsets.safeDrawing else WindowInsets(0),
+		modifier = Modifier.missionTopBarNestedScroll(config.shouldShowTopBar, scrollBehavior),
 		topBar = {
 			if (config.shouldShowTopBar) {
 				MissionListTopBar(
@@ -162,6 +162,7 @@ fun AlarmMissionListScreen(
 						confirmSelection(mission = selectedMission, huntItem = selectedHuntItem)
 					}
 				},
+				shouldShowTopBar = config.shouldShowTopBar,
 			)
 		},
 	) { padding ->
@@ -272,13 +273,14 @@ private fun MissionSelectBottomBar(
 	hasInitialMission: Boolean,
 	onEditHuntTarget: () -> Unit,
 	onConfirmClick: () -> Unit,
+	shouldShowTopBar: Boolean = true,
 ) {
 	val buttonHeight = ButtonDefaults.MediumContainerHeight
 	Column(
 		horizontalAlignment = Alignment.CenterHorizontally,
 		modifier = Modifier
 			.fillMaxWidth()
-			.navigationBarsPadding()
+			.then(if (shouldShowTopBar) Modifier.navigationBarsPadding() else Modifier)
 			.padding(horizontal = 20.dp, vertical = 16.dp),
 	) {
 		if (selectedMission == AlarmMission.ITEM_HUNT && selectedHuntItem != null) {
@@ -377,69 +379,87 @@ private fun MissionCard(
 	val defaultSpatialFloatSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
 	val colorEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
 
-	val cornerRadius by animateDpAsState(
-		targetValue = when {
-			isPressed -> 16.dp
-			isSelected -> 32.dp
-			else -> 24.dp
-		},
-		animationSpec = fastSpatialDpSpec,
-		label = "missionCardCorner"
+	val pressedCorner = 16.dp
+	val selectedCorner = 32.dp
+	val unselectedCorner = 24.dp
+	val selectedBackdropScale = 1.08f
+	val selectedBackdropRotation = 8f
+
+	val transition = updateTransition(
+		targetState = isSelected,
+		label = "mission_card_selection"
 	)
+
+	val cornerRadius by transition.animateDp(
+		transitionSpec = { fastSpatialDpSpec },
+		label = "missionCardCorner"
+	) { isCardSelected ->
+		when {
+			isPressed -> pressedCorner
+			isCardSelected -> selectedCorner
+			else -> unselectedCorner
+		}
+	}
 	val scale by animateFloatAsState(
 		targetValue = if (isPressed) 0.97f else 1f,
 		animationSpec = fastSpatialFloatSpec,
 		label = "missionCardScale"
 	)
-	val backdropScale by animateFloatAsState(
-		targetValue = if (isSelected) 1.08f else 1f,
-		animationSpec = defaultSpatialFloatSpec,
+	val backdropScale by transition.animateFloat(
+		transitionSpec = { defaultSpatialFloatSpec },
 		label = "missionBackdropScale"
-	)
-	val backdropRotation by animateFloatAsState(
-		targetValue = if (isSelected) 8f else 0f,
-		animationSpec = defaultSpatialFloatSpec,
+	) { isCardSelected ->
+		if (isCardSelected) selectedBackdropScale else 1f
+	}
+	val backdropRotation by transition.animateFloat(
+		transitionSpec = { defaultSpatialFloatSpec },
 		label = "missionBackdropRotation"
-	)
-	val containerColor by animateColorAsState(
-		targetValue = if (isSelected) {
+	) { isCardSelected ->
+		if (isCardSelected) selectedBackdropRotation else 0f
+	}
+	val containerColor by transition.animateColor(
+		transitionSpec = { colorEffectsSpec },
+		label = "missionCardContainer"
+	) { isCardSelected ->
+		if (isCardSelected) {
 			MaterialTheme.colorScheme.primaryContainer
 		} else {
 			MaterialTheme.colorScheme.surfaceContainerLow
-		},
-		animationSpec = colorEffectsSpec,
-		label = "missionCardContainer"
-	)
-	val contentColor by animateColorAsState(
-		targetValue = if (isSelected) {
+		}
+	}
+	val contentColor by transition.animateColor(
+		transitionSpec = { colorEffectsSpec },
+		label = "missionCardContent"
+	) { isCardSelected ->
+		if (isCardSelected) {
 			MaterialTheme.colorScheme.onPrimaryContainer
 		} else {
 			MaterialTheme.colorScheme.onSurface
-		},
-		animationSpec = colorEffectsSpec,
-		label = "missionCardContent"
-	)
-	val stageColor by animateColorAsState(
-		targetValue = if (isSelected) {
+		}
+	}
+	val stageColor by transition.animateColor(
+		transitionSpec = { colorEffectsSpec },
+		label = "missionStageColor"
+	) { isCardSelected ->
+		if (isCardSelected) {
 			MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
 		} else {
 			MaterialTheme.colorScheme.surfaceContainerHigh
-		},
-		animationSpec = colorEffectsSpec,
-		label = "missionStageColor"
-	)
+		}
+	}
 
 	val accentShape = mission.expressiveBackdropShape()
 	val baseAccentColor = mission.expressiveAccentContainerColor()
-	val accentBackdropColor by animateColorAsState(
-		targetValue = if (isSelected) {
+	val accentBackdropColor by transition.animateColor(
+		transitionSpec = { colorEffectsSpec },
+		label = "missionAccentBackdropColor"
+	) { isCardSelected ->
+		if (isCardSelected) {
 			baseAccentColor
 		} else {
 			baseAccentColor.copy(alpha = 0.65f)
-		},
-		animationSpec = colorEffectsSpec,
-		label = "missionAccentBackdropColor"
-	)
+		}
+	}
 	val checkBadgeShape = MaterialShapes.Cookie9Sided.toShape()
 
 	Surface(
@@ -604,3 +624,9 @@ private fun AlarmMissionListScreenDarkPreview() {
 		)
 	}
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun Modifier.missionTopBarNestedScroll(
+	shouldShowTopBar: Boolean,
+	scrollBehavior: TopAppBarScrollBehavior,
+): Modifier = if (shouldShowTopBar) nestedScroll(scrollBehavior.nestedScrollConnection) else this

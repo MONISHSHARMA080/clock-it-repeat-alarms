@@ -114,9 +114,9 @@ fun MathMissionScreen(
 		lastErrorCount = state.errorAttemptCount
 	}
 
-	val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
-	val isCompactHeight = !windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
-	val isWideEnough = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+	val isCompactHeight = isCompactMissionHeight()
+	val isWideEnough = currentWindowAdaptiveInfoV2().windowSizeClass
+		.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 	val isLandscape = isCompactHeight && isWideEnough
 
 	MissionScaffold(

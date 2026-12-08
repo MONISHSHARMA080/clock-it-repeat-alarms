@@ -13,16 +13,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,7 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
@@ -62,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -83,6 +77,7 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.receiver.AlarmService
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
@@ -192,7 +187,15 @@ class AlarmActivity(
 			action = AlarmService.ACTION_DISMISS_ALARM
 			putExtra(EXTRA_INTENT_DATA, intentData)
 		}
-		startService(dismissIntent)
+		try {
+			startService(dismissIntent)
+		} catch (e: IllegalStateException) {
+			logD("[AlarmActivity] Failed to start dismiss service: ${e.message.orEmpty()}")
+			finishAndRemoveTask()
+		} catch (e: SecurityException) {
+			logD("[AlarmActivity] SecurityException starting dismiss service: ${e.message.orEmpty()}")
+			finishAndRemoveTask()
+		}
 	}
 
 	internal data class RingingActions(
@@ -326,18 +329,7 @@ private fun StopAlarmBottomBar(
 ) {
 	val colorScheme = MaterialTheme.colorScheme
 	val view = LocalView.current
-	val stopInteractionSource = remember { MutableInteractionSource() }
-	val isStopPressed by stopInteractionSource.collectIsPressedAsState()
-	val stopButtonScale = animateFloatAsState(
-		targetValue = if (isStopPressed) 0.94f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "stopButtonScale",
-	)
-	val stopButtonCorner by animateDpAsState(
-		targetValue = if (isStopPressed) 22.dp else 44.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "stopButtonCorner",
-	)
+	val buttonHeight = 74.dp
 	Box(
 		modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
 		contentAlignment = Alignment.Center,
@@ -347,12 +339,11 @@ private fun StopAlarmBottomBar(
 				view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 				onFinish()
 			},
-			interactionSource = stopInteractionSource,
 			colors = ButtonDefaults.buttonColors(
 				containerColor = colorScheme.primaryContainer,
 				contentColor = colorScheme.onPrimaryContainer,
 			),
-			shape = RoundedCornerShape(stopButtonCorner),
+			shapes = ButtonDefaults.shapesFor(buttonHeight),
 			elevation = ButtonDefaults.buttonElevation(
 				defaultElevation = 0.dp,
 				pressedElevation = 0.dp,
@@ -360,11 +351,7 @@ private fun StopAlarmBottomBar(
 				hoveredElevation = 0.dp,
 			),
 			modifier = Modifier
-				.graphicsLayer {
-					scaleX = stopButtonScale.value
-					scaleY = stopButtonScale.value
-				}
-				.height(74.dp)
+				.height(buttonHeight)
 				.widthIn(max = 520.dp)
 				.fillMaxWidth(0.94f),
 		) {

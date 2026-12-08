@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.NotificationChannelType
@@ -45,20 +45,14 @@ class ScheduledNotificationReceiver(
 
 		analytics.captureEvent(
 			"trial_reminder_notification_shown",
-			mapOf("source" to "ScheduledNotificationReceiver")
+			mapOf("source" to "ScheduledNotificationReceiver"),
 		)
 	}
 
 	private fun handleOfflinePush(context: Context, intent: Intent) {
 		val slotName = intent.getStringExtra(EXTRA_SLOT_NAME)
-		val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
-
 		val slot = OfflineNotificationTimeSlot.fromSlotName(slotName)
-		val content = if (slot.notifications.any { it.id == notificationId }) {
-			slot.getNotificationById(notificationId)
-		} else {
-			slot.getRandomNotification()
-		}
+		val content = slot.getRandomNotification()
 
 		val title = context.getString(content.titleRes)
 		val message = context.getString(content.messageRes)
@@ -77,8 +71,8 @@ class ScheduledNotificationReceiver(
 				"slot" to slot.slotName,
 				"title" to title,
 				"message" to message,
-				"source" to "ScheduledNotificationReceiver"
-			)
+				"source" to "ScheduledNotificationReceiver",
+			),
 		)
 	}
 
@@ -87,20 +81,15 @@ class ScheduledNotificationReceiver(
 		const val ACTION_SHOW_OFFLINE_NOTIFICATION = "com.coolApps.MultipleAlarmClock.ACTION_SHOW_OFFLINE_NOTIFICATION"
 
 		const val EXTRA_SLOT_NAME = "extra_slot_name"
-		const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
 
 		fun createOfflinePushIntent(
 			context: Context,
 			slot: OfflineNotificationTimeSlot? = null,
-			notificationId: Int? = null,
 		): Intent {
 			return Intent(context, ScheduledNotificationReceiver::class.java).apply {
 				action = ACTION_SHOW_OFFLINE_NOTIFICATION
 				if (slot != null) {
 					putExtra(EXTRA_SLOT_NAME, slot.slotName)
-				}
-				if (notificationId != null) {
-					putExtra(EXTRA_NOTIFICATION_ID, notificationId)
 				}
 			}
 		}

@@ -17,11 +17,12 @@ import com.coolApps.MultipleAlarmClock.domain.usecase.DeleteAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.FeedbackPromptEligibilityChecker
 import com.coolApps.MultipleAlarmClock.domain.usecase.InAppReviewEligibilityChecker
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.FeatureFlagsData
 import com.coolApps.MultipleAlarmClock.util.Result
 import com.coolApps.MultipleAlarmClock.util.getFirstInstallTimeMs
+import com.coolApps.MultipleAlarmClock.util.logD
+import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
 import com.google.android.play.core.ktx.requestReview
 import com.google.android.play.core.review.ReviewException
 import com.google.android.play.core.review.ReviewInfo
@@ -49,7 +50,7 @@ import kotlinx.coroutines.launch
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
 class AlarmContainerViewModel(
-	val analytics: Analytics,
+	private val analytics: Analytics,
 	adManager: AdManager,
 	private val alarmRepository: AlarmRepository,
 	private val userPreferencesRepository: UserPreferencesRepository,
@@ -60,7 +61,7 @@ class AlarmContainerViewModel(
 	private val feedbackEligibilityChecker: FeedbackPromptEligibilityChecker,
 	private val errorHandler: ErrorHandler,
 	@DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-	@ApplicationContext val context: Context,
+	@ApplicationContext private val context: Context,
 ) : ViewModel() {
 
 	private val firstInstallTimeMs: Long by lazy { getFirstInstallTimeMs(context) }
@@ -209,26 +210,26 @@ class AlarmContainerViewModel(
 	}
 
 	fun setInAppReviewConsumed(isSuccessful: Boolean, exception: Exception?) {
-		viewModelScope.launch {
-			_showReviewUi.value = false
-			val reviewException = exception as? ReviewException
-			val errorCode = reviewException?.errorCode
-			val isTransientFailure = !isSuccessful && errorCode == ReviewErrorCode.INTERNAL_ERROR
+		_showReviewUi.value = false
+		val reviewException = exception as? ReviewException
+		val errorCode = reviewException?.errorCode
+		val isTransientFailure = !isSuccessful && errorCode == ReviewErrorCode.INTERNAL_ERROR
 
-			analytics.captureEvent(
-				"in_app_review_shown",
-				mapOf(
-					"success" to isSuccessful,
-					"error_code" to errorCode?.toString().orEmpty(),
-					"error_message" to exception?.message.orEmpty(),
-					"left_state_unchanged" to isTransientFailure,
-					"status_code" to reviewException?.statusCode?.toString().orEmpty(),
-					"stack_trace" to exception?.stackTraceToString()?.take(MAX_STACK_TRACE_LENGTH).orEmpty(),
-					"cause" to exception?.cause?.toString().orEmpty(),
-					"status" to reviewException?.status?.toString().orEmpty(),
-				)
-			)
-			if (!isTransientFailure) {
+		analytics.captureEvent(
+			"in_app_review_shown",
+			mapOf(
+				"success" to isSuccessful,
+				"error_code" to errorCode?.toString().orEmpty(),
+				"error_message" to exception?.message.orEmpty(),
+				"left_state_unchanged" to isTransientFailure,
+				"status_code" to reviewException?.statusCode?.toString().orEmpty(),
+				"stack_trace" to exception?.stackTraceToString()?.take(MAX_STACK_TRACE_LENGTH).orEmpty(),
+				"cause" to exception?.cause?.toString().orEmpty(),
+				"status" to reviewException?.status?.toString().orEmpty(),
+			),
+		)
+		if (!isTransientFailure) {
+			viewModelScope.launch {
 				userPreferencesRepository.recordReviewAttempt(System.currentTimeMillis())
 			}
 		}
@@ -291,10 +292,8 @@ class AlarmContainerViewModel(
 	}
 
 	fun stopAlarm(alarmData: AlarmData) {
+		analytics.captureEvent("user stopped the alarm", mapOf("alarmData" to alarmData.toString()))
 		viewModelScope.launch {
-			launch {
-				analytics.captureEvent("user stopped the alarm", mapOf("alarmData" to alarmData.toString()))
-			}
 			cancelAlarm(alarmData).fold(
 				onSuccess = {},
 				onError = { error ->
@@ -308,6 +307,26 @@ class AlarmContainerViewModel(
 	fun captureEvent(event: String, properties: Map<String, Any>) {
 		analytics.captureEvent(event, properties)
 	}
+
+	fun onBannerAdLoaded() = analytics.captureEvent(
+		"ad_banner_loaded",
+		mapOf(KEY_PLACEMENT to AdManager.PLACEMENT_HOME_LIST, KEY_AD_FORMAT to AD_FORMAT_BANNER),
+	)
+
+	fun onBannerAdImpression() = analytics.captureEvent(
+		"ad_banner_impression",
+		mapOf(KEY_PLACEMENT to AdManager.PLACEMENT_HOME_LIST, KEY_AD_FORMAT to AD_FORMAT_BANNER),
+	)
+
+	fun onBannerAdFailedToLoad(error: LoadAdError) = analytics.captureEvent(
+		"ad_banner_load_failed",
+		mapOf(
+			KEY_PLACEMENT to AdManager.PLACEMENT_HOME_LIST,
+			KEY_AD_FORMAT to AD_FORMAT_BANNER,
+			"error_code" to error.code.name,
+			"error_message" to error.message,
+		),
+	)
 
 	fun resetAlarm(alarmData: AlarmData) {
 		viewModelScope.launch {
@@ -324,10 +343,8 @@ class AlarmContainerViewModel(
 	}
 
 	fun deleteAlarm(alarmData: AlarmData) {
+		analytics.captureEvent("user deleting the alarm", mapOf("alarmData" to alarmData.toString()))
 		viewModelScope.launch {
-			launch {
-				analytics.captureEvent("user deleting the alarm", mapOf("alarmData" to alarmData.toString()))
-			}
 			deleteAlarmUseCase(alarmData).fold(
 				onSuccess = {},
 				onError = { error ->
@@ -343,5 +360,8 @@ class AlarmContainerViewModel(
 		const val CROSS_PROMPT_GAP_DAYS = 7
 		const val REVIEW_INFO_TTL_MS = 5L * 60L * 1000L
 		const val MAX_STACK_TRACE_LENGTH = 2000
+		const val KEY_PLACEMENT = "placement"
+		const val KEY_AD_FORMAT = "ad_format"
+		const val AD_FORMAT_BANNER = "banner"
 	}
 }

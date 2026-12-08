@@ -1,6 +1,6 @@
 package com.coolApps.MultipleAlarmClock.data.billing
 
-import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.getCustomerInfoWith
@@ -11,27 +11,32 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 
 @SingleIn(AppScope::class)
 @Inject
 class EntitlementManager {
+	private val attached = AtomicBoolean(false)
 	private val _isPremium = MutableStateFlow(false)
 	val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
 
 	init {
-		if (Purchases.isConfigured) {
-			val purchases = Purchases.sharedInstance
-			purchases.updatedCustomerInfoListener =
-				UpdatedCustomerInfoListener { customerInfo ->
-					updateFrom(customerInfo)
-				}
-			purchases.getCustomerInfoWith(
-				onSuccess = ::updateFrom,
-				onError = { error ->
-					logD("GooglePlayPaywallManager Error fetching customer info: $error")
-				}
-			)
-		}
+		attachToPurchases()
+	}
+
+	fun attachToPurchases() {
+		if (!Purchases.isConfigured || !attached.compareAndSet(false, true)) return
+		val purchases = Purchases.sharedInstance
+		purchases.updatedCustomerInfoListener =
+			UpdatedCustomerInfoListener { customerInfo ->
+				updateFrom(customerInfo)
+			}
+		purchases.getCustomerInfoWith(
+			onSuccess = ::updateFrom,
+			onError = { error ->
+				logD("GooglePlayPaywallManager Error fetching customer info: $error")
+			},
+		)
 	}
 
 	private fun updateFrom(customerInfo: CustomerInfo) {

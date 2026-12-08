@@ -71,6 +71,7 @@ import com.coolApps.MultipleAlarmClock.presentation.AlarmContainerZIndex
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCornerSpatialSpec
 import com.coolApps.MultipleAlarmClock.presentation.AlarmSharedEnterTransition
 import com.coolApps.MultipleAlarmClock.presentation.AlarmSharedExitTransition
+import com.coolApps.MultipleAlarmClock.util.logD
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -149,7 +150,16 @@ fun AlarmCard(
 		backgroundContent = {
 			val direction = dismissState.dismissDirection
 			val alignment = if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
-			val rawOffset = runCatching { dismissState.requireOffset() }.getOrDefault(0f)
+			val rawOffset = if (direction == SwipeToDismissBoxValue.Settled) {
+				0f
+			} else {
+				try {
+					dismissState.requireOffset()
+				} catch (e: IllegalStateException) {
+					logD("AlarmCard swipe offset unavailable: ${e.message.orEmpty()}")
+					0f
+				}
+			}
 			val chipWidth = with(currentDensity) { abs(rawOffset).toDp() }
 
 			Box(

@@ -35,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +45,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -55,17 +53,14 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun ProblemScreen3(
 	modifier: Modifier = Modifier,
-	onButtonStateChange: (ButtonState) -> Unit = {},
 ) {
 	val view = LocalView.current
-	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
 	var showTitle by remember { mutableStateOf(false) }
 	var showSubtitle by remember { mutableStateOf(false) }
 	var showHero by remember { mutableStateOf(false) }
 	var alternate by remember { mutableStateOf(false) }
 
 	LaunchedEffect(Unit) {
-		latestOnButtonStateChange(ButtonState.Enabled)
 		showTitle = true
 		delay(350.milliseconds)
 		showSubtitle = true

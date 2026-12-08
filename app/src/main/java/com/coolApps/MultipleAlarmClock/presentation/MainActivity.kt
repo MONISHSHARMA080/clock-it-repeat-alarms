@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,14 +14,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
-import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.data.background.EngagementScheduler
 import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationStack
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationViewModel
 import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
+import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingStartVariant
 import com.coolApps.MultipleAlarmClock.util.Analytics
-import com.coolApps.MultipleAlarmClock.util.NotificationHandler
+import com.coolApps.MultipleAlarmClock.util.logD
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -37,7 +36,6 @@ import kotlinx.coroutines.launch
 @ActivityKey
 class MainActivity(
 	private val analytics: Analytics,
-	private val notificationHandler: NotificationHandler,
 	private val metroViewModelFactory: MetroViewModelFactory,
 ) : ComponentActivity() {
 
@@ -55,7 +53,6 @@ class MainActivity(
 		deepLinkScreen = parseDeepLinkIntent(intent)
 
 		lifecycleScope.launch {
-			notificationHandler.createNotificationChannels()
 			EngagementScheduler.ensureScheduled(this@MainActivity, analytics.getEngagementConfig())
 		}
 
@@ -88,14 +85,11 @@ class MainActivity(
 			"home" -> Screen.AlarmContainer
 			"settings" -> Screen.SettingsScreen
 			"create" -> Screen.AlarmCreateRoute
-			"onboarding" -> Screen.OnboardingScreen
-			"onboarding3" -> Screen.OnboardingScreen3
-			"onboarding4" -> Screen.OnboardingScreen4
+			"customercenter" -> Screen.CustomerCenter
+			"onboarding" -> Screen.Onboarding(OnboardingStartVariant.ClassicProblem)
+			"onboarding3" -> Screen.Onboarding(OnboardingStartVariant.RepeatingAlarmProblem)
+			"onboarding4" -> Screen.Onboarding(OnboardingStartVariant.Direct)
 			else -> null
 		}
 	}
-}
-
-fun logD(message: String) {
-	if (BuildConfig.DEBUG) Log.d("AAAAA", message)
 }

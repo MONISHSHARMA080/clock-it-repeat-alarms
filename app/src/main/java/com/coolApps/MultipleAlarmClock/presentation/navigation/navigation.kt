@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
@@ -26,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,6 +101,13 @@ fun NavigationStack(
 		?.let { trigger -> offeringsByPlacement[trigger.placementId] }
 		?: OfferingState.Loading
 
+	val showPaywall = remember(navViewModel) {
+		{ trigger: PaywallTriggerType ->
+			navViewModel.requestPaywallOffering(trigger)
+			paywallTriggerType = trigger
+		}
+	}
+
 	var isPreviousFirstLaunch by rememberSaveable { mutableStateOf(isFirstLaunch) }
 	LaunchedEffect(isFirstLaunch) {
 		val isOnOnboarding = (backStack.lastOrNull() as? Screen)?.isOnboarding == true
@@ -168,24 +178,10 @@ fun NavigationStack(
 				popTransitionSpec = { NavTransitions.pop() },
 				predictivePopTransitionSpec = { NavTransitions.pop() },
 				entryProvider = entryProvider {
-					entry<Screen.OnboardingScreen> {
+					entry<Screen.Onboarding> { key ->
 						OnboardingScreen4(
-							startVariant = OnboardingStartVariant.ClassicProblem,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
-						)
-					}
-
-					entry<Screen.OnboardingScreen3> {
-						OnboardingScreen4(
-							startVariant = OnboardingStartVariant.RepeatingAlarmProblem,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
-						)
-					}
-
-					entry<Screen.OnboardingScreen4> {
-						OnboardingScreen4(
-							startVariant = OnboardingStartVariant.Direct,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							startVariant = key.variant,
+							onShowPaywall = showPaywall,
 						)
 					}
 
@@ -196,7 +192,7 @@ fun NavigationStack(
 						}
 						SettingsScreen(
 							onNavigateBack = onBack,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onShowPaywall = showPaywall,
 							onNavigateToCustomerCenter = onOpenCustomerCenter,
 						)
 					}
@@ -216,7 +212,7 @@ fun NavigationStack(
 						val onNavigateToEdit = remember(lifecycleOwner, backStack) {
 							{ alarm: AlarmData ->
 								if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-									backStack.add(Screen.AlarmEditRoute(alarm))
+									backStack.add(Screen.AlarmEditRoute(alarm.id))
 								}
 							}
 						}
@@ -245,13 +241,26 @@ fun NavigationStack(
 						},
 					) { key ->
 						val onClose = dropUnlessResumed { popBackStack() }
-						AlarmFlowScreen(
-							mode = AlarmEditorMode.Edit(key.alarmData),
-							onCloseFlow = onClose,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
-							sharedTransitionScope = sharedTransitionScope,
-							animatedVisibilityScope = LocalNavAnimatedContentScope.current,
-						)
+						var isLoaded by remember(key.alarmId) { mutableStateOf(false) }
+						val alarm by produceState<AlarmData?>(initialValue = null, key1 = key.alarmId) {
+							value = navViewModel.getAlarmById(key.alarmId)
+							isLoaded = true
+						}
+						LaunchedEffect(isLoaded, alarm) {
+							if (isLoaded && alarm == null) {
+								popBackStack()
+							}
+						}
+						val loadedAlarm = alarm
+						if (loadedAlarm != null) {
+							AlarmFlowScreen(
+								mode = AlarmEditorMode.Edit(loadedAlarm),
+								onCloseFlow = onClose,
+								onShowPaywall = showPaywall,
+								sharedTransitionScope = sharedTransitionScope,
+								animatedVisibilityScope = LocalNavAnimatedContentScope.current,
+							)
+						}
 					}
 
 					entry<Screen.AlarmCreateRoute> {
@@ -259,7 +268,7 @@ fun NavigationStack(
 						AlarmFlowScreen(
 							mode = AlarmEditorMode.Create(),
 							onCloseFlow = onClose,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onShowPaywall = showPaywall,
 						)
 					}
 
@@ -289,11 +298,13 @@ private fun buildInitialKeys(
 		listOf(Screen.AlarmContainer, deepLinkScreen)
 	deepLinkScreen != null -> listOf(deepLinkScreen)
 	isFirstLaunch -> listOf(
-		when (onboardingFlow) {
-			OnboardingFlow.ONBOARDING_FLOW_VARIANT_V3 -> Screen.OnboardingScreen3
-			OnboardingFlow.ONBOARDING_FLOW_VARIANT_V4 -> Screen.OnboardingScreen4
-			else -> Screen.OnboardingScreen
-		},
+		Screen.Onboarding(
+			variant = when (onboardingFlow) {
+				OnboardingFlow.ONBOARDING_FLOW_VARIANT_V3 -> OnboardingStartVariant.RepeatingAlarmProblem
+				OnboardingFlow.ONBOARDING_FLOW_VARIANT_V4 -> OnboardingStartVariant.Direct
+				else -> OnboardingStartVariant.ClassicProblem
+			},
+		),
 	)
 	else -> listOf(Screen.AlarmContainer)
 }
@@ -340,10 +351,20 @@ private fun PaywallOverlay(
 	}
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PaywallLoaderScreen() {
 	Box(
-		modifier = Modifier.fillMaxSize(),
+		modifier = Modifier
+			.fillMaxSize()
+			.background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+			.pointerInput(Unit) {
+				awaitPointerEventScope {
+					while (true) {
+						awaitPointerEvent().changes.forEach { it.consume() }
+					}
+				}
+			},
 		contentAlignment = Alignment.Center,
 	) {
 		CircularWavyProgressIndicator()

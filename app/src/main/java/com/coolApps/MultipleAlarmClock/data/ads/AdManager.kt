@@ -1,11 +1,12 @@
 package com.coolApps.MultipleAlarmClock.data.ads
 
 import android.app.Activity
+import android.os.SystemClock
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.MainDispatcher
-import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.google.android.libraries.ads.mobile.sdk.common.AdLoadResult
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
@@ -23,8 +24,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.minutes
@@ -66,23 +65,24 @@ class AdManager(
 	private var isLoadingInterstitial = false
 
 	init {
-		shouldShowInterstitialAds
-			.onEach { if (!it) clearCachedInterstitial() }
-			.launchIn(scope)
+		scope.launch(mainDispatcher) {
+			shouldShowInterstitialAds.collect { shouldShow ->
+				if (!shouldShow) clearCachedInterstitial()
+			}
+		}
 	}
 
 	fun preloadSetAlarmInterstitial() {
-		if (!shouldShowInterstitialAds.value || isLoadingInterstitial || hasFreshInterstitial() || !Purchases.isConfigured) return
-		clearCachedInterstitial()
-		isLoadingInterstitial = true
-
 		scope.launch(mainDispatcher) {
+			if (!canPreloadInterstitial()) return@launch
+			clearCachedInterstitial()
+			isLoadingInterstitial = true
 			try {
 				val request = AdRequest.Builder(BuildConfig.ADMOB_INTERSTITIAL_SET_ALARM_AD_UNIT_ID).build()
 				when (val result = Purchases.sharedInstance.adTracker.loadAndTrackInterstitialAd(request, PLACEMENT_SET_ALARM)) {
 					is AdLoadResult.Success -> if (shouldShowInterstitialAds.value) {
 						setAlarmInterstitial = result.ad
-						interstitialLoadedAtMs = System.currentTimeMillis()
+						interstitialLoadedAtMs = SystemClock.elapsedRealtime()
 					}
 					is AdLoadResult.Failure -> {
 						logD("Interstitial ad failed to load: ${result.error.message}")
@@ -104,58 +104,69 @@ class AdManager(
 	}
 
 	fun showSetAlarmInterstitial(activity: Activity?, onFinished: () -> Unit) {
-		if (!shouldShowInterstitialAds.value || activity == null || activity.isFinishing || activity.isDestroyed) {
-			if (!shouldShowInterstitialAds.value) clearCachedInterstitial()
-			onFinished()
-			return
-		}
-
-		val ad = setAlarmInterstitial.takeIf { hasFreshInterstitial() }
-		clearCachedInterstitial()
-		if (ad == null) {
-			preloadSetAlarmInterstitial()
-			onFinished()
-			return
-		}
-
-		fun complete() {
-			scope.launch(mainDispatcher) {
+		scope.launch(mainDispatcher) {
+			if (!shouldShowInterstitialAds.value) {
+				clearCachedInterstitial()
 				onFinished()
+				return@launch
+			}
+			if (activity == null || activity.isFinishing || activity.isDestroyed) {
+				onFinished()
+				return@launch
+			}
+
+			val ad = setAlarmInterstitial.takeIf { hasFreshInterstitial() }
+			clearCachedInterstitial()
+			if (ad == null) {
 				preloadSetAlarmInterstitial()
+				onFinished()
+				return@launch
 			}
+
+			fun complete() {
+				scope.launch(mainDispatcher) {
+					onFinished()
+					preloadSetAlarmInterstitial()
+				}
+			}
+
+			ad.setTrackingAdEventCallback(
+				object : InterstitialAdEventCallback {
+					override fun onAdImpression() {
+						analytics.captureEvent(
+							"ad_interstitial_impression",
+							mapOf("placement" to PLACEMENT_SET_ALARM, "ad_format" to "interstitial"),
+						)
+					}
+
+					override fun onAdDismissedFullScreenContent() = complete()
+
+					override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
+						logD("Interstitial ad failed to show: ${fullScreenContentError.message}")
+						analytics.captureEvent(
+							"ad_interstitial_show_failed",
+							mapOf(
+								"placement" to PLACEMENT_SET_ALARM,
+								"ad_format" to "interstitial",
+								"error_code" to fullScreenContentError.code.name,
+								"error_message" to fullScreenContentError.message,
+							),
+						)
+						complete()
+					}
+				},
+			)
+			ad.show(activity)
 		}
+	}
 
-		ad.setTrackingAdEventCallback(
-			object : InterstitialAdEventCallback {
-				override fun onAdImpression() {
-					analytics.captureEvent(
-						"ad_interstitial_impression",
-						mapOf("placement" to PLACEMENT_SET_ALARM, "ad_format" to "interstitial"),
-					)
-				}
-
-				override fun onAdDismissedFullScreenContent() = complete()
-
-				override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
-					logD("Interstitial ad failed to show: ${fullScreenContentError.message}")
-					analytics.captureEvent(
-						"ad_interstitial_show_failed",
-						mapOf(
-							"placement" to PLACEMENT_SET_ALARM,
-							"ad_format" to "interstitial",
-							"error_code" to fullScreenContentError.code.name,
-							"error_message" to fullScreenContentError.message,
-						),
-					)
-					complete()
-				}
-			}
-		)
-		ad.show(activity)
+	private fun canPreloadInterstitial(): Boolean {
+		if (!shouldShowInterstitialAds.value || !Purchases.isConfigured) return false
+		return !isLoadingInterstitial && !hasFreshInterstitial()
 	}
 
 	private fun hasFreshInterstitial(): Boolean =
-		setAlarmInterstitial != null && (System.currentTimeMillis() - interstitialLoadedAtMs) < INTERSTITIAL_EXPIRY_MS
+		setAlarmInterstitial != null && (SystemClock.elapsedRealtime() - interstitialLoadedAtMs) < INTERSTITIAL_EXPIRY_MS
 
 	private fun clearCachedInterstitial() {
 		setAlarmInterstitial = null

@@ -25,15 +25,16 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 
 	override fun onCreate() {
 		super.onCreate()
-		appGraph.notificationHandler.createNotificationChannels()
 		if (!Purchases.isConfigured) {
 			Purchases.logLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.WARN
 			Purchases.configure(
 				PurchasesConfiguration.Builder(this, BuildConfig.REVENUECAT_API_KEY)
 					.preferredUILocaleOverride(Locale.getDefault().language)
-					.build()
+					.build(),
 			)
 		}
+		appGraph.entitlementManager.attachToPurchases()
+		appGraph.notificationHandler.createNotificationChannels()
 		appGraph.mobileAdsInitializer.initialize()
 	}
 

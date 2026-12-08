@@ -7,6 +7,7 @@ import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager.RevenueCa
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEvent
+import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEventHandler
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
@@ -15,10 +16,9 @@ import com.coolApps.MultipleAlarmClock.domain.repository.BillingRepository
 import com.coolApps.MultipleAlarmClock.domain.repository.UserPreferencesRepository
 import com.coolApps.MultipleAlarmClock.domain.usecase.CancelAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmEditorMode
 import com.coolApps.MultipleAlarmClock.util.Analytics
-import com.coolApps.MultipleAlarmClock.util.TrialReminderScheduler
+import com.coolApps.MultipleAlarmClock.util.logD
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -39,11 +39,13 @@ import java.time.ZoneId
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
+@Suppress("LongParameterList")
 class OnboardingViewModel4(
 	val analytics: Analytics,
 	alarmRepository: AlarmRepository,
 	private val userPreferencesRepository: UserPreferencesRepository,
 	private val billingRepository: BillingRepository,
+	private val paywallEventHandler: PaywallEventHandler,
 	private val cancelAlarm: CancelAlarmUseCase,
 	private val rescheduleAlarm: RescheduleAlarmUseCase,
 	@ApplicationContext private val context: Context,
@@ -64,7 +66,7 @@ class OnboardingViewModel4(
 		uiState.copy(alarmData = alarm, previewAlarmTimes = previewTimes)
 	}.stateIn(
 		scope = viewModelScope,
-		started = SharingStarted.WhileSubscribed(5_000),
+		started = SharingStarted.Eagerly,
 		initialValue = OnboardingUiState4(),
 	)
 
@@ -112,7 +114,7 @@ class OnboardingViewModel4(
 	}
 
 	fun resolveEditorMode(): AlarmEditorMode {
-		val saved = displayState.value.alarmData ?: _displayState.value.alarmData
+		val saved = displayState.value.alarmData
 		return if (saved != null) AlarmEditorMode.Edit(saved) else AlarmEditorMode.Create(buildPresetAlarm())
 	}
 
@@ -154,10 +156,13 @@ class OnboardingViewModel4(
 
 	fun onNextClicked(currentStep: Onboarding4Route): Onboarding4Route? {
 		val currentState = _displayState.value
-		analytics.captureEvent(
-			"onboarding_next_clicked",
-			mapOf("step" to currentStep.stepName, "onBoardingUiState" to displayState.value.toString()),
-		)
+		val stepProps = buildMap<String, Any> {
+			put("step", currentStep.stepName)
+			put("onboarding_flow", currentState.onboardingFlow.name)
+			put("has_alarm", displayState.value.alarmData != null)
+			currentState.primaryStruggle?.let { put("primary_struggle", it.analyticsKey) }
+		}
+		analytics.captureEvent("onboarding_next_clicked", stepProps)
 
 		when (currentStep) {
 			Onboarding4Route.UserStruggles -> {
@@ -223,23 +228,7 @@ class OnboardingViewModel4(
 		if (isHardPaywall && hasUnlockedPremium) {
 			shouldRestoreAlarmOnFinish = true
 		}
-
-		viewModelScope.launch {
-			analytics.captureEvent(event.eventName, event.eventParams)
-			when (event) {
-				is PaywallEvent.PurchaseCompleted -> {
-					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-				}
-				is PaywallEvent.RestoreCompleted -> {
-					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-				}
-				is PaywallEvent.PurchaseStarted,
-				PaywallEvent.PurchaseCancelled,
-				is PaywallEvent.PurchaseError,
-				PaywallEvent.RestoreStarted,
-				is PaywallEvent.RestoreError -> Unit
-			}
-		}
+		paywallEventHandler.handle(event)
 	}
 
 	fun stopAlarm(alarmData: AlarmData) {

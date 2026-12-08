@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -31,14 +31,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardActiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardInactiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmContainerBoundsTransform
@@ -70,7 +68,6 @@ fun AlarmPickerScreen(
 	val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 	val selectedSound by viewModel.selectedAlarmSound.collectAsStateWithLifecycle()
 	val view = LocalView.current
-	val context = LocalContext.current
 	var isDeleted by remember { mutableStateOf(false) }
 	var isCalendarVisible by remember { mutableStateOf(false) }
 	val latestNavigation by rememberUpdatedState(navigation)
@@ -89,14 +86,8 @@ fun AlarmPickerScreen(
 			null -> Unit
 		}
 	}
-	LaunchedEffect(uiState.paywallTriggerType) {
-		uiState.paywallTriggerType?.let { trigger ->
-			latestNavigation.onShowPaywall(trigger)
-			viewModel.consumePaywallTrigger()
-		}
-	}
 	LifecycleResumeEffect(Unit) {
-		viewModel.checkPermissions(context)
+		viewModel.checkPermissions()
 		onPauseOrDispose {}
 	}
 
@@ -196,10 +187,10 @@ private fun AlarmPickerScaffold(
 				.padding(screenPadding)
 				.consumeWindowInsets(screenPadding)
 				.padding(horizontal = 14.dp),
+			settingsModifier = bodyChromeModifier,
 			alarmId = displayConfig.alarmId,
 			sharedTransitionScope = activeSharedScope,
 			animatedVisibilityScope = activeVisibilityScope,
-			settingsModifier = bodyChromeModifier,
 			animateScroll = displayConfig.shouldAnimateScroll,
 		)
 	}
@@ -210,9 +201,7 @@ private fun handlePrimaryAlarmAction(
 	viewModel: AlarmPickerViewModel,
 	view: View,
 ) {
-	val isInactiveEdit = uiState.initialAlarm?.isReadyToUse == false
-	val canSetAlarm = uiState.validationResult == AlarmDataValidationResult.Success || isInactiveEdit
-	if (canSetAlarm) {
+	if (uiState.canSetAlarm()) {
 		viewModel.onSetAlarmClicked()
 		view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
 	}
@@ -237,10 +226,7 @@ private fun AlarmPickerDialogs(
 	}
 	if (isCalendarVisible) {
 		DatePickerModal(
-			onDateSelect = { selectedDate ->
-				onDateSelect(selectedDate)
-				onDismissCalendar()
-			},
+			onDateSelect = onDateSelect,
 			onDismiss = onDismissCalendar,
 		)
 	}
@@ -260,7 +246,6 @@ private fun rememberAlarmPickerEventHandler(
 			when (event) {
 				is AlarmPickerEvent.StartTimeChanged -> viewModel.updateStartTime(hour = event.hour, minute = event.minute)
 				is AlarmPickerEvent.EndTimeChanged -> viewModel.updateEndTime(hour = event.hour, minute = event.minute)
-				is AlarmPickerEvent.DateSelected -> viewModel.updateDate(event.date)
 				is AlarmPickerEvent.FrequencyChanged -> viewModel.updateFrequency(event.frequencyInMin)
 				is AlarmPickerEvent.RingDurationChanged -> viewModel.updateRingDuration(event.durationInMin)
 				is AlarmPickerEvent.MessageChanged -> viewModel.updateMessage(event.message)
@@ -329,14 +314,12 @@ fun AlarmEditorBody(
 	selectedSoundTitle: String?,
 	onEvent: (AlarmPickerEvent) -> Unit,
 	modifier: Modifier = Modifier,
+	settingsModifier: Modifier = Modifier,
 	alarmId: Int? = null,
 	sharedTransitionScope: SharedTransitionScope? = null,
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
-	settingsModifier: Modifier = Modifier,
 	animateScroll: Boolean = true,
 ) {
-	val view = LocalView.current
-
 	Box(
 		modifier = modifier,
 		contentAlignment = Alignment.TopCenter,
@@ -356,7 +339,6 @@ fun AlarmEditorBody(
 				onEndTimeChange = { hour, minute ->
 					onEvent(AlarmPickerEvent.EndTimeChanged(hour, minute))
 				},
-				onDisabledTimeSelected = { onDisabledTimeSelected(view) },
 				sharedTransitionScope = sharedTransitionScope,
 				animatedVisibilityScope = animatedVisibilityScope,
 				alarmId = alarmId,

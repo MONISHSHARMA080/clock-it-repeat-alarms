@@ -5,6 +5,7 @@ import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
 import dev.zacsweers.metro.AppScope
@@ -32,13 +33,23 @@ class MobileAdsInitializer(
 	fun initialize() {
 		if (!started.compareAndSet(false, true)) return
 		applicationScope.launch(ioDispatcher) {
-			if (!MobileAds.isInitialized) {
-				MobileAds.initialize(
-					context,
-					InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build(),
-				)
+			try {
+				if (!MobileAds.isInitialized) {
+					MobileAds.initialize(
+						context,
+						InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build(),
+					)
+				}
+				_adsInitialized.value = true
+			} catch (e: IllegalStateException) {
+				logD("MobileAds initialization failed with IllegalStateException: ${e.message.orEmpty()}")
+			} catch (e: SecurityException) {
+				logD("MobileAds initialization failed with SecurityException: ${e.message.orEmpty()}")
+			} finally {
+				if (!_adsInitialized.value) {
+					started.set(false)
+				}
 			}
-			_adsInitialized.value = true
 		}
 	}
 }

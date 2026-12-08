@@ -99,8 +99,9 @@ internal fun ItemHuntTargetSheet(
 					scope.launch {
 						try {
 							sheetState.hide()
-						} finally {
 							onConfirmTarget(item)
+						} finally {
+							isConfirming = false
 						}
 					}
 				}

@@ -5,8 +5,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.SystemClock
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.domain.mission.PushUpSample
@@ -14,9 +12,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 
 private const val PUSH_UP_SENSOR_THREAD_NAME = "PushUpSensorThread"
 private const val MAX_NEAR_DISTANCE_CM = 5f
@@ -37,28 +33,17 @@ class AndroidPushUpSensorSource(
 		val accelerometer = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 		val nearThresholdCm = minOf(a = proximitySensor.maximumRange, b = MAX_NEAR_DISTANCE_CM)
 
-		return callbackFlow {
-			val handlerThread = HandlerThread(PUSH_UP_SENSOR_THREAD_NAME).apply { start() }
-			val handler = Handler(handlerThread.looper)
-			val listener = createPushUpListener(
+		return sensorCallbackFlow(
+			manager = manager,
+			threadName = PUSH_UP_SENSOR_THREAD_NAME,
+			primarySensor = proximitySensor,
+			secondarySensor = accelerometer?.let { it to SensorManager.SENSOR_DELAY_UI },
+		) { emitSample ->
+			createPushUpListener(
 				nearThresholdCm = nearThresholdCm,
 				hasAccelerometer = accelerometer != null,
-				emitSample = ::trySend,
+				emitSample = emitSample,
 			)
-
-			val isRegistered = manager.registerListener(listener, proximitySensor, SensorManager.SENSOR_DELAY_GAME, handler)
-			if (!isRegistered) {
-				handlerThread.quitSafely()
-				close()
-				return@callbackFlow
-			}
-			accelerometer?.let { accel ->
-				manager.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI, handler)
-			}
-			awaitClose {
-				manager.unregisterListener(listener)
-				handlerThread.quitSafely()
-			}
 		}
 	}
 

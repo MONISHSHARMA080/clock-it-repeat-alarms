@@ -3,7 +3,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.home
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -86,9 +84,6 @@ fun InAppFeedbackPrompt(
 	modifier: Modifier = Modifier,
 ) {
 	var feedback by rememberSaveable { mutableStateOf("") }
-	var showDialog by remember { mutableStateOf(false) }
-
-	LaunchedEffect(Unit) { showDialog = true }
 
 	Dialog(
 		onDismissRequest = onDismiss,
@@ -101,89 +96,76 @@ fun InAppFeedbackPrompt(
 	) {
 		BoxWithConstraints(
 			modifier = modifier
-				.fillMaxSize()
+				.widthIn(max = 520.dp)
+				.fillMaxWidth()
 				.imePadding()
 				.padding(horizontal = 20.dp, vertical = 24.dp),
 			contentAlignment = Alignment.Center,
 		) {
 			val isCompactWidth = maxWidth < 360.dp
 			val cardPadding = if (isCompactWidth) 16.dp else 24.dp
-			val dialogMaxWidth = if (maxWidth < 600.dp) 440.dp else 480.dp
 
-			AnimatedVisibility(
-				visible = showDialog,
-				enter = scaleIn(
-					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-					initialScale = 0.88f,
-				) + fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-				exit = scaleOut(
-					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-					targetScale = 0.92f,
-				) + fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+			Surface(
+				modifier = Modifier
+					.fillMaxWidth()
+					.wrapContentHeight(),
+				shape = RoundedCornerShape(32.dp),
+				color = MaterialTheme.colorScheme.surfaceContainerHigh,
+				shadowElevation = 8.dp,
+				tonalElevation = 6.dp,
 			) {
-				Surface(
+				Column(
 					modifier = Modifier
-						.widthIn(max = dialogMaxWidth)
 						.fillMaxWidth()
-						.wrapContentHeight(),
-					shape = RoundedCornerShape(32.dp),
-					color = MaterialTheme.colorScheme.surfaceContainerHigh,
-					shadowElevation = 8.dp,
-					tonalElevation = 6.dp,
+						.padding(cardPadding)
+						.verticalScroll(rememberScrollState()),
+					horizontalAlignment = Alignment.CenterHorizontally,
 				) {
-					Column(
-						modifier = Modifier
-							.fillMaxWidth()
-							.padding(cardPadding)
-							.verticalScroll(rememberScrollState()),
-						horizontalAlignment = Alignment.CenterHorizontally,
-					) {
-						val spatialOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-						val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-						val spatialFloatSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-						val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+					val spatialOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+					val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+					val spatialFloatSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+					val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
-						AnimatedContent(
-							targetState = state.step,
-							transitionSpec = {
-								if (targetState == InAppFeedbackPromptStep.Review) {
-									(fadeIn(animationSpec = effectsSpec) +
-										scaleIn(animationSpec = spatialFloatSpec, initialScale = 0.94f) +
-										slideInVertically(animationSpec = spatialOffsetSpec, initialOffsetY = { it / 6 })
-									).togetherWith(
-										fadeOut(animationSpec = effectsSpec) +
-											scaleOut(animationSpec = spatialFloatSpec, targetScale = 0.96f) +
-											slideOutVertically(animationSpec = spatialOffsetSpec, targetOffsetY = { -it / 6 })
-									).using(SizeTransform(clip = false) { _, _ -> spatialSizeSpec })
-								} else {
-									(fadeIn(animationSpec = effectsSpec) +
-										scaleIn(animationSpec = spatialFloatSpec, initialScale = 0.96f) +
-										slideInVertically(animationSpec = spatialOffsetSpec, initialOffsetY = { -it / 6 })
-									).togetherWith(
-										fadeOut(animationSpec = effectsSpec) +
-											scaleOut(animationSpec = spatialFloatSpec, targetScale = 0.94f) +
-											slideOutVertically(animationSpec = spatialOffsetSpec, targetOffsetY = { it / 6 })
-									).using(SizeTransform(clip = false) { _, _ -> spatialSizeSpec })
-								}
-							},
-							label = "feedbackPromptStep",
-							modifier = Modifier.fillMaxWidth(),
-						) { step ->
-							when (step) {
-								InAppFeedbackPromptStep.Rating -> RatingStep(
-									isCompactWidth = isCompactWidth,
-									onRatingSelected = onRatingSelected,
-									onDismiss = onDismiss,
-								)
-								InAppFeedbackPromptStep.Review -> ReviewStep(
-									rating = state.rating,
-									feedback = feedback,
-									onFeedbackChange = { feedback = it },
-									onSubmit = { onFeedbackSubmitted(feedback.trim()) },
-									onDismiss = onDismiss,
-									isCompactWidth = isCompactWidth,
-								)
+					AnimatedContent(
+						targetState = state.step,
+						transitionSpec = {
+							if (targetState == InAppFeedbackPromptStep.Review) {
+								(fadeIn(animationSpec = effectsSpec) +
+									scaleIn(animationSpec = spatialFloatSpec, initialScale = 0.94f) +
+									slideInVertically(animationSpec = spatialOffsetSpec, initialOffsetY = { it / 6 })
+								).togetherWith(
+									fadeOut(animationSpec = effectsSpec) +
+										scaleOut(animationSpec = spatialFloatSpec, targetScale = 0.96f) +
+										slideOutVertically(animationSpec = spatialOffsetSpec, targetOffsetY = { -it / 6 })
+								).using(SizeTransform(clip = false) { _, _ -> spatialSizeSpec })
+							} else {
+								(fadeIn(animationSpec = effectsSpec) +
+									scaleIn(animationSpec = spatialFloatSpec, initialScale = 0.96f) +
+									slideInVertically(animationSpec = spatialOffsetSpec, initialOffsetY = { -it / 6 })
+								).togetherWith(
+									fadeOut(animationSpec = effectsSpec) +
+										scaleOut(animationSpec = spatialFloatSpec, targetScale = 0.94f) +
+										slideOutVertically(animationSpec = spatialOffsetSpec, targetOffsetY = { it / 6 })
+								).using(SizeTransform(clip = false) { _, _ -> spatialSizeSpec })
 							}
+						},
+						label = "feedbackPromptStep",
+						modifier = Modifier.fillMaxWidth(),
+					) { step ->
+						when (step) {
+							InAppFeedbackPromptStep.Rating -> RatingStep(
+								isCompactWidth = isCompactWidth,
+								onRatingSelected = onRatingSelected,
+								onDismiss = onDismiss,
+							)
+							InAppFeedbackPromptStep.Review -> ReviewStep(
+								rating = state.rating,
+								feedback = feedback,
+								onFeedbackChange = { feedback = it },
+								onSubmit = { onFeedbackSubmitted(feedback.trim()) },
+								onDismiss = onDismiss,
+								isCompactWidth = isCompactWidth,
+							)
 						}
 					}
 				}
@@ -281,29 +263,10 @@ private fun RatingStep(
 
 		Spacer(Modifier.height(24.dp))
 
-		val dismissInteractionSource = remember { MutableInteractionSource() }
-		val isDismissPressed by dismissInteractionSource.collectIsPressedAsState()
-		val dismissCorner by animateDpAsState(
-			targetValue = if (isDismissPressed) 12.dp else 24.dp,
-			animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-			label = "dismissCorner",
-		)
-		val dismissScale by animateFloatAsState(
-			targetValue = if (isDismissPressed) 0.95f else 1f,
-			animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-			label = "dismissScale",
-		)
-
 		FilledTonalButton(
 			onClick = onDismiss,
-			interactionSource = dismissInteractionSource,
-			shape = RoundedCornerShape(dismissCorner),
-			modifier = Modifier
-				.height(44.dp)
-				.graphicsLayer {
-					scaleX = dismissScale
-					scaleY = dismissScale
-				},
+			shapes = ButtonDefaults.shapesFor(44.dp),
+			modifier = Modifier.height(44.dp),
 		) {
 			Text(
 				text = stringResource(R.string.in_app_review_not_now),
@@ -429,29 +392,10 @@ private fun ReviewStep(
 			horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 8.dp else 12.dp, Alignment.End),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
-			val dismissInteractionSource = remember { MutableInteractionSource() }
-			val isDismissPressed by dismissInteractionSource.collectIsPressedAsState()
-			val dismissCorner by animateDpAsState(
-				targetValue = if (isDismissPressed) 10.dp else 20.dp,
-				animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-				label = "reviewDismissCorner",
-			)
-			val dismissScale by animateFloatAsState(
-				targetValue = if (isDismissPressed) 0.95f else 1f,
-				animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-				label = "reviewDismissScale",
-			)
-
 			FilledTonalButton(
 				onClick = onDismiss,
-				interactionSource = dismissInteractionSource,
-				shape = RoundedCornerShape(dismissCorner),
-				modifier = Modifier
-					.height(44.dp)
-					.graphicsLayer {
-						scaleX = dismissScale
-						scaleY = dismissScale
-					},
+				shapes = ButtonDefaults.shapesFor(44.dp),
+				modifier = Modifier.height(44.dp),
 			) {
 				Text(
 					text = stringResource(R.string.in_app_review_not_now),
@@ -460,36 +404,17 @@ private fun ReviewStep(
 				)
 			}
 
-			val submitInteractionSource = remember { MutableInteractionSource() }
-			val isSubmitPressed by submitInteractionSource.collectIsPressedAsState()
-			val submitCorner by animateDpAsState(
-				targetValue = if (isSubmitPressed) 10.dp else 24.dp,
-				animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-				label = "submitCorner",
-			)
-			val submitScale by animateFloatAsState(
-				targetValue = if (isSubmitPressed) 0.96f else 1f,
-				animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-				label = "submitScale",
-			)
-
 			Button(
 				onClick = onSubmit,
 				enabled = rating != null,
-				interactionSource = submitInteractionSource,
-				shape = RoundedCornerShape(submitCorner),
+				shapes = ButtonDefaults.shapesFor(44.dp),
 				colors = ButtonDefaults.buttonColors(
 					containerColor = MaterialTheme.colorScheme.primary,
 					contentColor = MaterialTheme.colorScheme.onPrimary,
 					disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
 					disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
 				),
-				modifier = Modifier
-					.height(44.dp)
-					.graphicsLayer {
-						scaleX = submitScale
-						scaleY = submitScale
-					},
+				modifier = Modifier.height(44.dp),
 			) {
 				Icon(
 					imageVector = Icons.AutoMirrored.Outlined.Send,

@@ -15,18 +15,16 @@ import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
+import com.coolApps.MultipleAlarmClock.di.MainDispatcher
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.presentation.trigger.AlarmActivityIntentData
 import com.coolApps.MultipleAlarmClock.util.Analytics
-import com.coolApps.MultipleAlarmClock.util.NotificationChannelType
-import com.coolApps.MultipleAlarmClock.util.NotificationHandler
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.android.ServiceKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -45,8 +43,8 @@ class AlarmService(
 	private val playAlarm: PlayAlarm,
 	private val alarmRepository: AlarmRepository,
 	private val sessionManager: AlarmSessionManager,
-	private val notificationHandler: NotificationHandler,
 	@IoDispatcher ioDispatcher: CoroutineDispatcher,
+	@MainDispatcher private val mainDispatcher: CoroutineDispatcher,
 ) : Service() {
 	companion object {
 		const val ACTION_START_ALARM = "ACTION_START_ALARM"
@@ -58,6 +56,7 @@ class AlarmService(
 	private var playbackJob: Job? = null
 	private var timeoutJob: Job? = null
 	private var isInForeground = false
+	private var latestStartId: Int? = null
 
 	@Volatile
 	private var cachedLargeIcon: Bitmap? = null
@@ -72,7 +71,7 @@ class AlarmService(
 
 	override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
 		super.onStartCommand(intent, flags, startId)
-		notificationHandler.createNotificationChannel(NotificationChannelType.AlarmNotification)
+		latestStartId = startId
 		if (intent == null) {
 			return stopServiceWithError("intent was null in AlarmService", emptyMap(), startId)
 		}
@@ -183,7 +182,7 @@ class AlarmService(
 					ringDurationMinutes = liveDurationMin,
 				)
 			}
-			withContext(Dispatchers.Main) {
+			withContext(mainDispatcher) {
 				if (sessionManager.activeAlarm.value?.ringKey != ringKey) return@withContext
 				updated?.let { liveSession ->
 					val liveNotification = buildAlarmNotification(this@AlarmService, liveSession.intentData, cachedLargeIcon)
@@ -204,32 +203,32 @@ class AlarmService(
 		val remainingMs = (session.ringDurationMinutes.minutes.inWholeMilliseconds - elapsedMs).coerceAtLeast(0L)
 		timeoutJob = serviceScope.launch {
 			delay(remainingMs)
-			withContext(Dispatchers.Main) {
+			withContext(mainDispatcher) {
 				if (sessionManager.activeAlarm.value?.ringKey == session.ringKey) {
-					dismissSession(session.ringKey, session.intentData.toString())
+					dismissSession(session.ringKey, session.intentData.toString(), latestStartId)
 				}
 			}
 		}
 	}
 
 	private fun dismissSession(ringKey: Pair<Int, Long>, intentDescription: String, startId: Int? = null): Int {
-		val isActiveSession = sessionManager.activeAlarm.value?.ringKey == ringKey
-		val nextSession = sessionManager.dismiss(ringKey, SystemClock.elapsedRealtime())
+		val outcome = sessionManager.dismiss(ringKey, SystemClock.elapsedRealtime())
+		val isLastAlarm = outcome is AlarmSessionManager.DismissOutcome.QueueEmpty
 		serviceScope.launch {
 			analytics.captureEvent(
 				"handling dismiss of alarm",
 				mapOf(
 					"intentData" to intentDescription,
-					"isLastAlarm" to (nextSession == null),
-					"areWePullingOtherAlarmFromHashMapAndPlayingThose" to (nextSession != null),
+					"isLastAlarm" to isLastAlarm,
+					"areWePullingOtherAlarmFromHashMapAndPlayingThose" to !isLastAlarm,
 					"class" to "AlarmService",
 				),
 			)
 		}
-		return when {
-			nextSession == null -> stopServiceCleanly(startId)
-			isActiveSession -> startPlayingSession(nextSession, startId)
-			else -> START_REDELIVER_INTENT
+		return when (outcome) {
+			AlarmSessionManager.DismissOutcome.QueueEmpty -> stopServiceCleanly(startId)
+			is AlarmSessionManager.DismissOutcome.PromotedNext -> startPlayingSession(outcome.session, startId)
+			AlarmSessionManager.DismissOutcome.RemovedQueued -> START_REDELIVER_INTENT
 		}
 	}
 
@@ -299,7 +298,6 @@ class AlarmService(
 		}
 	}
 }
-
 
 private fun buildPlaybackContext(service: Service, isInForeground: Boolean): PlayAlarm.PlaybackContext {
 	val notificationManager = service.getSystemService(NotificationManager::class.java)

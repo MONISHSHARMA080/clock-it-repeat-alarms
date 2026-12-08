@@ -32,7 +32,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
 
 data class StruggleOption(
 	val stringResId: Int,
@@ -54,17 +53,11 @@ private val StringSetSaver: Saver<Set<String>, ArrayList<String>> = Saver(
 
 @Composable
 fun UserStrugglesScreen(
-	onButtonStateChange: (ButtonState) -> Unit,
 	onStrugglesSelected: (Set<String>) -> Unit,
 	modifier: Modifier = Modifier,
 	initialSelectedStruggles: Set<String> = emptySet(),
 ) {
-	val latestOnButtonStateChange by rememberUpdatedState(onButtonStateChange)
 	val latestOnStrugglesSelected by rememberUpdatedState(onStrugglesSelected)
-
-	LaunchedEffect(Unit) {
-		latestOnButtonStateChange(ButtonState.Enabled)
-	}
 
 	var selectedStruggles by rememberSaveable(stateSaver = StringSetSaver) {
 		mutableStateOf(initialSelectedStruggles)

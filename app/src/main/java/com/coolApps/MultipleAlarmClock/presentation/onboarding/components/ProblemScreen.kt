@@ -1,7 +1,5 @@
 package com.coolApps.MultipleAlarmClock.presentation.onboarding.components
 
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
-
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -33,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -79,12 +77,12 @@ private enum class ProblemPhase {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProblemScreen(
-	onButtonStateChange: (ButtonState) -> Unit = {}
+	modifier: Modifier = Modifier,
 ) {
 	val view = LocalView.current
 	var phase by remember { mutableStateOf(ProblemPhase.Building) }
 	var visibleAlarms by remember { mutableIntStateOf(0) }
-	
+
 	var showAlarmSpace by remember { mutableStateOf(false) }
 	var showTitle by remember { mutableStateOf(false) }
 	var showSubtitle by remember { mutableStateOf(false) }
@@ -100,7 +98,7 @@ fun ProblemScreen(
 	val animationHeight = cardHeight + cardSpacing * (alarms.size - 1)
 
 	LaunchedEffect(Unit) {
-		onButtonStateChange(ButtonState.Enabled)
+		var hasTriggeredHaptic = false
 		while (true) {
 			phase = ProblemPhase.Building
 			visibleAlarms = 0
@@ -124,11 +122,14 @@ fun ProblemScreen(
 			}
 			delay(450.milliseconds)
 			phase = ProblemPhase.ShowingProblem
-			
+
 			delay(1.3.seconds)
 
 			phase = ProblemPhase.Crushing
-			view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+			if (!hasTriggeredHaptic) {
+				view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+				hasTriggeredHaptic = true
+			}
 
 			delay(500.milliseconds)
 
@@ -171,9 +172,9 @@ fun ProblemScreen(
 			)
 		)
 	}
-	
+
 	Column(
-		modifier = Modifier
+		modifier = modifier
 			.fillMaxSize()
 			.navigationBarsPadding()
 			.padding(bottom = 20.dp),
@@ -385,7 +386,7 @@ private fun CrushingAlarm(
 	val center = (total - 1) / 2f
 	val normalDistance = (index - center) * cardSpacing.value
 
-	val entrance by animateFloatAsState(
+	val entranceState = animateFloatAsState(
 		targetValue = if (visible) 1f else 0f,
 		animationSpec = tween(
 			durationMillis = 500,
@@ -395,23 +396,24 @@ private fun CrushingAlarm(
 	)
 
 	val restingY = normalDistance * (1f - crushProgress)
-	val enterOffsetY = (1f - entrance) * -90f
-	val y = restingY + enterOffsetY
-
-	val height = cardHeight.value * (1f - crushProgress)
+	val verticalScale = (1f - crushProgress).coerceAtLeast(0f)
 	val horizontalScale = 1f - (crushProgress * 0.08f)
 	val rotation = (index - center) * -1.2f * crushProgress
-	val alpha = entrance * (1f - crushProgress * 0.55f)
 
 	Surface(
 		modifier = Modifier
 			.fillMaxWidth(0.86f)
-			.height(height.dp)
-			.offset(y = y.dp)
+			.height(cardHeight)
 			.graphicsLayer {
-				rotationZ = rotation
-				this.alpha = alpha
+				val currentEntrance = entranceState.value
+				val enterOffsetY = (1f - currentEntrance) * -90f
+				val currentAlpha = currentEntrance * (1f - crushProgress * 0.55f)
+				transformOrigin = TransformOrigin.Center
+				translationY = (restingY + enterOffsetY).dp.toPx()
 				scaleX = horizontalScale
+				scaleY = verticalScale
+				rotationZ = rotation
+				alpha = currentAlpha
 			},
 		shape = shapes.large,
 		color = colorScheme.surfaceContainerHigh,

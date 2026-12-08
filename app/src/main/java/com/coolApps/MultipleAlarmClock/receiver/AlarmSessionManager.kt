@@ -11,6 +11,12 @@ import kotlinx.coroutines.flow.asStateFlow
 @Inject
 @SingleIn(AppScope::class)
 class AlarmSessionManager {
+	sealed interface DismissOutcome {
+		data object QueueEmpty : DismissOutcome
+		data class PromotedNext(val session: ActiveAlarmSession) : DismissOutcome
+		data object RemovedQueued : DismissOutcome
+	}
+
 	private val lock = Any()
 	private val queue = LinkedHashMap<Pair<Int, Long>, ActiveAlarmSession>()
 	private val _activeAlarm = MutableStateFlow<ActiveAlarmSession?>(null)
@@ -60,21 +66,21 @@ class AlarmSessionManager {
 	fun dismiss(
 		ringKey: Pair<Int, Long>,
 		nowElapsedRealtimeMs: Long,
-	): ActiveAlarmSession? = synchronized(lock) {
+	): DismissOutcome = synchronized(lock) {
 		val isHead = _activeAlarm.value?.ringKey == ringKey
 		queue.remove(ringKey)
 		val nextHead = queue.values.firstOrNull()
 		if (nextHead == null) {
 			_activeAlarm.value = null
-			return@synchronized null
+			return@synchronized DismissOutcome.QueueEmpty
 		}
 		if (isHead) {
 			val promoted = nextHead.copy(startedElapsedRealtimeMs = nowElapsedRealtimeMs)
 			queue[promoted.ringKey] = promoted
 			_activeAlarm.value = promoted
-			promoted
+			DismissOutcome.PromotedNext(promoted)
 		} else {
-			nextHead
+			DismissOutcome.RemovedQueued
 		}
 	}
 

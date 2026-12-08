@@ -1,10 +1,8 @@
 package com.coolApps.MultipleAlarmClock.presentation.picker
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -14,7 +12,6 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -24,6 +21,8 @@ import com.coolApps.MultipleAlarmClock.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+
+private val DIALOG_BUTTON_HEIGHT = 40.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -79,18 +78,10 @@ private fun DatePickerActionButton(
 	isPrimary: Boolean,
 	onClick: () -> Unit,
 ) {
-	val interaction = remember { MutableInteractionSource() }
-	val isPressed by interaction.collectIsPressedAsState()
-	val corner by animateDpAsState(
-		targetValue = if (isPressed) 12.dp else 20.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "date_action_corner",
-	)
 	if (isPrimary) {
 		Button(
 			onClick = onClick,
-			interactionSource = interaction,
-			shape = RoundedCornerShape(corner),
+			shapes = ButtonDefaults.shapesFor(DIALOG_BUTTON_HEIGHT),
 		) {
 			Text(
 				text = text,
@@ -100,8 +91,7 @@ private fun DatePickerActionButton(
 	} else {
 		FilledTonalButton(
 			onClick = onClick,
-			interactionSource = interaction,
-			shape = RoundedCornerShape(corner),
+			shapes = ButtonDefaults.shapesFor(DIALOG_BUTTON_HEIGHT),
 		) {
 			Text(
 				text = text,

@@ -2,6 +2,7 @@ package com.coolApps.MultipleAlarmClock.di
 
 import android.content.Context
 import com.coolApps.MultipleAlarmClock.data.ads.MobileAdsInitializer
+import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.domain.usecase.CancelAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.DeleteAlarmUseCase
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 @DependencyGraph(AppScope::class)
 interface AppGraph : MetroAppComponentProviders, ViewModelGraph {
 	val workerFactory: MetroWorkerFactory
+	val entitlementManager: EntitlementManager
 	val mobileAdsInitializer: MobileAdsInitializer
 	val notificationHandler: NotificationHandler
 	val alarmRepository: AlarmRepository
