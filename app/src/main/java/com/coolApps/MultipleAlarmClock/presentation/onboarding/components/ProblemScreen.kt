@@ -1,7 +1,5 @@
 package com.coolApps.MultipleAlarmClock.presentation.onboarding.components
 
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.ButtonState
-
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -78,20 +76,18 @@ private enum class ProblemPhase {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ProblemScreen(
-	onButtonStateChange: (ButtonState) -> Unit = {}
-) {
+fun ProblemScreen() {
 	val view = LocalView.current
 	var phase by remember { mutableStateOf(ProblemPhase.Building) }
 	var visibleAlarms by remember { mutableIntStateOf(0) }
-	
+
 	var showAlarmSpace by remember { mutableStateOf(false) }
 	var showTitle by remember { mutableStateOf(false) }
 	var showSubtitle by remember { mutableStateOf(false) }
 	var showAnimation by remember { mutableStateOf(false) }
 
 	val alarms = remember {
-		listOf("7:00", "7:05", "7:10",  "7:15", "7:20",)
+		listOf("7:00", "7:05", "7:10", "7:15", "7:20")
 	}
 
 	val cardHeight = 64.dp
@@ -100,7 +96,6 @@ fun ProblemScreen(
 	val animationHeight = cardHeight + cardSpacing * (alarms.size - 1)
 
 	LaunchedEffect(Unit) {
-		onButtonStateChange(ButtonState.Enabled)
 		while (true) {
 			phase = ProblemPhase.Building
 			visibleAlarms = 0
@@ -124,7 +119,7 @@ fun ProblemScreen(
 			}
 			delay(450.milliseconds)
 			phase = ProblemPhase.ShowingProblem
-			
+
 			delay(1.3.seconds)
 
 			phase = ProblemPhase.Crushing
@@ -132,7 +127,7 @@ fun ProblemScreen(
 
 			delay(500.milliseconds)
 
-			// repat it
+			// repeat it
 			delay(2.5.seconds)
 
 			showTitle = false
@@ -171,7 +166,7 @@ fun ProblemScreen(
 			)
 		)
 	}
-	
+
 	Column(
 		modifier = Modifier
 			.fillMaxSize()
@@ -451,7 +446,8 @@ private fun CrushingAlarm(
 	}
 }
 
-@Composable private fun ModifiedAlarm(
+@Composable
+private fun ModifiedAlarm(
 	width: Dp,
 	height: Dp,
 	alpha: Float
@@ -510,17 +506,16 @@ private fun CrushingAlarm(
 					checkedTrackColor = colorScheme.primary
 				)
 			)
-
 		}
 	}
 }
 
 @Composable
 private fun SubtitleBlock(
-		showSubtitle: Boolean,
-		phase: ProblemPhase,
-		enterReveal: EnterTransition,
-		textChangeTransition: AnimatedContentTransitionScope<Boolean>.() -> ContentTransform
+	showSubtitle: Boolean,
+	phase: ProblemPhase,
+	enterReveal: EnterTransition,
+	textChangeTransition: AnimatedContentTransitionScope<Boolean>.() -> ContentTransform
 ) {
 	Box(contentAlignment = Alignment.TopCenter) {
 		Box(modifier = Modifier.alpha(0f)) {

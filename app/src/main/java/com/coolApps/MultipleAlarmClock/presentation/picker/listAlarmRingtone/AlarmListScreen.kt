@@ -83,7 +83,6 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerViewModel
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 
@@ -96,20 +95,12 @@ fun ListAlarmSoundScreen(
 	onBack: () -> Unit,
 	onProceed: (AlarmSound?) -> Unit,
 	showTopBar: Boolean = true,
-	onShowPaywall: (PaywallTriggerType) -> Unit = {}
 ) {
 	val view = LocalView.current
 	val listOfAlarms by vm.listOfAlarms.collectAsStateWithLifecycle()
 	val randomPreviewing by vm.previewingRandom.collectAsStateWithLifecycle()
 	val selectedAlarmSound by vm.selectedAlarmSound.collectAsStateWithLifecycle()
 	val uiState by vm.uiState.collectAsStateWithLifecycle()
-
-	LaunchedEffect(uiState.paywallTriggerType) {
-		uiState.paywallTriggerType?.let { trigger ->
-			onShowPaywall(trigger)
-			vm.consumePaywallTrigger()
-		}
-	}
 
 	LaunchedEffect(uiState.soundSelectionCompletedGoBack) {
 		if (uiState.soundSelectionCompletedGoBack) {

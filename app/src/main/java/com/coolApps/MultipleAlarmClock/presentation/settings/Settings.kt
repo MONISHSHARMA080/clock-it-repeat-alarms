@@ -1,6 +1,5 @@
 package com.coolApps.MultipleAlarmClock.presentation.settings
 
-import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -32,8 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.automirrored.rounded.ChevronRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.WorkspacePremium
@@ -74,9 +72,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.R
+import java.util.Locale
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
@@ -183,7 +182,7 @@ fun SettingsScreen(
 								) {
 									Box(contentAlignment = Alignment.Center) {
 										Icon(
-											imageVector = Icons.Filled.ChevronRight,
+											imageVector = Icons.AutoMirrored.Rounded.ChevronRight,
 											contentDescription = null,
 											modifier = Modifier.size(20.dp),
 										)
@@ -339,7 +338,7 @@ fun SettingsScreen(
 					) {
 						val appName = stringResource(R.string.app_name)
 						val rateAppTitle = stringResource(R.string.rate_app_title, appName)
-						val appVersion = remember(context) { getAppVersion(context) }
+						val appVersion = stringResource(R.string.settings_version_format, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
 
 						Column(
 							modifier = Modifier.fillMaxWidth(),
@@ -364,7 +363,7 @@ fun SettingsScreen(
 									) {
 										Box(contentAlignment = Alignment.Center) {
 											Icon(
-												imageVector = Icons.Outlined.ChevronRight,
+												imageVector = Icons.AutoMirrored.Rounded.ChevronRight,
 												contentDescription = null,
 												modifier = Modifier.size(20.dp),
 											)
@@ -402,18 +401,6 @@ fun SettingsScreen(
 				}
 			}
 		}
-	}
-}
-
-private fun getAppVersion(context: Context): String {
-	return try {
-		val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-		logD("app version is ${packageInfo.versionName}")
-		val versionName = packageInfo.versionName
-		val versionCode = packageInfo.longVersionCode
-		context.getString(R.string.settings_version_format, versionName, versionCode)
-	} catch (e: Exception) {
-		"v1.0.0"
 	}
 }
 
@@ -575,7 +562,7 @@ private fun SettingsSection(
 		verticalArrangement = Arrangement.spacedBy(10.dp),
 	) {
 		Text(
-			text = title.uppercase(),
+			text = title.uppercase(Locale.getDefault()),
 			style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.8.sp),
 			color = MaterialTheme.colorScheme.primary,
 			fontWeight = FontWeight.ExtraBold,

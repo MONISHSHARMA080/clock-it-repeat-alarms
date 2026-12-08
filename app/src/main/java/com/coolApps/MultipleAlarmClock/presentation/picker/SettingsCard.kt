@@ -359,7 +359,7 @@ fun AlarmVolumeRow(
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				ExpressiveSettingIconBadge(
 					icon = Icons.AutoMirrored.Rounded.VolumeUp,
-						contentColor = colorScheme.onSurface,
+					contentColor = colorScheme.onSurface,
 				)
 				Spacer(modifier = Modifier.width(14.dp))
 				Column(modifier = Modifier.weight(1f)) {
@@ -425,6 +425,7 @@ fun MessageRow(
 	var isEditing by rememberSaveable { mutableStateOf(false) }
 	var isFocused by remember { mutableStateOf(false) }
 	val textFieldState = rememberTextFieldState(value)
+	val latestValue by rememberUpdatedState(value)
 	val latestOnValueChange by rememberUpdatedState(onValueChange)
 
 	LaunchedEffect(value) {
@@ -435,7 +436,9 @@ fun MessageRow(
 
 	LaunchedEffect(textFieldState) {
 		snapshotFlow { textFieldState.text.toString() }
-			.collectLatest { latestOnValueChange(it) }
+			.collectLatest { text ->
+				if (text != latestValue) latestOnValueChange(text)
+			}
 	}
 
 	val focusRequester = remember { FocusRequester() }
@@ -701,10 +704,11 @@ fun MinuteStepperRow(
 	val view = LocalView.current
 	val textFieldState = rememberTextFieldState(initialText = if (value == 0L) "" else value.toString())
 	val textValue = textFieldState.text.toString()
+	val latestValue by rememberUpdatedState(value)
 	val latestOnValueChange by rememberUpdatedState(onValueChange)
 
 	LaunchedEffect(value) {
-		if (value != textValue.toLongOrNull()) {
+		if (value != textFieldState.text.toString().toLongOrNull()) {
 			textFieldState.setTextAndPlaceCursorAtEnd(if (value == 0L) "" else value.toString())
 		}
 	}
@@ -712,7 +716,8 @@ fun MinuteStepperRow(
 	LaunchedEffect(textFieldState) {
 		snapshotFlow { textFieldState.text.toString() }
 			.collectLatest { text ->
-				text.filter { it.isDigit() }.toLongOrNull()?.let { latestOnValueChange(it) }
+				val parsed = text.filter { it.isDigit() }.toLongOrNull()
+				if (parsed != null && parsed != latestValue) latestOnValueChange(parsed)
 			}
 	}
 	val spatialIntSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
