@@ -20,7 +20,10 @@ class SettingsViewModel(
 	val isPremium: StateFlow<Boolean> = entitlementManager.isPremium
 
 	fun submitFeedback(feedback: String) {
-		analytics.captureEvent("feedback given", mapOf("feedback" to feedback))
+		analytics.captureEvent(
+			"feedback given",
+			mapOf("feedback" to feedback),
+		)
 	}
 
 	fun captureEvent(title: String, properties: Map<String, Any>) {
