@@ -19,10 +19,10 @@ import kotlinx.coroutines.flow.catch
 
 class AppUpdateChecker(context: Context) {
 
-	private val appUpdateManager by lazy { AppUpdateManagerFactory.create(context) }
+	private val appUpdateManager = AppUpdateManagerFactory.create(context.applicationContext)
 
-	val updateState: Flow<AppUpdateResult>
-		get() = appUpdateManager.requestUpdateFlow().catch { emit(AppUpdateResult.NotAvailable) }
+	val updateState: Flow<AppUpdateResult> =
+		appUpdateManager.requestUpdateFlow().catch { emit(AppUpdateResult.NotAvailable) }
 
 	fun startFlexibleUpdate(info: AppUpdateInfo, launcher: ActivityResultLauncher<IntentSenderRequest>): Boolean =
 		startUpdate(info, launcher, AppUpdateType.FLEXIBLE)
@@ -51,10 +51,10 @@ class AppUpdateChecker(context: Context) {
 			AppUpdateOptions.newBuilder(updateType).build(),
 		)
 	} catch (e: IntentSender.SendIntentException) {
-		logD("startUpdate failed: ${e.message.orEmpty()}")
+		logD("startUpdate failed (SendIntentException): ${e.message.orEmpty()}")
 		false
 	} catch (e: IllegalStateException) {
-		logD("startUpdate failed: ${e.message.orEmpty()}")
+		logD("startUpdate failed (IllegalStateException): ${e.message.orEmpty()}")
 		false
 	}
 

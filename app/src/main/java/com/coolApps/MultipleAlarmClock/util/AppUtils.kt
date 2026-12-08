@@ -4,8 +4,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.core.net.toUri
-import com.coolApps.MultipleAlarmClock.presentation.logD
+
+private const val LOG_TAG = "AppUtils"
 
 fun getFirstInstallTimeMs(context: Context): Long = try {
 	context.packageManager.getPackageInfo(
@@ -13,7 +15,7 @@ fun getFirstInstallTimeMs(context: Context): Long = try {
 		PackageManager.PackageInfoFlags.of(0),
 	).firstInstallTime
 } catch (e: PackageManager.NameNotFoundException) {
-	logD("Unable to read install time: ${e.message.orEmpty()}")
+	Log.w(LOG_TAG, "Failed to read package info for ${context.packageName}", e)
 	0L
 }
 
@@ -24,7 +26,8 @@ fun openPlayStore(context: Context) {
 			addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 		}
 		context.startActivity(intent)
-	} catch (_: ActivityNotFoundException) {
+	} catch (e: ActivityNotFoundException) {
+		Log.d(LOG_TAG, "Play Store app unavailable, falling back to browser", e)
 		try {
 			val webIntent = Intent(
 				Intent.ACTION_VIEW,
@@ -33,8 +36,8 @@ fun openPlayStore(context: Context) {
 				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 			}
 			context.startActivity(webIntent)
-		} catch (e: ActivityNotFoundException) {
-			logD("Unable to open Play Store: ${e.message.orEmpty()}")
+		} catch (browserError: ActivityNotFoundException) {
+			Log.w(LOG_TAG, "No activity available to open Play Store listing", browserError)
 		}
 	}
 }

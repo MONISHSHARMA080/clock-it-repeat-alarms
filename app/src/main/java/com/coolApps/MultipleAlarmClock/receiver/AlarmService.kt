@@ -213,14 +213,14 @@ class AlarmService(
 
 	private fun dismissSession(ringKey: Pair<Int, Long>, intentDescription: String, startId: Int? = null): Int {
 		val outcome = sessionManager.dismiss(ringKey, SystemClock.elapsedRealtime())
-		val isQueueEmpty = outcome is AlarmSessionManager.DismissOutcome.QueueEmpty
+		val isLastAlarm = outcome is AlarmSessionManager.DismissOutcome.QueueEmpty
 		serviceScope.launch {
 			analytics.captureEvent(
 				"handling dismiss of alarm",
 				mapOf(
 					"intentData" to intentDescription,
-					"isLastAlarm" to isQueueEmpty,
-					"areWePullingOtherAlarmFromHashMapAndPlayingThose" to !isQueueEmpty,
+					"isLastAlarm" to isLastAlarm,
+					"areWePullingOtherAlarmFromHashMapAndPlayingThose" to !isLastAlarm,
 					"class" to "AlarmService",
 				),
 			)
@@ -242,9 +242,8 @@ class AlarmService(
 			stopForeground(STOP_FOREGROUND_REMOVE)
 			isInForeground = false
 		}
-		val resolvedStartId = startId ?: latestStartId
-		if (resolvedStartId != null) {
-			stopSelf(resolvedStartId)
+		if (startId != null) {
+			stopSelf(startId)
 		} else {
 			stopSelf()
 		}

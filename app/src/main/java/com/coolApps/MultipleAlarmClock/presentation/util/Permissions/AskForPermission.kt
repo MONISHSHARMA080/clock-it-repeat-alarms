@@ -8,15 +8,11 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Security
@@ -44,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,16 +51,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -81,7 +75,6 @@ fun AlarmPermissionDialog(
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
-	val lifecycleOwner = LocalLifecycleOwner.current
 	val latestOnAllCriticalGranted by rememberUpdatedState(onAllCriticalGranted)
 	val latestOnTrackEvent by rememberUpdatedState(onTrackEvent)
 
@@ -93,10 +86,14 @@ fun AlarmPermissionDialog(
 		mutableStateOf(PermissionUtils.getRequiredPermissionSteps(context, includeCamera = isCameraRequired))
 	}
 
-	val notificationPermState = rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
-	val cameraPermState = rememberPermissionState(Manifest.permission.CAMERA)
 	var isNotificationRequested by rememberSaveable { mutableStateOf(false) }
 	var isCameraRequested by rememberSaveable { mutableStateOf(false) }
+	val notificationPermState = rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS) {
+		isNotificationRequested = true
+	}
+	val cameraPermState = rememberPermissionState(Manifest.permission.CAMERA) {
+		isCameraRequested = true
+	}
 
 	val isNotificationPermanentlyDenied = isNotificationRequested &&
 		!notificationPermState.status.isGranted &&
@@ -114,12 +111,9 @@ fun AlarmPermissionDialog(
 		areAllCriticalGranted = PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired)
 	}
 
-	DisposableEffect(lifecycleOwner, isCameraRequired) {
-		val observer = LifecycleEventObserver { _, event ->
-			if (event == Lifecycle.Event.ON_RESUME) refreshPermissionState()
-		}
-		lifecycleOwner.lifecycle.addObserver(observer)
-		onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+	LifecycleResumeEffect(isCameraRequired) {
+		refreshPermissionState()
+		onPauseOrDispose {}
 	}
 
 	LaunchedEffect(
@@ -147,18 +141,6 @@ fun AlarmPermissionDialog(
 		)
 	}
 
-	val confirmInteraction = remember { MutableInteractionSource() }
-	val isConfirmPressed by confirmInteraction.collectIsPressedAsState()
-	val confirmCorner by animateDpAsState(
-		targetValue = if (isConfirmPressed) 12.dp else 20.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "confirmCorner",
-	)
-	val confirmScale by animateFloatAsState(
-		targetValue = if (isConfirmPressed) 0.96f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "confirmScale",
-	)
 	val confirmContainerColor by animateColorAsState(
 		targetValue = if (areAllCriticalGranted) {
 			MaterialTheme.colorScheme.primary
@@ -215,7 +197,10 @@ fun AlarmPermissionDialog(
 			}
 		},
 		text = {
-			Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+			Column(
+				modifier = Modifier.verticalScroll(rememberScrollState()),
+				verticalArrangement = Arrangement.spacedBy(4.dp),
+			) {
 				initialSteps.forEachIndexed { index, step ->
 					val isGranted = when (step) {
 						PermissionStep.PostNotification -> notificationPermState.status.isGranted || step !in currentMissingSteps
@@ -255,18 +240,12 @@ fun AlarmPermissionDialog(
 								PermissionStep.PostNotification -> handleRuntimePermissionClick(
 									isGrantedNow = notificationPermState.status.isGranted,
 									isDeniedPermanently = isNotificationPermanentlyDenied,
-									launchRequest = {
-										notificationPermState.launchPermissionRequest()
-										isNotificationRequested = true
-									},
+									launchRequest = notificationPermState::launchPermissionRequest,
 								)
 								PermissionStep.Camera -> handleRuntimePermissionClick(
 									isGrantedNow = cameraPermState.status.isGranted,
 									isDeniedPermanently = isCameraPermanentlyDenied,
-									launchRequest = {
-										cameraPermState.launchPermissionRequest()
-										isCameraRequested = true
-									},
+									launchRequest = cameraPermState::launchPermissionRequest,
 								)
 								PermissionStep.ExactAlarm,
 								PermissionStep.FullScreenIntent -> {
@@ -281,16 +260,11 @@ fun AlarmPermissionDialog(
 		confirmButton = {
 			FilledTonalButton(
 				onClick = { if (areAllCriticalGranted) onAllCriticalGranted() else onDismiss() },
-				interactionSource = confirmInteraction,
-				shape = RoundedCornerShape(confirmCorner),
+				shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
 				colors = ButtonDefaults.filledTonalButtonColors(
 					containerColor = confirmContainerColor,
 					contentColor = confirmContentColor,
 				),
-				modifier = Modifier.graphicsLayer {
-					scaleX = confirmScale
-					scaleY = confirmScale
-				},
 			) {
 				Text(
 					text = stringResource(
@@ -338,19 +312,6 @@ private fun PermissionStepRow(
 		},
 		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
 		label = "permContainerColor",
-	)
-
-	val actionInteraction = remember { MutableInteractionSource() }
-	val isActionPressed by actionInteraction.collectIsPressedAsState()
-	val actionCorner by animateDpAsState(
-		targetValue = if (isActionPressed) 10.dp else 16.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "actionCorner",
-	)
-	val actionScale by animateFloatAsState(
-		targetValue = if (isActionPressed) 0.96f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "actionScale",
 	)
 
 	val statusEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -419,17 +380,12 @@ private fun PermissionStepRow(
 				} else {
 					Button(
 						onClick = onAction,
-						interactionSource = actionInteraction,
-						shape = RoundedCornerShape(actionCorner),
+						shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
 						contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
 						colors = ButtonDefaults.buttonColors(
 							containerColor = MaterialTheme.colorScheme.primary,
 							contentColor = MaterialTheme.colorScheme.onPrimary,
 						),
-						modifier = Modifier.graphicsLayer {
-							scaleX = actionScale
-							scaleY = actionScale
-						},
 					) {
 						Text(
 							text = stringResource(
