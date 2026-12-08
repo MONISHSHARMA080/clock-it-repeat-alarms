@@ -76,7 +76,9 @@ private enum class ProblemPhase {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ProblemScreen() {
+fun ProblemScreen(
+	modifier: Modifier = Modifier,
+) {
 	val view = LocalView.current
 	var phase by remember { mutableStateOf(ProblemPhase.Building) }
 	var visibleAlarms by remember { mutableIntStateOf(0) }
@@ -87,7 +89,7 @@ fun ProblemScreen() {
 	var showAnimation by remember { mutableStateOf(false) }
 
 	val alarms = remember {
-		listOf("7:00", "7:05", "7:10", "7:15", "7:20")
+		listOf("7:00", "7:05", "7:10",  "7:15", "7:20",)
 	}
 
 	val cardHeight = 64.dp
@@ -127,7 +129,7 @@ fun ProblemScreen() {
 
 			delay(500.milliseconds)
 
-			// repeat it
+			// repat it
 			delay(2.5.seconds)
 
 			showTitle = false
@@ -168,7 +170,7 @@ fun ProblemScreen() {
 	}
 
 	Column(
-		modifier = Modifier
+		modifier = modifier
 			.fillMaxSize()
 			.navigationBarsPadding()
 			.padding(bottom = 20.dp),
@@ -446,8 +448,7 @@ private fun CrushingAlarm(
 	}
 }
 
-@Composable
-private fun ModifiedAlarm(
+@Composable private fun ModifiedAlarm(
 	width: Dp,
 	height: Dp,
 	alpha: Float
@@ -506,16 +507,17 @@ private fun ModifiedAlarm(
 					checkedTrackColor = colorScheme.primary
 				)
 			)
+
 		}
 	}
 }
 
 @Composable
 private fun SubtitleBlock(
-	showSubtitle: Boolean,
-	phase: ProblemPhase,
-	enterReveal: EnterTransition,
-	textChangeTransition: AnimatedContentTransitionScope<Boolean>.() -> ContentTransform
+		showSubtitle: Boolean,
+		phase: ProblemPhase,
+		enterReveal: EnterTransition,
+		textChangeTransition: AnimatedContentTransitionScope<Boolean>.() -> ContentTransform
 ) {
 	Box(contentAlignment = Alignment.TopCenter) {
 		Box(modifier = Modifier.alpha(0f)) {

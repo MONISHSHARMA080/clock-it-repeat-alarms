@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -26,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,6 +99,13 @@ fun NavigationStack(
 	val billingState = paywallTriggerType
 		?.let { trigger -> offeringsByPlacement[trigger.placementId] }
 		?: OfferingState.Loading
+
+	val showPaywall = remember(navViewModel) {
+		{ trigger: PaywallTriggerType ->
+			navViewModel.requestPaywallOffering(trigger)
+			paywallTriggerType = trigger
+		}
+	}
 
 	var isPreviousFirstLaunch by rememberSaveable { mutableStateOf(isFirstLaunch) }
 	LaunchedEffect(isFirstLaunch) {
@@ -171,21 +180,21 @@ fun NavigationStack(
 					entry<Screen.OnboardingScreen> {
 						OnboardingScreen4(
 							startVariant = OnboardingStartVariant.ClassicProblem,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onShowPaywall = showPaywall,
 						)
 					}
 
 					entry<Screen.OnboardingScreen3> {
 						OnboardingScreen4(
 							startVariant = OnboardingStartVariant.RepeatingAlarmProblem,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onShowPaywall = showPaywall,
 						)
 					}
 
 					entry<Screen.OnboardingScreen4> {
 						OnboardingScreen4(
 							startVariant = OnboardingStartVariant.Direct,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onShowPaywall = showPaywall,
 						)
 					}
 
@@ -196,7 +205,7 @@ fun NavigationStack(
 						}
 						SettingsScreen(
 							onNavigateBack = onBack,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onShowPaywall = showPaywall,
 							onNavigateToCustomerCenter = onOpenCustomerCenter,
 						)
 					}
@@ -248,7 +257,7 @@ fun NavigationStack(
 						AlarmFlowScreen(
 							mode = AlarmEditorMode.Edit(key.alarmData),
 							onCloseFlow = onClose,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onShowPaywall = showPaywall,
 							sharedTransitionScope = sharedTransitionScope,
 							animatedVisibilityScope = LocalNavAnimatedContentScope.current,
 						)
@@ -259,7 +268,7 @@ fun NavigationStack(
 						AlarmFlowScreen(
 							mode = AlarmEditorMode.Create(),
 							onCloseFlow = onClose,
-							onShowPaywall = { trigger -> paywallTriggerType = trigger },
+							onShowPaywall = showPaywall,
 						)
 					}
 
@@ -340,10 +349,20 @@ private fun PaywallOverlay(
 	}
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PaywallLoaderScreen() {
 	Box(
-		modifier = Modifier.fillMaxSize(),
+		modifier = Modifier
+			.fillMaxSize()
+			.background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+			.pointerInput(Unit) {
+				awaitPointerEventScope {
+					while (true) {
+						awaitPointerEvent().changes.forEach { it.consume() }
+					}
+				}
+			},
 		contentAlignment = Alignment.Center,
 	) {
 		CircularWavyProgressIndicator()

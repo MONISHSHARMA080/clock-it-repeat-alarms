@@ -73,8 +73,6 @@ import androidx.navigation3.ui.NavDisplay
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
-import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowConfig
-import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.HardPaywallScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.OnboardingPaywallScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.ProblemScreen
@@ -83,7 +81,10 @@ import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.UserPr
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.components.UserStrugglesScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.components.PixelLockScreenPreviewScreen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.components.WakeUpTimeScreen
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowConfig
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowScreen
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -112,7 +113,7 @@ fun OnboardingScreen4(
 	}
 
 	LaunchedEffect(currentRoute) {
-		viewModel.analytics.screen("Onboarding_${currentRoute.stepName.lowercase()}")
+		viewModel.analytics.screen("Onboarding_${currentRoute.stepName.lowercase(Locale.ROOT)}")
 	}
 
 	var childBackOverride by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -393,7 +394,6 @@ fun OnboardingScreen4(
 								view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 								navigateNext()
 							},
-							enabled = true,
 							modifier = Modifier
 								.fillMaxWidth()
 								.height(56.dp),
