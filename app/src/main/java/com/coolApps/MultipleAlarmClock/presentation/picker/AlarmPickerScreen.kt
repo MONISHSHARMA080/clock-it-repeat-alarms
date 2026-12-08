@@ -246,7 +246,6 @@ private fun rememberAlarmPickerEventHandler(
 			when (event) {
 				is AlarmPickerEvent.StartTimeChanged -> viewModel.updateStartTime(hour = event.hour, minute = event.minute)
 				is AlarmPickerEvent.EndTimeChanged -> viewModel.updateEndTime(hour = event.hour, minute = event.minute)
-				is AlarmPickerEvent.DateSelected -> viewModel.updateDate(event.date)
 				is AlarmPickerEvent.FrequencyChanged -> viewModel.updateFrequency(event.frequencyInMin)
 				is AlarmPickerEvent.RingDurationChanged -> viewModel.updateRingDuration(event.durationInMin)
 				is AlarmPickerEvent.MessageChanged -> viewModel.updateMessage(event.message)
@@ -310,7 +309,7 @@ private fun Modifier.chromeTransition(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
-internal fun AlarmEditorBody(
+fun AlarmEditorBody(
 	uiState: AlarmPickerUiState,
 	selectedSoundTitle: String?,
 	onEvent: (AlarmPickerEvent) -> Unit,
