@@ -511,7 +511,7 @@ private fun AppUpdateResult.toAppUpdateState(): AppUpdateState {
 					)
 				else -> when (info.installStatus) {
 					InstallStatus.DOWNLOADED -> AppUpdateState.ReadyToInstall
-					InstallStatus.DOWNLOADING -> AppUpdateState.Downloading()
+					InstallStatus.DOWNLOADING -> AppUpdateState.Idle
 					else -> AppUpdateState.Available(
 						info = info,
 						stalenessDays = stalenessDays,
@@ -524,13 +524,7 @@ private fun AppUpdateResult.toAppUpdateState(): AppUpdateState {
 				}
 			}
 		}
-		is AppUpdateResult.InProgress -> AppUpdateState.Downloading(
-			progress = if (installState.totalBytesToDownload() > 0) {
-				installState.bytesDownloaded().toFloat() / installState.totalBytesToDownload()
-			} else {
-				0f
-			},
-		)
+		is AppUpdateResult.InProgress -> AppUpdateState.Idle
 		is AppUpdateResult.Downloaded -> AppUpdateState.ReadyToInstall
 		AppUpdateResult.NotAvailable -> AppUpdateState.Idle
 	}
