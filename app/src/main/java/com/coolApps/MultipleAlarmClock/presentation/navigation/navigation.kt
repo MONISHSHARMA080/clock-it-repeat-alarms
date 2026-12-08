@@ -177,23 +177,9 @@ fun NavigationStack(
 				popTransitionSpec = { NavTransitions.pop() },
 				predictivePopTransitionSpec = { NavTransitions.pop() },
 				entryProvider = entryProvider {
-					entry<Screen.OnboardingScreen> {
+					entry<Screen.Onboarding> { key ->
 						OnboardingScreen4(
-							startVariant = OnboardingStartVariant.ClassicProblem,
-							onShowPaywall = showPaywall,
-						)
-					}
-
-					entry<Screen.OnboardingScreen3> {
-						OnboardingScreen4(
-							startVariant = OnboardingStartVariant.RepeatingAlarmProblem,
-							onShowPaywall = showPaywall,
-						)
-					}
-
-					entry<Screen.OnboardingScreen4> {
-						OnboardingScreen4(
-							startVariant = OnboardingStartVariant.Direct,
+							startVariant = key.variant,
 							onShowPaywall = showPaywall,
 						)
 					}
@@ -298,11 +284,13 @@ private fun buildInitialKeys(
 		listOf(Screen.AlarmContainer, deepLinkScreen)
 	deepLinkScreen != null -> listOf(deepLinkScreen)
 	isFirstLaunch -> listOf(
-		when (onboardingFlow) {
-			OnboardingFlow.ONBOARDING_FLOW_VARIANT_V3 -> Screen.OnboardingScreen3
-			OnboardingFlow.ONBOARDING_FLOW_VARIANT_V4 -> Screen.OnboardingScreen4
-			else -> Screen.OnboardingScreen
-		},
+		Screen.Onboarding(
+			variant = when (onboardingFlow) {
+				OnboardingFlow.ONBOARDING_FLOW_VARIANT_V3 -> OnboardingStartVariant.RepeatingAlarmProblem
+				OnboardingFlow.ONBOARDING_FLOW_VARIANT_V4 -> OnboardingStartVariant.Direct
+				else -> OnboardingStartVariant.ClassicProblem
+			},
+		),
 	)
 	else -> listOf(Screen.AlarmContainer)
 }
