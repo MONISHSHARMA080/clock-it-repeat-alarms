@@ -29,7 +29,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntFrameAnalyzer
 import com.coolApps.MultipleAlarmClock.domain.mission.DetectedLabel
-import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.coolApps.MultipleAlarmClock.util.logD
 import androidx.camera.core.CameraUnavailableException
 import androidx.camera.core.InitializationException
 import kotlinx.coroutines.CancellationException
