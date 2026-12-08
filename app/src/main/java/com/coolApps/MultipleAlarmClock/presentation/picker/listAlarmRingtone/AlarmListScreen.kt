@@ -150,19 +150,7 @@ fun ListAlarmSoundScreen(
 			}
 		},
 		bottomBar = {
-			val selectInteractionSource = remember { MutableInteractionSource() }
-			val isSelectPressed by selectInteractionSource.collectIsPressedAsState()
-			val selectCorner by animateDpAsState(
-				targetValue = if (isSelectPressed) 16.dp else 28.dp,
-				animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-				label = "selectCorner"
-			)
-			val selectScale by animateFloatAsState(
-				targetValue = if (isSelectPressed) 0.97f else 1f,
-				animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-				label = "selectScale"
-			)
-
+			val buttonHeight = 58.dp
 			Box(
 				modifier = Modifier
 					.fillMaxWidth()
@@ -175,20 +163,15 @@ fun ListAlarmSoundScreen(
 						view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 						onProceed(if (isSoundToSelectRandom) null else soundToSelect)
 					},
-					interactionSource = selectInteractionSource,
 					colors = ButtonDefaults.buttonColors(
 						containerColor = MaterialTheme.colorScheme.primary,
 						contentColor = MaterialTheme.colorScheme.onPrimary
 					),
-					shape = RoundedCornerShape(selectCorner),
+					shapes = ButtonDefaults.shapesFor(buttonHeight),
 					modifier = Modifier
 						.widthIn(max = 600.dp)
 						.fillMaxWidth()
-						.height(58.dp)
-						.graphicsLayer {
-							scaleX = selectScale
-							scaleY = selectScale
-						}
+						.height(buttonHeight)
 				) {
 					Text(
 						text = stringResource(R.string.alarm_missions_select_button),

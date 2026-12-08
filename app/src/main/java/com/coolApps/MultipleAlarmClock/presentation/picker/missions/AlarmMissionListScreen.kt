@@ -129,10 +129,8 @@ fun AlarmMissionListScreen(
 
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,
-		contentWindowInsets = WindowInsets.safeDrawing,
-		modifier = Modifier.let {
-			if (config.shouldShowTopBar) it.nestedScroll(scrollBehavior.nestedScrollConnection) else it
-		},
+		contentWindowInsets = if (config.shouldShowTopBar) WindowInsets.safeDrawing else WindowInsets(0),
+		modifier = Modifier.missionTopBarNestedScroll(config.shouldShowTopBar, scrollBehavior),
 		topBar = {
 			if (config.shouldShowTopBar) {
 				MissionListTopBar(
@@ -162,6 +160,7 @@ fun AlarmMissionListScreen(
 						confirmSelection(mission = selectedMission, huntItem = selectedHuntItem)
 					}
 				},
+				shouldShowTopBar = config.shouldShowTopBar,
 			)
 		},
 	) { padding ->
@@ -272,13 +271,14 @@ private fun MissionSelectBottomBar(
 	hasInitialMission: Boolean,
 	onEditHuntTarget: () -> Unit,
 	onConfirmClick: () -> Unit,
+	shouldShowTopBar: Boolean = true,
 ) {
 	val buttonHeight = ButtonDefaults.MediumContainerHeight
 	Column(
 		horizontalAlignment = Alignment.CenterHorizontally,
 		modifier = Modifier
 			.fillMaxWidth()
-			.navigationBarsPadding()
+			.then(if (shouldShowTopBar) Modifier.navigationBarsPadding() else Modifier)
 			.padding(horizontal = 20.dp, vertical = 16.dp),
 	) {
 		if (selectedMission == AlarmMission.ITEM_HUNT && selectedHuntItem != null) {
@@ -604,3 +604,9 @@ private fun AlarmMissionListScreenDarkPreview() {
 		)
 	}
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun Modifier.missionTopBarNestedScroll(
+	shouldShowTopBar: Boolean,
+	scrollBehavior: TopAppBarScrollBehavior,
+): Modifier = if (shouldShowTopBar) nestedScroll(scrollBehavior.nestedScrollConnection) else this

@@ -22,9 +22,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+private val DIALOG_BUTTON_HEIGHT = 40.dp
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun DatePickerModal(
+fun DatePickerModal(
 	onDateSelect: (LocalDate) -> Unit,
 	onDismiss: () -> Unit,
 	modifier: Modifier = Modifier,
@@ -40,40 +42,61 @@ internal fun DatePickerModal(
 			}
 		},
 	)
-	val buttonShapes = ButtonDefaults.shapesFor(40.dp)
 
 	DatePickerDialog(
 		onDismissRequest = onDismiss,
 		modifier = modifier,
 		shape = RoundedCornerShape(32.dp),
 		confirmButton = {
-			Button(
+			DatePickerActionButton(
+				text = stringResource(R.string.common_ok),
+				isPrimary = true,
 				onClick = {
 					datePickerState.selectedDateMillis?.let { utcMillis ->
 						onDateSelect(Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate())
 					}
 					onDismiss()
 				},
-				shapes = buttonShapes,
-			) {
-				Text(
-					text = stringResource(R.string.common_ok),
-					style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-				)
-			}
+			)
 		},
 		dismissButton = {
-			FilledTonalButton(
+			DatePickerActionButton(
+				text = stringResource(R.string.alarm_picker_cancel),
+				isPrimary = false,
 				onClick = onDismiss,
-				shapes = buttonShapes,
-			) {
-				Text(
-					text = stringResource(R.string.alarm_picker_cancel),
-					style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-				)
-			}
+			)
 		},
 	) {
 		DatePicker(state = datePickerState)
+	}
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DatePickerActionButton(
+	text: String,
+	isPrimary: Boolean,
+	onClick: () -> Unit,
+) {
+	if (isPrimary) {
+		Button(
+			onClick = onClick,
+			shapes = ButtonDefaults.shapesFor(DIALOG_BUTTON_HEIGHT),
+		) {
+			Text(
+				text = text,
+				style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+			)
+		}
+	} else {
+		FilledTonalButton(
+			onClick = onClick,
+			shapes = ButtonDefaults.shapesFor(DIALOG_BUTTON_HEIGHT),
+		) {
+			Text(
+				text = text,
+				style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+			)
+		}
 	}
 }
