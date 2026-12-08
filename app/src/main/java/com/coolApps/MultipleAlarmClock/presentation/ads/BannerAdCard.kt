@@ -2,7 +2,6 @@ package com.coolApps.MultipleAlarmClock.presentation.ads
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -52,10 +51,8 @@ fun AlarmListBannerAdCard(
 	onAdFailedToLoad: (LoadAdError) -> Unit = {},
 	onAdImpression: () -> Unit = {},
 ) {
-	var loadState by remember(adUnitId, placement) { mutableStateOf(BannerLoadState.Loading) }
-	if (loadState == BannerLoadState.Failed) return
+	var isLoaded by remember(adUnitId, placement) { mutableStateOf(false) }
 
-	val isLoaded = loadState == BannerLoadState.Loaded
 	Card(
 		modifier = modifier
 			.fillMaxWidth()
@@ -86,7 +83,7 @@ fun AlarmListBannerAdCard(
 			AdMobBanner(
 				adUnitId = adUnitId,
 				placement = placement,
-				onLoadStateChanged = { loadState = it },
+				onLoadStateChanged = { isLoaded = it == BannerLoadState.Loaded },
 				onAdLoaded = onAdLoaded,
 				onAdFailedToLoad = onAdFailedToLoad,
 				onAdImpression = onAdImpression,
@@ -105,22 +102,15 @@ fun AdMobBanner(
 	onAdFailedToLoad: (LoadAdError) -> Unit = {},
 	onAdImpression: () -> Unit = {},
 ) {
-	var loadState by remember(adUnitId, placement) { mutableStateOf(BannerLoadState.Loading) }
-	if (loadState == BannerLoadState.Failed) return
-
-	var loadedHeightPx by remember(adUnitId, placement) { mutableIntStateOf(0) }
 	val context = LocalContext.current
 	val density = LocalDensity.current
 	val latestOnLoadStateChanged by rememberUpdatedState(onLoadStateChanged)
 	val latestOnAdLoaded by rememberUpdatedState(onAdLoaded)
 	val latestOnAdFailedToLoad by rememberUpdatedState(onAdFailedToLoad)
 	val latestOnAdImpression by rememberUpdatedState(onAdImpression)
-	val bannerHeight = with(density) { loadedHeightPx.toDp() }
 
 	BoxWithConstraints(
-		modifier = modifier
-			.fillMaxWidth()
-			.height(bannerHeight),
+		modifier = modifier.fillMaxWidth(),
 		contentAlignment = Alignment.Center,
 	) {
 		val adWidthDp = maxWidth.value.toInt()
@@ -129,35 +119,34 @@ fun AdMobBanner(
 		val adSize = remember(adWidthDp) {
 			AdSize.getLargeAnchoredAdaptiveBannerAdSize(context, adWidthDp)
 		}
+		var loadState by remember(adUnitId, placement, adSize) { mutableStateOf(BannerLoadState.Loading) }
+		var loadedHeightPx by remember(adUnitId, placement, adSize) { mutableIntStateOf(0) }
+
+		LaunchedEffect(loadState) {
+			latestOnLoadStateChanged(loadState)
+		}
+
+		if (loadState == BannerLoadState.Failed) return@BoxWithConstraints
+
 		val adView = remember(adUnitId, adSize, placement) { AdView(context) }
+		val bannerHeight = with(density) { loadedHeightPx.toDp() }
 
 		LaunchedEffect(adView) {
-			val request = BannerAdRequest.Builder(adUnitId, adSize).build()
-			adView.loadAndTrackAd(
-				adRequest = request,
+			adView.loadBannerAd(
+				adUnitId = adUnitId,
+				adSize = adSize,
 				placement = placement,
-				loadCallback = object : AdLoadCallback<BannerAd> {
-					override fun onAdLoaded(ad: BannerAd) {
-						loadedHeightPx = ad.getAdSize().getHeightInPixels(context)
-							.takeIf { it > 0 }
-							?: adSize.getHeightInPixels(context)
-						loadState = BannerLoadState.Loaded
-						latestOnLoadStateChanged(BannerLoadState.Loaded)
-						latestOnAdLoaded()
-					}
-
-					override fun onAdFailedToLoad(adError: LoadAdError) {
-						loadedHeightPx = 0
-						loadState = BannerLoadState.Failed
-						latestOnLoadStateChanged(BannerLoadState.Failed)
-						latestOnAdFailedToLoad(adError)
-					}
+				onLoaded = { heightPx ->
+					loadedHeightPx = heightPx
+					loadState = BannerLoadState.Loaded
+					latestOnAdLoaded()
 				},
-				adEventCallback = object : BannerAdEventCallback {
-					override fun onAdImpression() {
-						latestOnAdImpression()
-					}
+				onFailed = { adError ->
+					loadedHeightPx = 0
+					loadState = BannerLoadState.Failed
+					latestOnAdFailedToLoad(adError)
 				},
+				onImpression = { latestOnAdImpression() },
 			)
 		}
 
@@ -168,8 +157,42 @@ fun AdMobBanner(
 		key(adView) {
 			AndroidView(
 				factory = { adView },
-				modifier = Modifier.fillMaxSize(),
+				modifier = Modifier
+					.fillMaxWidth()
+					.height(bannerHeight),
 			)
 		}
 	}
+}
+
+private fun AdView.loadBannerAd(
+	adUnitId: String,
+	adSize: AdSize,
+	placement: String,
+	onLoaded: (Int) -> Unit,
+	onFailed: (LoadAdError) -> Unit,
+	onImpression: () -> Unit,
+) {
+	val request = BannerAdRequest.Builder(adUnitId, adSize).build()
+	loadAndTrackAd(
+		adRequest = request,
+		placement = placement,
+		loadCallback = object : AdLoadCallback<BannerAd> {
+			override fun onAdLoaded(ad: BannerAd) {
+				val heightPx = ad.getAdSize().getHeightInPixels(context)
+					.takeIf { it > 0 }
+					?: adSize.getHeightInPixels(context)
+				onLoaded(heightPx)
+			}
+
+			override fun onAdFailedToLoad(adError: LoadAdError) {
+				onFailed(adError)
+			}
+		},
+		adEventCallback = object : BannerAdEventCallback {
+			override fun onAdImpression() {
+				onImpression()
+			}
+		},
+	)
 }

@@ -39,7 +39,7 @@ class NavigationViewModel(
 	val firstLaunchState: StateFlow<Boolean?> = userPreferencesRepository.firstLaunchStream
 		.stateIn(
 			scope = viewModelScope,
-			started = SharingStarted.WhileSubscribed(5_000),
+			started = SharingStarted.Eagerly,
 			initialValue = null,
 		)
 
@@ -81,37 +81,35 @@ class NavigationViewModel(
 			is OfferingState.Loaded, OfferingState.Loading -> return
 			OfferingState.Failed, null -> Unit
 		}
+		_offeringsByPlacement.update { it + (trigger.placementId to OfferingState.Loading) }
 		viewModelScope.launch {
-			_offeringsByPlacement.update { it + (trigger.placementId to OfferingState.Loading) }
 			val state = billingRepository.getOfferingForPlacement(trigger.placementId)
 			_offeringsByPlacement.update { it + (trigger.placementId to state) }
 		}
 	}
 
 	fun captureEvent(eventName: String, properties: Map<String, Any>) {
-		viewModelScope.launch {
-			analytics.captureEvent(eventName, properties)
-		}
+		analytics.captureEvent(eventName, properties)
 	}
 
 	fun onPaywallEvent(event: PaywallEvent) {
-		viewModelScope.launch {
-			analytics.captureEvent(event.eventName, event.eventParams)
-			when (event) {
-				is PaywallEvent.PurchaseCompleted -> {
-					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-				}
-				is PaywallEvent.RestoreCompleted -> {
-					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-				}
-				else -> Unit
+		analytics.captureEvent(event.eventName, event.eventParams)
+		when (event) {
+			is PaywallEvent.PurchaseCompleted -> {
+				TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
 			}
+			is PaywallEvent.RestoreCompleted -> {
+				TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
+			}
+			is PaywallEvent.PurchaseStarted,
+			PaywallEvent.PurchaseCancelled,
+			is PaywallEvent.PurchaseError,
+			PaywallEvent.RestoreStarted,
+			is PaywallEvent.RestoreError -> Unit
 		}
 	}
 
 	fun screen(screenName: String, properties: Map<String, Any>? = null) {
-		viewModelScope.launch {
-			analytics.screen(screenName, properties)
-		}
+		analytics.screen(screenName, properties)
 	}
 }
