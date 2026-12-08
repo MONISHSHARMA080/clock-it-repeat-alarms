@@ -7,7 +7,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 data class OfflineNotificationContent(
-	val id: Int,
 	@StringRes val titleRes: Int,
 	@StringRes val messageRes: Int,
 )
@@ -23,11 +22,23 @@ sealed class OfflineNotificationTimeSlot(
 		defaultHour = DEFAULT_MORNING_HOUR,
 		defaultMinute = DEFAULT_MORNING_MINUTE,
 		notifications = listOf(
-			OfflineNotificationContent(1, R.string.offline_notification_morning_title_1, R.string.offline_notification_morning_msg_1),
-			OfflineNotificationContent(2, R.string.offline_notification_morning_title_2, R.string.offline_notification_morning_msg_2),
-			OfflineNotificationContent(3, R.string.offline_notification_morning_title_3, R.string.offline_notification_morning_msg_3),
-			OfflineNotificationContent(4, R.string.offline_notification_morning_title_4, R.string.offline_notification_morning_msg_4),
-		)
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_morning_title_1,
+				messageRes = R.string.offline_notification_morning_msg_1,
+			),
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_morning_title_2,
+				messageRes = R.string.offline_notification_morning_msg_2,
+			),
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_morning_title_3,
+				messageRes = R.string.offline_notification_morning_msg_3,
+			),
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_morning_title_4,
+				messageRes = R.string.offline_notification_morning_msg_4,
+			),
+		),
 	)
 
 	data object Evening : OfflineNotificationTimeSlot(
@@ -35,10 +46,19 @@ sealed class OfflineNotificationTimeSlot(
 		defaultHour = DEFAULT_EVENING_HOUR,
 		defaultMinute = DEFAULT_EVENING_MINUTE,
 		notifications = listOf(
-			OfflineNotificationContent(1, R.string.offline_notification_evening_title_1, R.string.offline_notification_evening_msg_1),
-			OfflineNotificationContent(2, R.string.offline_notification_evening_title_2, R.string.offline_notification_evening_msg_2),
-			OfflineNotificationContent(5, R.string.offline_notification_evening_title_5, R.string.offline_notification_evening_msg_5),
-		)
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_evening_title_1,
+				messageRes = R.string.offline_notification_evening_msg_1,
+			),
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_evening_title_2,
+				messageRes = R.string.offline_notification_evening_msg_2,
+			),
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_evening_title_5,
+				messageRes = R.string.offline_notification_evening_msg_5,
+			),
+		),
 	)
 
 	data object Night : OfflineNotificationTimeSlot(
@@ -46,22 +66,18 @@ sealed class OfflineNotificationTimeSlot(
 		defaultHour = DEFAULT_NIGHT_HOUR,
 		defaultMinute = DEFAULT_NIGHT_MINUTE,
 		notifications = listOf(
-			OfflineNotificationContent(1, R.string.offline_notification_night_title_1, R.string.offline_notification_night_msg_1),
-			OfflineNotificationContent(2, R.string.offline_notification_night_title_2, R.string.offline_notification_night_msg_2),
-		)
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_night_title_1,
+				messageRes = R.string.offline_notification_night_msg_1,
+			),
+			OfflineNotificationContent(
+				titleRes = R.string.offline_notification_night_title_2,
+				messageRes = R.string.offline_notification_night_msg_2,
+			),
+		),
 	)
 
-	override fun toString(): String {
-		return "OfflineNotificationTimeSlot(slotName='$slotName', defaultHour=$defaultHour, defaultMinute=$defaultMinute, notifications=$notifications)"
-	}
-
-	fun getRandomNotification(): OfflineNotificationContent {
-		return notifications.random()
-	}
-
-	fun getNotificationById(id: Int): OfflineNotificationContent {
-		return notifications.firstOrNull { it.id == id } ?: notifications.random()
-	}
+	fun getRandomNotification(): OfflineNotificationContent = notifications.random()
 
 	fun calculateNextTriggerTime(fromMillis: Long = System.currentTimeMillis()): Long {
 		val zoneId = ZoneId.systemDefault()

@@ -36,11 +36,18 @@ object TrialReminderScheduler {
 			return
 		}
 
-		val expiresAt = entitlement.expirationDate?.time ?: return
+		val expiresAt = entitlement.expirationDate?.time
+		if (expiresAt == null) {
+			cancelReminder(appContext)
+			return
+		}
 		val trialDurationMs = expiresAt - entitlement.latestPurchaseDate.time
 		val reminderAt = expiresAt - reminderOffsetMs(trialDurationMs)
 
-		if (reminderAt <= System.currentTimeMillis()) return
+		if (reminderAt <= System.currentTimeMillis()) {
+			cancelReminder(appContext)
+			return
+		}
 		scheduleAlarm(appContext, reminderAt)
 	}
 

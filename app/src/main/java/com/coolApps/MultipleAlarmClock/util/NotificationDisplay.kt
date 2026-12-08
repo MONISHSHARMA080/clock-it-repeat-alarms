@@ -31,31 +31,31 @@ enum class NotificationChannelType(
 		channelId = "alarm_channel_v2",
 		channelName = "Alarms",
 		importance = NotificationManager.IMPORTANCE_HIGH,
-		description = "Alarm notification channel"
+		description = "Alarm notification channel",
 	),
 	ErrorChannel(
 		channelId = "reminder_channel",
 		channelName = "Reminders",
 		importance = NotificationManager.IMPORTANCE_HIGH,
-		description = "Alarm error channel"
+		description = "Alarm error channel",
 	),
 	GeneralNotification(
 		channelId = "general_channel",
 		channelName = "General",
 		importance = NotificationManager.IMPORTANCE_DEFAULT,
-		description = "General app notification channel"
+		description = "General app notification channel",
 	),
 	PushNotification(
 		channelId = "push_notification",
 		channelName = "General",
 		importance = NotificationManager.IMPORTANCE_DEFAULT,
-		description = "Updates related to the app"
+		description = "Updates related to the app",
 	),
 	Engagement(
 		channelId = "engagement_channel",
 		channelName = "Reminders",
 		importance = NotificationManager.IMPORTANCE_DEFAULT,
-		description = "Re-engagement reminders when you haven't used alarms recently"
+		description = "Re-engagement reminders when you haven't used alarms recently",
 	);
 }
 
@@ -110,7 +110,7 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 			context,
 			uri.hashCode(),
 			intent,
-			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 		)
 	}
 
@@ -138,7 +138,7 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 	}
 
 	fun show(notification: Notification) {
-		notificationManager.notify(Random.nextInt(1, MAX_NOTIFICATION_ID), notification)
+		notificationManager.notify(Random.nextInt(from = 1, until = MAX_NOTIFICATION_ID), notification)
 	}
 
 	private companion object {

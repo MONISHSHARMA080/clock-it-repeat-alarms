@@ -67,25 +67,19 @@ class Analytics(
 	companion object {
 		const val POSTHOG_HOST = "https://us.i.posthog.com"
 
-		fun isRunningOnEmulator(): Boolean {
-			return (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
-				|| Build.FINGERPRINT.startsWith("generic")
-				|| Build.FINGERPRINT.startsWith("unknown")
-				|| Build.HARDWARE.contains("goldfish")
-				|| Build.HARDWARE.contains("ranchu")
-				|| Build.MODEL.contains("google_sdk")
-				|| Build.MODEL.contains("Emulator")
-				|| Build.MODEL.contains("Android SDK built for x86")
-				|| Build.MANUFACTURER.contains("Genymotion")
-				|| Build.PRODUCT.contains("sdk_google")
-				|| Build.PRODUCT.contains("google_sdk")
-				|| Build.PRODUCT.contains("sdk")
-				|| Build.PRODUCT.contains("sdk_x86")
-				|| Build.PRODUCT.contains("sdk_gphone")
-				|| Build.PRODUCT.contains("vbox86p")
-				|| Build.PRODUCT.contains("emulator")
-				|| Build.PRODUCT.contains("simulator")
-		}
+		private val EMULATOR_FINGERPRINT_PREFIXES = listOf("generic", "unknown")
+		private val EMULATOR_HARDWARE_MARKERS = listOf("goldfish", "ranchu")
+		private val EMULATOR_MODEL_MARKERS = listOf("google_sdk", "Emulator", "Android SDK built for x86")
+		private val EMULATOR_PRODUCT_MARKERS = listOf("sdk", "vbox86p", "emulator", "simulator")
+
+		fun isRunningOnEmulator(): Boolean = listOf(
+			Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"),
+			Build.MANUFACTURER.contains("Genymotion"),
+			EMULATOR_FINGERPRINT_PREFIXES.any { Build.FINGERPRINT.startsWith(it) },
+			EMULATOR_HARDWARE_MARKERS.any { Build.HARDWARE.contains(it) },
+			EMULATOR_MODEL_MARKERS.any { Build.MODEL.contains(it) },
+			EMULATOR_PRODUCT_MARKERS.any { Build.PRODUCT.contains(it) },
+		).any { it }
 	}
 
 	val isEnabled: Boolean = !BuildConfig.DEBUG &&
@@ -162,27 +156,14 @@ class Analytics(
 
 	private fun loadFeatureFlagsFromPostHog() {
 		if (!isEnabled) return
-		val isInAppReviewEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.IN_APP_REVIEW_ENABLED, defaultValue = true)
-		val isHardPaywall = PostHog.isFeatureEnabled(FeatureFlagKeys.HARD_PAYWALL_ENABLED, defaultValue = false)
+		val defaults = FeatureFlagsData()
+		val feedbackDefaults = defaults.feedbackPromptConfig
 		val minAlarms = getIntFeatureFlag(FeatureFlagKeys.MIN_ALARMS_CREATED)
 		val cooldownDays = getIntFeatureFlag(FeatureFlagKeys.COOLDOWN_DAYS)
 		val minDaysSinceInstall = getIntFeatureFlag(FeatureFlagKeys.MIN_DAYS_SINCE_INSTALL)
-		val feedbackEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.IN_APP_FEEDBACK_ENABLED, defaultValue = false)
-		val feedbackStartDay = getIntFeatureFlag(FeatureFlagKeys.IN_APP_FEEDBACK_START_DAY)
-			?.takeIf { it >= 0 } ?: 14
-		val feedbackCooldownDays = getIntFeatureFlag(FeatureFlagKeys.IN_APP_FEEDBACK_COOLDOWN_DAYS)
-			?.takeIf { it > 0 } ?: 14
-		val isWeeklyRepeatPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.WEEKLY_REPEAT_PREMIUM_ENABLED, defaultValue = true)
-		val isSnoozePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SNOOZE_PREMIUM_ENABLED, defaultValue = false)
-		val isSoundPickerPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SOUND_PICKER_PREMIUM_ENABLED, defaultValue = false)
-		val isCustomAlarmVolumePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.ALARM_VOLUME_PREMIUM_ENABLED, defaultValue = false)
-		val missionPaywallTier = getMissionPaywallTier()
-		val isBannerAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.BANNER_ADS_ENABLED, defaultValue = false)
-		val isInterstitialAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.INTERSTITIAL_ADS_ENABLED, defaultValue = false)
 
-		logD("loading feature flags from PostHog: reviewEnabled=$isInAppReviewEnabled, minAlarms=$minAlarms, reviewCooldownDays=$cooldownDays, minDaysSinceInstall=$minDaysSinceInstall, feedbackEnabled=$feedbackEnabled, feedbackStartDay=$feedbackStartDay, feedbackCooldownDays=$feedbackCooldownDays, hardPaywall=$isHardPaywall, weeklyRepeatPremium=$isWeeklyRepeatPremium, snoozePremium=$isSnoozePremium, soundPickerPremium=$isSoundPickerPremium, customAlarmVolumePremium=$isCustomAlarmVolumePremium, missionPaywallTier=$missionPaywallTier, bannerAdsEnabled=$isBannerAdsEnabled, interstitialAdsEnabled=$isInterstitialAdsEnabled")
 		if (minAlarms == null || cooldownDays == null || minDaysSinceInstall == null) {
-			this.captureEvent(
+			captureEvent(
 				"loading_featureFlags_failed",
 				mapOf(
 					"minAlarms" to minAlarms.toString(),
@@ -191,25 +172,28 @@ class Analytics(
 				),
 			)
 		}
-		_featureFlagsData.value = FeatureFlagsData(
-			inAppReviewEnabled = isInAppReviewEnabled,
-			minAlarmsCreated = minAlarms?.takeIf { it > 0 } ?: 1,
-			cooldownDays = cooldownDays?.takeIf { it > 0 } ?: 30,
-			minDaysSinceInstall = minDaysSinceInstall?.takeIf { it >= 0 } ?: 3,
+
+		val flags = FeatureFlagsData(
+			inAppReviewEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.IN_APP_REVIEW_ENABLED, defaultValue = defaults.inAppReviewEnabled),
+			minAlarmsCreated = minAlarms?.takeIf { it > 0 } ?: defaults.minAlarmsCreated,
+			cooldownDays = cooldownDays?.takeIf { it > 0 } ?: defaults.cooldownDays,
+			minDaysSinceInstall = minDaysSinceInstall?.takeIf { it >= 0 } ?: defaults.minDaysSinceInstall,
 			feedbackPromptConfig = FeedbackPromptConfig(
-				enabled = feedbackEnabled,
-				startDay = feedbackStartDay,
-				cooldownDays = feedbackCooldownDays,
+				enabled = PostHog.isFeatureEnabled(FeatureFlagKeys.IN_APP_FEEDBACK_ENABLED, defaultValue = false),
+				startDay = getIntFeatureFlag(FeatureFlagKeys.IN_APP_FEEDBACK_START_DAY)?.takeIf { it >= 0 } ?: feedbackDefaults.startDay,
+				cooldownDays = getIntFeatureFlag(FeatureFlagKeys.IN_APP_FEEDBACK_COOLDOWN_DAYS)?.takeIf { it > 0 } ?: feedbackDefaults.cooldownDays,
 			),
-			isHardPaywallEnabled = isHardPaywall,
-			isWeeklyRepeatPremium = isWeeklyRepeatPremium,
-			isSnoozePremium = isSnoozePremium,
-			isSoundPickerPremium = isSoundPickerPremium,
-			isCustomAlarmVolumePremium = isCustomAlarmVolumePremium,
-			missionPaywallTier = missionPaywallTier,
-			isBannerAdsEnabled = isBannerAdsEnabled,
-			isInterstitialAdsEnabled = isInterstitialAdsEnabled,
+			isHardPaywallEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.HARD_PAYWALL_ENABLED, defaultValue = defaults.isHardPaywallEnabled),
+			isWeeklyRepeatPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.WEEKLY_REPEAT_PREMIUM_ENABLED, defaultValue = defaults.isWeeklyRepeatPremium),
+			isSnoozePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SNOOZE_PREMIUM_ENABLED, defaultValue = defaults.isSnoozePremium),
+			isSoundPickerPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SOUND_PICKER_PREMIUM_ENABLED, defaultValue = false),
+			isCustomAlarmVolumePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.ALARM_VOLUME_PREMIUM_ENABLED, defaultValue = defaults.isCustomAlarmVolumePremium),
+			missionPaywallTier = getMissionPaywallTier(),
+			isBannerAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.BANNER_ADS_ENABLED, defaultValue = defaults.isBannerAdsEnabled),
+			isInterstitialAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.INTERSTITIAL_ADS_ENABLED, defaultValue = defaults.isInterstitialAdsEnabled),
 		)
+		logD("loading feature flags from PostHog: $flags")
+		_featureFlagsData.value = flags
 	}
 
 	fun getEngagementConfig(): EngagementConfig {
