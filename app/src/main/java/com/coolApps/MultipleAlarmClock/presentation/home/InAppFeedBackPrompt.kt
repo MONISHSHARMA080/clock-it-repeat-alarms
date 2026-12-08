@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -74,6 +76,14 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
+
+private val actionButtonHeight = 44.dp
+
+private data class FeedbackPrimaryAction(
+	val label: String,
+	val isEnabled: Boolean,
+	val onClick: () -> Unit,
+)
 
 @Composable
 fun InAppFeedbackPrompt(
@@ -175,21 +185,21 @@ fun InAppFeedbackPrompt(
 }
 
 @Composable
-private fun RatingStep(
+private fun FeedbackStepLayout(
+	title: String,
+	description: String,
 	isCompactWidth: Boolean,
-	onRatingSelected: (Int) -> Unit,
 	onDismiss: () -> Unit,
 	modifier: Modifier = Modifier,
+	primaryAction: FeedbackPrimaryAction? = null,
+	content: @Composable ColumnScope.() -> Unit,
 ) {
-	val starSize = if (isCompactWidth) 40.dp else 48.dp
-	val starIconSize = if (isCompactWidth) 26.dp else 32.dp
-
 	Column(
 		modifier = modifier.fillMaxWidth(),
 		horizontalAlignment = Alignment.CenterHorizontally,
 	) {
 		Text(
-			text = stringResource(R.string.in_app_review_rating_title),
+			text = title,
 			style = if (isCompactWidth) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
 			fontWeight = FontWeight.ExtraBold,
 			color = MaterialTheme.colorScheme.onSurface,
@@ -199,12 +209,101 @@ private fun RatingStep(
 		Spacer(Modifier.height(8.dp))
 
 		Text(
-			text = stringResource(R.string.in_app_review_rating_description),
+			text = description,
 			style = MaterialTheme.typography.bodyMedium,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 			textAlign = TextAlign.Center,
 		)
 
+		content()
+
+		FeedbackStepActions(
+			isCompactWidth = isCompactWidth,
+			onDismiss = onDismiss,
+			primaryAction = primaryAction,
+		)
+	}
+}
+
+@Composable
+private fun FeedbackStepActions(
+	isCompactWidth: Boolean,
+	onDismiss: () -> Unit,
+	primaryAction: FeedbackPrimaryAction? = null,
+) {
+	if (primaryAction == null) {
+		FeedbackDismissButton(onDismiss = onDismiss)
+	} else {
+		val actionSpacing = if (isCompactWidth) 8.dp else 12.dp
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			horizontalArrangement = Arrangement.spacedBy(actionSpacing, Alignment.End),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			FeedbackDismissButton(onDismiss = onDismiss)
+
+			Button(
+				onClick = primaryAction.onClick,
+				enabled = primaryAction.isEnabled,
+				shapes = ButtonDefaults.shapesFor(actionButtonHeight),
+				colors = ButtonDefaults.buttonColors(
+					containerColor = MaterialTheme.colorScheme.primary,
+					contentColor = MaterialTheme.colorScheme.onPrimary,
+					disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+					disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+				),
+				modifier = Modifier.height(actionButtonHeight),
+			) {
+				Icon(
+					imageVector = Icons.AutoMirrored.Outlined.Send,
+					contentDescription = null,
+					modifier = Modifier.size(18.dp),
+				)
+				Spacer(Modifier.size(8.dp))
+				Text(
+					text = primaryAction.label,
+					style = MaterialTheme.typography.labelLarge,
+					fontWeight = FontWeight.Bold,
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun FeedbackDismissButton(onDismiss: () -> Unit) {
+	FilledTonalButton(
+		onClick = onDismiss,
+		shapes = ButtonDefaults.shapesFor(actionButtonHeight),
+		modifier = Modifier.height(actionButtonHeight),
+	) {
+		Text(
+			text = stringResource(R.string.in_app_review_not_now),
+			style = MaterialTheme.typography.labelLarge,
+			fontWeight = FontWeight.SemiBold,
+		)
+	}
+}
+
+@Composable
+private fun RatingStep(
+	isCompactWidth: Boolean,
+	onRatingSelected: (Int) -> Unit,
+	onDismiss: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	val starSize = if (isCompactWidth) 40.dp else 48.dp
+	val starIconSize = if (isCompactWidth) 26.dp else 32.dp
+	val starSpacing = if (isCompactWidth) 2.dp else 4.dp
+	val horizontalPadding = if (isCompactWidth) 6.dp else 10.dp
+
+	FeedbackStepLayout(
+		title = stringResource(R.string.in_app_review_rating_title),
+		description = stringResource(R.string.in_app_review_rating_description),
+		isCompactWidth = isCompactWidth,
+		onDismiss = onDismiss,
+		modifier = modifier,
+	) {
 		Spacer(Modifier.height(24.dp))
 
 		Surface(
@@ -214,64 +313,67 @@ private fun RatingStep(
 		) {
 			Row(
 				modifier = Modifier.padding(
-					horizontal = if (isCompactWidth) 6.dp else 10.dp,
+					horizontal = horizontalPadding,
 					vertical = 6.dp,
 				),
-				horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 2.dp else 4.dp),
+				horizontalArrangement = Arrangement.spacedBy(starSpacing),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
 				(1..5).forEach { rating ->
-					val interactionSource = remember { MutableInteractionSource() }
-					val isPressed by interactionSource.collectIsPressedAsState()
-					val scale by animateFloatAsState(
-						targetValue = if (isPressed) 0.82f else 1f,
-						animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-						label = "ratingStarScale",
-					)
-					val cornerRadius by animateDpAsState(
-						targetValue = if (isPressed) 8.dp else 16.dp,
-						animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-						label = "ratingStarCorner",
-					)
-
-					Surface(
+					RatingStarButton(
+						rating = rating,
+						starSize = starSize,
+						starIconSize = starIconSize,
 						onClick = { onRatingSelected(rating) },
-						interactionSource = interactionSource,
-						shape = RoundedCornerShape(cornerRadius),
-						color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-							alpha = if (isPressed) 0.8f else 0f,
-						),
-						modifier = Modifier
-							.size(starSize)
-							.graphicsLayer {
-								scaleX = scale
-								scaleY = scale
-							},
-					) {
-						Box(contentAlignment = Alignment.Center) {
-							Icon(
-								imageVector = Icons.Outlined.StarBorder,
-								contentDescription = stringResource(R.string.in_app_review_star_description, rating),
-								modifier = Modifier.size(starIconSize),
-								tint = MaterialTheme.colorScheme.primary,
-							)
-						}
-					}
+					)
 				}
 			}
 		}
 
 		Spacer(Modifier.height(24.dp))
+	}
+}
 
-		FilledTonalButton(
-			onClick = onDismiss,
-			shapes = ButtonDefaults.shapesFor(44.dp),
-			modifier = Modifier.height(44.dp),
-		) {
-			Text(
-				text = stringResource(R.string.in_app_review_not_now),
-				style = MaterialTheme.typography.labelLarge,
-				fontWeight = FontWeight.SemiBold,
+@Composable
+private fun RatingStarButton(
+	rating: Int,
+	starSize: Dp,
+	starIconSize: Dp,
+	onClick: () -> Unit,
+) {
+	val interactionSource = remember { MutableInteractionSource() }
+	val isPressed by interactionSource.collectIsPressedAsState()
+	val scale by animateFloatAsState(
+		targetValue = if (isPressed) 0.82f else 1f,
+		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+		label = "ratingStarScale",
+	)
+	val cornerRadius by animateDpAsState(
+		targetValue = if (isPressed) 8.dp else 16.dp,
+		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+		label = "ratingStarCorner",
+	)
+
+	Surface(
+		onClick = onClick,
+		interactionSource = interactionSource,
+		shape = RoundedCornerShape(cornerRadius),
+		color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+			alpha = if (isPressed) 0.8f else 0f,
+		),
+		modifier = Modifier
+			.size(starSize)
+			.graphicsLayer {
+				scaleX = scale
+				scaleY = scale
+			},
+	) {
+		Box(contentAlignment = Alignment.Center) {
+			Icon(
+				imageVector = Icons.Outlined.StarBorder,
+				contentDescription = stringResource(R.string.in_app_review_star_description, rating),
+				modifier = Modifier.size(starIconSize),
+				tint = MaterialTheme.colorScheme.primary,
 			)
 		}
 	}
@@ -287,7 +389,6 @@ private fun ReviewStep(
 	isCompactWidth: Boolean,
 	modifier: Modifier = Modifier,
 ) {
-	val maxChars = 500
 	val focusRequester = remember { FocusRequester() }
 
 	LaunchedEffect(Unit) {
@@ -295,137 +396,104 @@ private fun ReviewStep(
 		focusRequester.requestFocus()
 	}
 
-	Column(
-		modifier = modifier.fillMaxWidth(),
-		horizontalAlignment = Alignment.CenterHorizontally,
+	FeedbackStepLayout(
+		title = stringResource(R.string.in_app_review_feedback_title),
+		description = stringResource(R.string.in_app_review_feedback_description),
+		isCompactWidth = isCompactWidth,
+		onDismiss = onDismiss,
+		modifier = modifier,
+		primaryAction = FeedbackPrimaryAction(
+			label = stringResource(R.string.in_app_review_submit),
+			isEnabled = rating != null,
+			onClick = onSubmit,
+		),
 	) {
-		Text(
-			text = stringResource(R.string.in_app_review_feedback_title),
-			style = if (isCompactWidth) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-			fontWeight = FontWeight.ExtraBold,
-			color = MaterialTheme.colorScheme.onSurface,
-			textAlign = TextAlign.Center,
-		)
-
-		Spacer(Modifier.height(8.dp))
-
-		Text(
-			text = stringResource(R.string.in_app_review_feedback_description),
-			style = MaterialTheme.typography.bodyMedium,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
-			textAlign = TextAlign.Center,
-		)
-
 		if (rating != null && rating > 0) {
 			Spacer(Modifier.height(14.dp))
-			Surface(
-				shape = RoundedCornerShape(16.dp),
-				color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-			) {
-				Row(
-					modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-					horizontalArrangement = Arrangement.spacedBy(4.dp),
-					verticalAlignment = Alignment.CenterVertically,
-				) {
-					(1..5).forEach { starIndex ->
-						val isFilled = starIndex <= rating
-						Icon(
-							imageVector = if (isFilled) Icons.Filled.Star else Icons.Outlined.StarBorder,
-							contentDescription = null,
-							tint = if (isFilled) {
-								MaterialTheme.colorScheme.primary
-							} else {
-								MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-							},
-							modifier = Modifier.size(18.dp),
-						)
-					}
-				}
-			}
+			SelectedRatingBadge(rating = rating)
 		}
 
 		Spacer(Modifier.height(16.dp))
 
-		OutlinedTextField(
-			value = feedback,
-			onValueChange = { if (it.length <= maxChars) onFeedbackChange(it) },
-			modifier = Modifier
-				.fillMaxWidth()
-				.height(132.dp)
-				.focusRequester(focusRequester),
-			placeholder = {
-				Text(
-					text = stringResource(R.string.in_app_review_feedback_placeholder),
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-				)
-			},
-			textStyle = MaterialTheme.typography.bodyMedium.copy(
-				color = MaterialTheme.colorScheme.onSurface,
-			),
-			shape = RoundedCornerShape(18.dp),
-			colors = OutlinedTextFieldDefaults.colors(
-				focusedBorderColor = MaterialTheme.colorScheme.primary,
-				unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-				focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-				unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-			),
-			keyboardOptions = KeyboardOptions(
-				capitalization = KeyboardCapitalization.Sentences,
-				imeAction = ImeAction.Default,
-			),
-			minLines = 3,
-			maxLines = 5,
-			supportingText = {
-				Text(
-					text = stringResource(R.string.in_app_review_feedback_optional_hint),
-					style = MaterialTheme.typography.labelSmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-				)
-			},
+		ReviewFeedbackField(
+			feedback = feedback,
+			focusRequester = focusRequester,
+			onFeedbackChange = onFeedbackChange,
 		)
 
 		Spacer(Modifier.height(20.dp))
+	}
+}
 
+@Composable
+private fun ReviewFeedbackField(
+	feedback: String,
+	focusRequester: FocusRequester,
+	onFeedbackChange: (String) -> Unit,
+) {
+	val maxChars = 500
+	OutlinedTextField(
+		value = feedback,
+		onValueChange = { if (it.length <= maxChars) onFeedbackChange(it) },
+		modifier = Modifier
+			.fillMaxWidth()
+			.height(132.dp)
+			.focusRequester(focusRequester),
+		placeholder = {
+			Text(
+				text = stringResource(R.string.in_app_review_feedback_placeholder),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+			)
+		},
+		textStyle = MaterialTheme.typography.bodyMedium.copy(
+			color = MaterialTheme.colorScheme.onSurface,
+		),
+		shape = RoundedCornerShape(18.dp),
+		colors = OutlinedTextFieldDefaults.colors(
+			focusedBorderColor = MaterialTheme.colorScheme.primary,
+			unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+			focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+			unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+		),
+		keyboardOptions = KeyboardOptions(
+			capitalization = KeyboardCapitalization.Sentences,
+			imeAction = ImeAction.Default,
+		),
+		minLines = 3,
+		maxLines = 5,
+		supportingText = {
+			Text(
+				text = stringResource(R.string.in_app_review_feedback_optional_hint),
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+			)
+		},
+	)
+}
+
+@Composable
+private fun SelectedRatingBadge(rating: Int) {
+	Surface(
+		shape = RoundedCornerShape(16.dp),
+		color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+	) {
 		Row(
-			modifier = Modifier.fillMaxWidth(),
-			horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 8.dp else 12.dp, Alignment.End),
+			modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+			horizontalArrangement = Arrangement.spacedBy(4.dp),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
-			FilledTonalButton(
-				onClick = onDismiss,
-				shapes = ButtonDefaults.shapesFor(44.dp),
-				modifier = Modifier.height(44.dp),
-			) {
-				Text(
-					text = stringResource(R.string.in_app_review_not_now),
-					style = MaterialTheme.typography.labelLarge,
-					fontWeight = FontWeight.SemiBold,
-				)
-			}
-
-			Button(
-				onClick = onSubmit,
-				enabled = rating != null,
-				shapes = ButtonDefaults.shapesFor(44.dp),
-				colors = ButtonDefaults.buttonColors(
-					containerColor = MaterialTheme.colorScheme.primary,
-					contentColor = MaterialTheme.colorScheme.onPrimary,
-					disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-					disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-				),
-				modifier = Modifier.height(44.dp),
-			) {
+			(1..5).forEach { starIndex ->
+				val isFilled = starIndex <= rating
 				Icon(
-					imageVector = Icons.AutoMirrored.Outlined.Send,
+					imageVector = if (isFilled) Icons.Filled.Star else Icons.Outlined.StarBorder,
 					contentDescription = null,
+					tint = if (isFilled) {
+						MaterialTheme.colorScheme.primary
+					} else {
+						MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+					},
 					modifier = Modifier.size(18.dp),
-				)
-				Spacer(Modifier.size(8.dp))
-				Text(
-					text = stringResource(R.string.in_app_review_submit),
-					style = MaterialTheme.typography.labelLarge,
-					fontWeight = FontWeight.Bold,
 				)
 			}
 		}

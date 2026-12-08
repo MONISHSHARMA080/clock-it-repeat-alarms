@@ -13,14 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.lifecycleScope
-import com.coolApps.MultipleAlarmClock.data.background.EngagementScheduler
 import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationStack
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationViewModel
 import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingStartVariant
-import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.logD
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -29,13 +26,11 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.android.ActivityKey
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
-import kotlinx.coroutines.launch
 
 @Inject
 @ContributesIntoMap(AppScope::class, binding<Activity>())
 @ActivityKey
 class MainActivity(
-	private val analytics: Analytics,
 	private val metroViewModelFactory: MetroViewModelFactory,
 ) : ComponentActivity() {
 
@@ -51,10 +46,6 @@ class MainActivity(
 				(isFirstLaunch && navViewModel.onboardingFlow.value == OnboardingFlow.ONBOARDING_FLOW_UNSPECIFIED)
 		}
 		deepLinkScreen = parseDeepLinkIntent(intent)
-
-		lifecycleScope.launch {
-			EngagementScheduler.ensureScheduled(this@MainActivity, analytics.getEngagementConfig())
-		}
 
 		enableEdgeToEdge()
 		setContent {

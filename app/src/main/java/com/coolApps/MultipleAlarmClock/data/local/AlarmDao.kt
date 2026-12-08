@@ -32,22 +32,4 @@ interface AlarmDao {
 
 	@Query("SELECT * FROM AlarmData WHERE id = :id")
 	suspend fun getAlarmById(id: Int): AlarmData?
-
-	@Query("""
-        SELECT *
-        FROM AlarmData
-        WHERE is_ready_to_use = 1
-          AND endTime > :now
-        ORDER BY endTime ASC
-        LIMIT 1
-    """)
-	suspend fun getNextUpcomingAlarm(now: Long): AlarmData?
-
-	@Query("""
-        SELECT MAX(endTime)
-        FROM AlarmData
-        WHERE is_ready_to_use = 0
-          AND endTime <= :now
-    """)
-	suspend fun getLastCompletedAlarmTime(now: Long): Long?
 }
