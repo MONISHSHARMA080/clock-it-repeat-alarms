@@ -8,14 +8,12 @@ import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEvent
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
-import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.domain.repository.BillingRepository
 import com.coolApps.MultipleAlarmClock.domain.repository.UserPreferencesRepository
 import com.coolApps.MultipleAlarmClock.domain.usecase.CancelAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
-import com.coolApps.MultipleAlarmClock.presentation.logD
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmEditorMode
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.TrialReminderScheduler
@@ -73,23 +71,10 @@ class OnboardingViewModel4(
 
 	init {
 		viewModelScope.launch {
-			assignOnboardingFlow()
 			_onboardingOffering.value = billingRepository.getOfferingForPlacement(
 				PaywallTriggerType.OnboardingEnd.placementId,
 			)
 		}
-	}
-
-	private suspend fun assignOnboardingFlow() {
-		val stored = userPreferencesRepository.getSettings().onboardingFlow
-		if (
-			stored == OnboardingFlow.ONBOARDING_FLOW_UNSPECIFIED ||
-			stored == OnboardingFlow.UNRECOGNIZED
-		) {
-			return
-		}
-		logD("[OnboardingViewModel4] onboarding flow: assigned $stored")
-		_displayState.update { it.copy(onboardingFlow = stored) }
 	}
 
 	fun onStrugglesSelected(struggles: Set<String>) {
@@ -156,7 +141,7 @@ class OnboardingViewModel4(
 		val currentState = _displayState.value
 		analytics.captureEvent(
 			"onboarding_next_clicked",
-			mapOf("step" to currentStep.stepName, "onBoardingUiState" to displayState.value.toString()),
+			mapOf("step" to currentStep.stepName),
 		)
 
 		when (currentStep) {
@@ -218,27 +203,21 @@ class OnboardingViewModel4(
 			PaywallEvent.PurchaseCancelled,
 			is PaywallEvent.PurchaseError,
 			PaywallEvent.RestoreStarted,
-			is PaywallEvent.RestoreError -> false
+			PaywallEvent.RestoreError -> false
 		}
 		if (isHardPaywall && hasUnlockedPremium) {
 			shouldRestoreAlarmOnFinish = true
 		}
 
-		viewModelScope.launch {
-			analytics.captureEvent(event.eventName, event.eventParams)
-			when (event) {
-				is PaywallEvent.PurchaseCompleted -> {
-					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-				}
-				is PaywallEvent.RestoreCompleted -> {
-					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-				}
-				is PaywallEvent.PurchaseStarted,
-				PaywallEvent.PurchaseCancelled,
-				is PaywallEvent.PurchaseError,
-				PaywallEvent.RestoreStarted,
-				is PaywallEvent.RestoreError -> Unit
-			}
+		analytics.captureEvent(event.eventName, event.eventParams)
+		when (event) {
+			is PaywallEvent.PurchaseCompleted -> TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
+			is PaywallEvent.RestoreCompleted -> TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
+			is PaywallEvent.PurchaseStarted,
+			PaywallEvent.PurchaseCancelled,
+			is PaywallEvent.PurchaseError,
+			PaywallEvent.RestoreStarted,
+			PaywallEvent.RestoreError -> Unit
 		}
 	}
 
@@ -250,7 +229,11 @@ class OnboardingViewModel4(
 
 	fun finishedOnboarding() {
 		analytics.captureEvent("onboarding_finished", emptyMap())
-		val alarmToRestore = if (shouldRestoreAlarmOnFinish) displayState.value.alarmData else null
+		val alarmToRestore = if (shouldRestoreAlarmOnFinish) {
+			displayState.value.alarmData ?: _displayState.value.alarmData
+		} else {
+			null
+		}
 		viewModelScope.launch {
 			if (alarmToRestore != null) {
 				rescheduleAlarm(alarmToRestore)

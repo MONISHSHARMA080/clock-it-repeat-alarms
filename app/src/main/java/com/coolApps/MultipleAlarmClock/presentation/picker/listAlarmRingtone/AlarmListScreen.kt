@@ -79,13 +79,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
-import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerViewModel
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
+import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerViewModel
+
+private val CONFIRM_BUTTON_HEIGHT = 58.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -96,20 +96,12 @@ fun ListAlarmSoundScreen(
 	onBack: () -> Unit,
 	onProceed: (AlarmSound?) -> Unit,
 	showTopBar: Boolean = true,
-	onShowPaywall: (PaywallTriggerType) -> Unit = {}
 ) {
 	val view = LocalView.current
 	val listOfAlarms by vm.listOfAlarms.collectAsStateWithLifecycle()
 	val randomPreviewing by vm.previewingRandom.collectAsStateWithLifecycle()
 	val selectedAlarmSound by vm.selectedAlarmSound.collectAsStateWithLifecycle()
 	val uiState by vm.uiState.collectAsStateWithLifecycle()
-
-	LaunchedEffect(uiState.paywallTriggerType) {
-		uiState.paywallTriggerType?.let { trigger ->
-			onShowPaywall(trigger)
-			vm.consumePaywallTrigger()
-		}
-	}
 
 	LaunchedEffect(uiState.soundSelectionCompletedGoBack) {
 		if (uiState.soundSelectionCompletedGoBack) {
@@ -120,21 +112,19 @@ fun ListAlarmSoundScreen(
 
 	var soundToSelect by remember(selectedUri) { mutableStateOf(selectedAlarmSound) }
 	var isSoundToSelectRandom by remember(selectedUri) { mutableStateOf(selectedUri == null) }
-
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,
 		contentWindowInsets = if (showTopBar) WindowInsets.safeDrawing else WindowInsets(0),
-		modifier = Modifier
-			.let { if (showTopBar) it.nestedScroll(scrollBehavior.nestedScrollConnection) else it },
+		modifier = Modifier.then(if (showTopBar) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier),
 		topBar = {
 			if (showTopBar) {
 				LargeTopAppBar(
 					title = {
 						Text(
 							text = stringResource(R.string.alarm_sound_title),
-							fontWeight = FontWeight.ExtraBold
+							fontWeight = FontWeight.ExtraBold,
 						)
 					},
 					navigationIcon = {
@@ -142,84 +132,66 @@ fun ListAlarmSoundScreen(
 							onClick = {
 								view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 								onBack()
-							}
+							},
 						) {
 							Icon(
 								imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-								contentDescription = stringResource(R.string.alarm_picker_back_desc)
+								contentDescription = stringResource(R.string.alarm_picker_back_desc),
 							)
 						}
 					},
 					colors = TopAppBarDefaults.topAppBarColors(
 						containerColor = MaterialTheme.colorScheme.surface,
-						scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+						scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
 					),
-					scrollBehavior = scrollBehavior
+					scrollBehavior = scrollBehavior,
 				)
 			}
 		},
 		bottomBar = {
-			val selectInteractionSource = remember { MutableInteractionSource() }
-			val isSelectPressed by selectInteractionSource.collectIsPressedAsState()
-			val selectCorner by animateDpAsState(
-				targetValue = if (isSelectPressed) 16.dp else 28.dp,
-				animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-				label = "selectCorner"
-			)
-			val selectScale by animateFloatAsState(
-				targetValue = if (isSelectPressed) 0.97f else 1f,
-				animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-				label = "selectScale"
-			)
-
 			Box(
 				modifier = Modifier
 					.fillMaxWidth()
 					.then(if (showTopBar) Modifier.navigationBarsPadding() else Modifier)
 					.padding(horizontal = 20.dp, vertical = 16.dp),
-				contentAlignment = Alignment.Center
+				contentAlignment = Alignment.Center,
 			) {
 				Button(
 					onClick = {
 						view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 						onProceed(if (isSoundToSelectRandom) null else soundToSelect)
 					},
-					interactionSource = selectInteractionSource,
 					colors = ButtonDefaults.buttonColors(
 						containerColor = MaterialTheme.colorScheme.primary,
-						contentColor = MaterialTheme.colorScheme.onPrimary
+						contentColor = MaterialTheme.colorScheme.onPrimary,
 					),
-					shape = RoundedCornerShape(selectCorner),
+					shapes = ButtonDefaults.shapesFor(CONFIRM_BUTTON_HEIGHT),
 					modifier = Modifier
 						.widthIn(max = 600.dp)
 						.fillMaxWidth()
-						.height(58.dp)
-						.graphicsLayer {
-							scaleX = selectScale
-							scaleY = selectScale
-						}
+						.height(CONFIRM_BUTTON_HEIGHT),
 				) {
 					Text(
 						text = stringResource(R.string.alarm_missions_select_button),
 						style = MaterialTheme.typography.titleMedium,
-						fontWeight = FontWeight.ExtraBold
+						fontWeight = FontWeight.ExtraBold,
 					)
 				}
 			}
-		}
+		},
 	) { padding ->
 		Box(
 			modifier = Modifier
 				.fillMaxSize()
 				.padding(padding),
-			contentAlignment = Alignment.TopCenter
+			contentAlignment = Alignment.TopCenter,
 		) {
 			LazyColumn(
 				modifier = Modifier
 					.widthIn(max = 640.dp)
 					.fillMaxSize(),
 				contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-				verticalArrangement = Arrangement.spacedBy(3.dp)
+				verticalArrangement = Arrangement.spacedBy(3.dp),
 			) {
 				item(key = "random_sound") {
 					SoundCard(
@@ -235,14 +207,14 @@ fun ListAlarmSoundScreen(
 							soundToSelect = null
 							vm.previewSound(null)
 						},
-						imageVector = Icons.Rounded.Shuffle
+						imageVector = Icons.Rounded.Shuffle,
 					)
 					Spacer(Modifier.height(20.dp))
 				}
 
 				itemsIndexed(
 					items = listOfAlarms,
-					key = { _, it -> it.soundUri }
+					key = { _, it -> it.soundUri },
 				) { index, sound ->
 					val isFirst = index == 0
 					val isLast = index == listOfAlarms.lastIndex
@@ -262,7 +234,7 @@ fun ListAlarmSoundScreen(
 							isSoundToSelectRandom = false
 							soundToSelect = sound
 							vm.previewSound(sound)
-						}
+						},
 					)
 				}
 			}
@@ -276,11 +248,11 @@ private fun SoundCard(
 	sound: AlarmSound?,
 	selected: Boolean,
 	isPlaying: Boolean,
+	onClick: () -> Unit,
 	isStandalone: Boolean = false,
 	topCorner: Dp = 20.dp,
 	bottomCorner: Dp = 20.dp,
-	onClick: () -> Unit,
-	imageVector: ImageVector = Icons.Rounded.Audiotrack
+	imageVector: ImageVector = Icons.Rounded.Audiotrack,
 ) {
 	val interactionSource = remember { MutableInteractionSource() }
 	val isPressed by interactionSource.collectIsPressedAsState()
@@ -300,72 +272,34 @@ private fun SoundCard(
 		else -> bottomCorner
 	}
 
-	val animatedTopCorner by animateDpAsState(
-		targetValue = targetTopCorner,
-		animationSpec = spatialSpec,
-		label = "topCorner"
-	)
-	val animatedBottomCorner by animateDpAsState(
-		targetValue = targetBottomCorner,
-		animationSpec = spatialSpec,
-		label = "bottomCorner"
-	)
-
-	val scale by animateFloatAsState(
-		targetValue = if (isPressed) 0.98f else 1f,
-		animationSpec = floatSpatialSpec,
-		label = "cardScale"
-	)
-
+	val animatedTopCorner by animateDpAsState(targetValue = targetTopCorner, animationSpec = spatialSpec, label = "topCorner")
+	val animatedBottomCorner by animateDpAsState(targetValue = targetBottomCorner, animationSpec = spatialSpec, label = "bottomCorner")
+	val scale by animateFloatAsState(targetValue = if (isPressed) 0.98f else 1f, animationSpec = floatSpatialSpec, label = "cardScale")
 	val containerColor by animateColorAsState(
-		targetValue = if (selected) {
-			MaterialTheme.colorScheme.secondaryContainer
-		} else {
-			MaterialTheme.colorScheme.surfaceContainerLow
-		},
+		targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
 		animationSpec = colorEffectsSpec,
-		label = "containerColor"
+		label = "containerColor",
 	)
 	val contentColor by animateColorAsState(
-		targetValue = if (selected) {
-			MaterialTheme.colorScheme.onSecondaryContainer
-		} else {
-			MaterialTheme.colorScheme.onSurface
-		},
+		targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
 		animationSpec = colorEffectsSpec,
-		label = "contentColor"
+		label = "contentColor",
 	)
-
-	val badgeCorner by animateDpAsState(
-		targetValue = if (selected) 24.dp else 14.dp,
-		animationSpec = spatialSpec,
-		label = "badgeCorner"
-	)
-
+	val badgeCorner by animateDpAsState(targetValue = if (selected) 24.dp else 14.dp, animationSpec = spatialSpec, label = "badgeCorner")
 	val badgeColor by animateColorAsState(
-		targetValue = if (selected) {
-			MaterialTheme.colorScheme.secondary
-		} else {
-			MaterialTheme.colorScheme.surfaceContainerHighest
-		},
+		targetValue = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceContainerHighest,
 		animationSpec = colorEffectsSpec,
-		label = "badgeColor"
+		label = "badgeColor",
 	)
-
 	val badgeContentColor by animateColorAsState(
-		targetValue = if (selected) {
-			MaterialTheme.colorScheme.onSecondary
-		} else {
-			MaterialTheme.colorScheme.onSurfaceVariant
-		},
+		targetValue = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
 		animationSpec = colorEffectsSpec,
-		label = "badgeContentColor"
+		label = "badgeContentColor",
 	)
-
 	val verticalMargin by animateDpAsState(
 		targetValue = if (selected && !isStandalone) 4.dp else 0.dp,
 		animationSpec = spatialSpec,
-		label = "verticalMargin"
+		label = "verticalMargin",
 	)
 
 	Surface(
@@ -375,7 +309,7 @@ private fun SoundCard(
 			topStart = animatedTopCorner.coerceAtLeast(0.dp),
 			topEnd = animatedTopCorner.coerceAtLeast(0.dp),
 			bottomStart = animatedBottomCorner.coerceAtLeast(0.dp),
-			bottomEnd = animatedBottomCorner.coerceAtLeast(0.dp)
+			bottomEnd = animatedBottomCorner.coerceAtLeast(0.dp),
 		),
 		color = containerColor,
 		contentColor = contentColor,
@@ -389,42 +323,27 @@ private fun SoundCard(
 			.graphicsLayer {
 				scaleX = scale
 				scaleY = scale
-			}
+			},
 	) {
 		Row(
 			modifier = Modifier
 				.fillMaxWidth()
 				.padding(horizontal = 18.dp, vertical = 16.dp),
-			verticalAlignment = Alignment.CenterVertically
+			verticalAlignment = Alignment.CenterVertically,
 		) {
-			Surface(
-				color = badgeColor,
-				contentColor = badgeContentColor,
-				shape = RoundedCornerShape(badgeCorner)
-			) {
-				Box(
-					modifier = Modifier.size(48.dp),
-					contentAlignment = Alignment.Center
-				) {
+			Surface(color = badgeColor, contentColor = badgeContentColor, shape = RoundedCornerShape(badgeCorner)) {
+				Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
 					Crossfade(
 						targetState = isPlaying,
 						modifier = Modifier.fillMaxSize(),
 						animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-						label = "icon_swap"
+						label = "icon_swap",
 					) { isPlayingState ->
-						Box(
-							modifier = Modifier.fillMaxSize(),
-							contentAlignment = Alignment.Center
-						) {
+						Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
 							if (isPlayingState) {
-								EqualizerBars(
-									color = LocalContentColor.current
-								)
+								EqualizerBars(color = LocalContentColor.current)
 							} else {
-								Icon(
-									imageVector = imageVector,
-									contentDescription = null,
-								)
+								Icon(imageVector = imageVector, contentDescription = null)
 							}
 						}
 					}
@@ -438,7 +357,7 @@ private fun SoundCard(
 					text = sound?.title ?: stringResource(R.string.Sound_screen_Random),
 					style = MaterialTheme.typography.titleMedium,
 					fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-					color = contentColor
+					color = contentColor,
 				)
 				Spacer(Modifier.height(2.dp))
 				Text(
@@ -448,29 +367,25 @@ private fun SoundCard(
 						else -> stringResource(R.string.Sound_screen_preview)
 					},
 					style = MaterialTheme.typography.bodyMedium,
-					color = contentColor.copy(alpha = 0.78f)
+					color = contentColor.copy(alpha = 0.78f),
 				)
 			}
 
 			AnimatedVisibility(
 				visible = selected,
 				enter = scaleIn(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
-						fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+					fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
 				exit = scaleOut(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
-						fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec())
+					fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
 			) {
 				Surface(
 					color = MaterialTheme.colorScheme.secondary,
 					contentColor = MaterialTheme.colorScheme.onSecondary,
 					shape = CircleShape,
-					modifier = Modifier.size(32.dp)
+					modifier = Modifier.size(32.dp),
 				) {
 					Box(contentAlignment = Alignment.Center) {
-						Icon(
-							imageVector = Icons.Rounded.Check,
-							contentDescription = null,
-							modifier = Modifier.size(18.dp)
-						)
+						Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
 					}
 				}
 			}
@@ -479,26 +394,32 @@ private fun SoundCard(
 }
 
 @Composable
-private fun EqualizerBars(modifier: Modifier = Modifier, color: Color) {
+private fun EqualizerBars(color: Color, modifier: Modifier = Modifier) {
 	val infiniteTransition = rememberInfiniteTransition(label = "eq")
 	val heights = listOf(
 		infiniteTransition.animateFloat(
-			initialValue = 4f, targetValue = 14f, label = "bar1",
-			animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse)
+			initialValue = 4f,
+			targetValue = 14f,
+			label = "bar1",
+			animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
 		),
 		infiniteTransition.animateFloat(
-			initialValue = 14f, targetValue = 4f, label = "bar2",
-			animationSpec = infiniteRepeatable(tween(700, delayMillis = 120, easing = FastOutSlowInEasing), RepeatMode.Reverse)
+			initialValue = 14f,
+			targetValue = 4f,
+			label = "bar2",
+			animationSpec = infiniteRepeatable(tween(700, delayMillis = 120, easing = FastOutSlowInEasing), RepeatMode.Reverse),
 		),
 		infiniteTransition.animateFloat(
-			initialValue = 8f, targetValue = 14f, label = "bar3",
-			animationSpec = infiniteRepeatable(tween(700, delayMillis = 60, easing = FastOutSlowInEasing), RepeatMode.Reverse)
+			initialValue = 8f,
+			targetValue = 14f,
+			label = "bar3",
+			animationSpec = infiniteRepeatable(tween(700, delayMillis = 60, easing = FastOutSlowInEasing), RepeatMode.Reverse),
 		),
 	)
 	Row(
 		modifier = modifier.height(14.dp),
 		horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-		verticalAlignment = Alignment.Bottom
+		verticalAlignment = Alignment.Bottom,
 	) {
 		heights.forEach { height ->
 			Box(
@@ -506,7 +427,7 @@ private fun EqualizerBars(modifier: Modifier = Modifier, color: Color) {
 					.width(3.dp)
 					.height(height.value.dp)
 					.clip(RoundedCornerShape(2.dp))
-					.background(color)
+					.background(color),
 			)
 		}
 	}

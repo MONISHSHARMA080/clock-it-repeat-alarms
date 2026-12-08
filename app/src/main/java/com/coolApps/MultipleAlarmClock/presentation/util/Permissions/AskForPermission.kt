@@ -6,17 +6,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,24 +52,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.presentation.logD
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
-import com.google.accompanist.permissions.shouldShowRationale
 
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AlarmPermissionDialog(
 	missingSteps: List<PermissionStep>,
@@ -81,7 +73,7 @@ fun AlarmPermissionDialog(
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
-	val lifecycleOwner = LocalLifecycleOwner.current
+	val activity = LocalActivity.current
 	val latestOnAllCriticalGranted by rememberUpdatedState(onAllCriticalGranted)
 	val latestOnTrackEvent by rememberUpdatedState(onTrackEvent)
 
@@ -91,40 +83,29 @@ fun AlarmPermissionDialog(
 	var currentMissingSteps by remember {
 		mutableStateOf(PermissionUtils.getRequiredPermissionSteps(context))
 	}
+	var hasRequestedNotification by rememberSaveable { mutableStateOf(false) }
 
-	val notificationPermState = rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
-	var isNotificationRequested by rememberSaveable { mutableStateOf(false) }
-
-	val isNotificationPermanentlyDenied = isNotificationRequested &&
-		!notificationPermState.status.isGranted &&
-		!notificationPermState.status.shouldShowRationale
-
-	var areAllCriticalGranted by remember {
-		mutableStateOf(PermissionUtils.allCriticalPermissionsGranted(context))
+	val notificationLauncher = rememberLauncherForActivityResult(
+		contract = ActivityResultContracts.RequestPermission(),
+	) {
+		hasRequestedNotification = true
+		currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context)
 	}
 
-	DisposableEffect(lifecycleOwner) {
-		val observer = LifecycleEventObserver { _, event ->
-			if (event == Lifecycle.Event.ON_RESUME) {
-				currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context)
-				areAllCriticalGranted = PermissionUtils.allCriticalPermissionsGranted(context)
-			}
-		}
-		lifecycleOwner.lifecycle.addObserver(observer)
-		onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-	}
+	val isNotificationGranted = PermissionStep.PostNotification !in currentMissingSteps
+	val isNotificationPermanentlyDenied = hasRequestedNotification &&
+		!isNotificationGranted &&
+		activity != null &&
+		!ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+	val areAllCriticalGranted = currentMissingSteps.isEmpty()
 
-	LaunchedEffect(notificationPermState.status.isGranted) {
-		if (notificationPermState.status.isGranted) {
-			currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context)
-			areAllCriticalGranted = PermissionUtils.allCriticalPermissionsGranted(context)
-		}
+	LifecycleResumeEffect(Unit) {
+		currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context)
+		onPauseOrDispose {}
 	}
 
 	LaunchedEffect(areAllCriticalGranted) {
-		if (areAllCriticalGranted) {
-			latestOnAllCriticalGranted()
-		}
+		if (areAllCriticalGranted) latestOnAllCriticalGranted()
 	}
 
 	LaunchedEffect(Unit) {
@@ -137,18 +118,6 @@ fun AlarmPermissionDialog(
 		)
 	}
 
-	val confirmInteraction = remember { MutableInteractionSource() }
-	val isConfirmPressed by confirmInteraction.collectIsPressedAsState()
-	val confirmCorner by animateDpAsState(
-		targetValue = if (isConfirmPressed) 12.dp else 20.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "confirmCorner",
-	)
-	val confirmScale by animateFloatAsState(
-		targetValue = if (isConfirmPressed) 0.96f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "confirmScale",
-	)
 	val confirmContainerColor by animateColorAsState(
 		targetValue = if (areAllCriticalGranted) {
 			MaterialTheme.colorScheme.primary
@@ -191,47 +160,32 @@ fun AlarmPermissionDialog(
 			}
 		},
 		title = {
-			Column(
+			Text(
+				text = stringResource(R.string.permission_dialog_title),
+				style = MaterialTheme.typography.headlineSmall,
+				fontWeight = FontWeight.ExtraBold,
+				textAlign = TextAlign.Center,
+				color = MaterialTheme.colorScheme.onSurface,
 				modifier = Modifier.fillMaxWidth(),
-				horizontalAlignment = Alignment.CenterHorizontally,
-			) {
-				Text(
-					text = stringResource(R.string.permission_dialog_title),
-					style = MaterialTheme.typography.headlineSmall,
-					fontWeight = FontWeight.ExtraBold,
-					textAlign = TextAlign.Center,
-					color = MaterialTheme.colorScheme.onSurface,
-				)
-			}
+			)
 		},
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
 				initialSteps.forEachIndexed { index, step ->
-					val isGranted = when (step) {
-						PermissionStep.PostNotification -> notificationPermState.status.isGranted || step !in currentMissingSteps
-						PermissionStep.ExactAlarm,
-						PermissionStep.FullScreenIntent -> step !in currentMissingSteps
-					}
-					val topCorner = if (index == 0) 20.dp else 8.dp
-					val bottomCorner = if (index == initialSteps.lastIndex) 20.dp else 8.dp
-
+					val isGranted = step !in currentMissingSteps
 					PermissionStepRow(
 						step = step,
 						isGranted = isGranted,
 						isPermanentlyDenied = step == PermissionStep.PostNotification && isNotificationPermanentlyDenied,
-						topCorner = topCorner,
-						bottomCorner = bottomCorner,
+						topCorner = if (index == 0) 20.dp else 8.dp,
+						bottomCorner = if (index == initialSteps.lastIndex) 20.dp else 8.dp,
 						onAction = {
 							when (step) {
 								PermissionStep.PostNotification -> {
-									if (notificationPermState.status.isGranted) {
-										currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context)
-										areAllCriticalGranted = PermissionUtils.allCriticalPermissionsGranted(context)
-									} else if (isNotificationPermanentlyDenied) {
+									if (isNotificationPermanentlyDenied) {
 										openPermissionSettings(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
 									} else {
-										notificationPermState.launchPermissionRequest()
-										isNotificationRequested = true
+										notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
 									}
 								}
 								PermissionStep.ExactAlarm,
@@ -247,16 +201,11 @@ fun AlarmPermissionDialog(
 		confirmButton = {
 			FilledTonalButton(
 				onClick = { if (areAllCriticalGranted) onAllCriticalGranted() else onDismiss() },
-				interactionSource = confirmInteraction,
-				shape = RoundedCornerShape(confirmCorner),
+				shapes = ButtonDefaults.shapes(),
 				colors = ButtonDefaults.filledTonalButtonColors(
 					containerColor = confirmContainerColor,
 					contentColor = confirmContentColor,
 				),
-				modifier = Modifier.graphicsLayer {
-					scaleX = confirmScale
-					scaleY = confirmScale
-				},
 			) {
 				Text(
 					text = stringResource(
@@ -292,9 +241,9 @@ private fun PermissionStepRow(
 	step: PermissionStep,
 	isGranted: Boolean,
 	isPermanentlyDenied: Boolean,
+	onAction: () -> Unit,
 	topCorner: Dp = 20.dp,
 	bottomCorner: Dp = 20.dp,
-	onAction: () -> Unit,
 ) {
 	val containerColor by animateColorAsState(
 		targetValue = if (isGranted) {
@@ -305,20 +254,6 @@ private fun PermissionStepRow(
 		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
 		label = "permContainerColor",
 	)
-
-	val actionInteraction = remember { MutableInteractionSource() }
-	val isActionPressed by actionInteraction.collectIsPressedAsState()
-	val actionCorner by animateDpAsState(
-		targetValue = if (isActionPressed) 10.dp else 16.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "actionCorner",
-	)
-	val actionScale by animateFloatAsState(
-		targetValue = if (isActionPressed) 0.96f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "actionScale",
-	)
-
 	val statusEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 	val statusSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 
@@ -385,23 +320,17 @@ private fun PermissionStepRow(
 				} else {
 					Button(
 						onClick = onAction,
-						interactionSource = actionInteraction,
-						shape = RoundedCornerShape(actionCorner),
+						shapes = ButtonDefaults.shapes(),
 						contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
 						colors = ButtonDefaults.buttonColors(
 							containerColor = MaterialTheme.colorScheme.primary,
 							contentColor = MaterialTheme.colorScheme.onPrimary,
 						),
-						modifier = Modifier.graphicsLayer {
-							scaleX = actionScale
-							scaleY = actionScale
-						},
 					) {
 						Text(
 							text = stringResource(
 								when {
-									isPermanentlyDenied -> R.string.permission_dialog_btn_open_settings
-									step.action != null -> R.string.permission_dialog_btn_open_settings
+									isPermanentlyDenied || step.action != null -> R.string.permission_dialog_btn_open_settings
 									else -> R.string.permission_dialog_btn_allow
 								},
 							),

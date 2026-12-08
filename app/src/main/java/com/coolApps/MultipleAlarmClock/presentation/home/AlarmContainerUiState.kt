@@ -41,6 +41,5 @@ sealed interface AppUpdateState {
 		val shouldPromptFlexible: Boolean,
 		val shouldPromptImmediate: Boolean,
 	) : AppUpdateState
-	data class Downloading(val progress: Float = 0f) : AppUpdateState
 	data object ReadyToInstall : AppUpdateState
 }

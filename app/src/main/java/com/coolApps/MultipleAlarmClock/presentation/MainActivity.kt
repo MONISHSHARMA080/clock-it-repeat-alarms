@@ -22,7 +22,6 @@ import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationStack
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationViewModel
 import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
 import com.coolApps.MultipleAlarmClock.util.Analytics
-import com.coolApps.MultipleAlarmClock.util.NotificationHandler
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -37,7 +36,6 @@ import kotlinx.coroutines.launch
 @ActivityKey
 class MainActivity(
 	private val analytics: Analytics,
-	private val notificationHandler: NotificationHandler,
 	private val metroViewModelFactory: MetroViewModelFactory,
 ) : ComponentActivity() {
 
@@ -55,7 +53,6 @@ class MainActivity(
 		deepLinkScreen = parseDeepLinkIntent(intent)
 
 		lifecycleScope.launch {
-			notificationHandler.createNotificationChannels()
 			EngagementScheduler.ensureScheduled(this@MainActivity, analytics.getEngagementConfig())
 		}
 
@@ -91,6 +88,7 @@ class MainActivity(
 			"onboarding" -> Screen.OnboardingScreen
 			"onboarding3" -> Screen.OnboardingScreen3
 			"onboarding4" -> Screen.OnboardingScreen4
+			"customercenter" -> Screen.CustomerCenter
 			else -> null
 		}
 	}

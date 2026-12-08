@@ -1,7 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.picker
 
 import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -14,15 +13,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardActiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardInactiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmContainerBoundsTransform
@@ -89,12 +86,6 @@ fun AlarmPickerScreen(
 			null -> Unit
 		}
 	}
-	LaunchedEffect(uiState.paywallTriggerType) {
-		uiState.paywallTriggerType?.let { trigger ->
-			latestNavigation.onShowPaywall(trigger)
-			viewModel.consumePaywallTrigger()
-		}
-	}
 	LifecycleResumeEffect(Unit) {
 		viewModel.checkPermissions(context)
 		onPauseOrDispose {}
@@ -110,46 +101,8 @@ fun AlarmPickerScreen(
 	)
 
 	val onEvent = rememberAlarmPickerEventHandler(viewModel, navigation, displayConfig.isEditMode) { isCalendarVisible = true }
-	AlarmPickerScaffold(
-		uiState = uiState,
-		selectedSoundTitle = selectedSound?.title,
-		displayConfig = displayConfig,
-		isDeleted = isDeleted,
-		actions = AlarmPickerScaffoldParams(
-			onCancel = navigation.onCancel,
-			onDelete = viewModel::onDeleteClicked,
-			onPrimaryClick = { handlePrimaryAlarmAction(uiState, viewModel, view) },
-			onEvent = onEvent,
-			sharedTransitionScope = sharedTransitionScope,
-			animatedVisibilityScope = animatedVisibilityScope,
-		),
-		modifier = modifier,
-	)
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Immutable
-private data class AlarmPickerScaffoldParams(
-	val onCancel: () -> Unit,
-	val onDelete: () -> Unit,
-	val onPrimaryClick: () -> Unit,
-	val onEvent: (AlarmPickerEvent) -> Unit,
-	val sharedTransitionScope: SharedTransitionScope?,
-	val animatedVisibilityScope: AnimatedVisibilityScope?,
-)
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
-@Composable
-private fun AlarmPickerScaffold(
-	uiState: AlarmPickerUiState,
-	selectedSoundTitle: String?,
-	displayConfig: AlarmPickerDisplayConfig,
-	isDeleted: Boolean,
-	actions: AlarmPickerScaffoldParams,
-	modifier: Modifier = Modifier,
-) {
-	val activeSharedScope = if (isDeleted) null else actions.sharedTransitionScope
-	val activeVisibilityScope = if (isDeleted) null else actions.animatedVisibilityScope
+	val activeSharedScope = if (isDeleted) null else sharedTransitionScope
+	val activeVisibilityScope = if (isDeleted) null else animatedVisibilityScope
 	val topBarModifier = Modifier.chromeTransition(activeVisibilityScope, isTopBar = true)
 	val bodyChromeModifier = Modifier.chromeTransition(activeVisibilityScope, isTopBar = false)
 	val lookaheadModifier = if (activeSharedScope != null) {
@@ -157,7 +110,7 @@ private fun AlarmPickerScaffold(
 	} else {
 		Modifier
 	}
-	val secondaryClick = if (displayConfig.isEditMode) actions.onDelete else actions.onCancel
+	val secondaryClick = if (displayConfig.isEditMode) viewModel::onDeleteClicked else navigation.onCancel
 	val cancelLabel = displayConfig.cancelLabel ?: stringResource(R.string.alarm_picker_cancel)
 
 	Scaffold(
@@ -171,7 +124,7 @@ private fun AlarmPickerScaffold(
 		contentWindowInsets = if (displayConfig.shouldShowTopBar) WindowInsets.safeDrawing else WindowInsets(0),
 		topBar = {
 			if (displayConfig.shouldShowTopBar) {
-				ExpressiveAlarmTopBar(onBackClick = actions.onCancel, modifier = topBarModifier)
+				ExpressiveAlarmTopBar(onBackClick = navigation.onCancel, modifier = topBarModifier)
 			}
 		},
 		bottomBar = {
@@ -181,15 +134,20 @@ private fun AlarmPickerScaffold(
 				shouldShowTopBar = displayConfig.shouldShowTopBar,
 				cancelLabel = cancelLabel,
 				onSecondaryClick = secondaryClick,
-				onPrimaryClick = actions.onPrimaryClick,
+				onPrimaryClick = {
+					if (uiState.canSetAlarm()) {
+						viewModel.onSetAlarmClicked()
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+					}
+				},
 				modifier = bodyChromeModifier,
 			)
 		},
 	) { screenPadding ->
 		AlarmEditorBody(
 			uiState = uiState,
-			selectedSoundTitle = selectedSoundTitle,
-			onEvent = actions.onEvent,
+			selectedSoundTitle = selectedSound?.title,
+			onEvent = onEvent,
 			modifier = Modifier
 				.fillMaxSize()
 				.then(lookaheadModifier)
@@ -202,19 +160,6 @@ private fun AlarmPickerScaffold(
 			settingsModifier = bodyChromeModifier,
 			animateScroll = displayConfig.shouldAnimateScroll,
 		)
-	}
-}
-
-private fun handlePrimaryAlarmAction(
-	uiState: AlarmPickerUiState,
-	viewModel: AlarmPickerViewModel,
-	view: View,
-) {
-	val isInactiveEdit = uiState.initialAlarm?.isReadyToUse == false
-	val canSetAlarm = uiState.validationResult == AlarmDataValidationResult.Success || isInactiveEdit
-	if (canSetAlarm) {
-		viewModel.onSetAlarmClicked()
-		view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
 	}
 }
 
@@ -260,7 +205,6 @@ private fun rememberAlarmPickerEventHandler(
 			when (event) {
 				is AlarmPickerEvent.StartTimeChanged -> viewModel.updateStartTime(hour = event.hour, minute = event.minute)
 				is AlarmPickerEvent.EndTimeChanged -> viewModel.updateEndTime(hour = event.hour, minute = event.minute)
-				is AlarmPickerEvent.DateSelected -> viewModel.updateDate(event.date)
 				is AlarmPickerEvent.FrequencyChanged -> viewModel.updateFrequency(event.frequencyInMin)
 				is AlarmPickerEvent.RingDurationChanged -> viewModel.updateRingDuration(event.durationInMin)
 				is AlarmPickerEvent.MessageChanged -> viewModel.updateMessage(event.message)
@@ -324,7 +268,7 @@ private fun Modifier.chromeTransition(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
-fun AlarmEditorBody(
+private fun AlarmEditorBody(
 	uiState: AlarmPickerUiState,
 	selectedSoundTitle: String?,
 	onEvent: (AlarmPickerEvent) -> Unit,
@@ -335,8 +279,6 @@ fun AlarmEditorBody(
 	settingsModifier: Modifier = Modifier,
 	animateScroll: Boolean = true,
 ) {
-	val view = LocalView.current
-
 	Box(
 		modifier = modifier,
 		contentAlignment = Alignment.TopCenter,
@@ -356,7 +298,6 @@ fun AlarmEditorBody(
 				onEndTimeChange = { hour, minute ->
 					onEvent(AlarmPickerEvent.EndTimeChanged(hour, minute))
 				},
-				onDisabledTimeSelected = { onDisabledTimeSelected(view) },
 				sharedTransitionScope = sharedTransitionScope,
 				animatedVisibilityScope = animatedVisibilityScope,
 				alarmId = alarmId,
