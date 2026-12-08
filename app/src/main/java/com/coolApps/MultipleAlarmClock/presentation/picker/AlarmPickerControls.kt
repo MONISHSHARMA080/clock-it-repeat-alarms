@@ -1,18 +1,13 @@
 package com.coolApps.MultipleAlarmClock.presentation.picker
 
 import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
@@ -41,18 +35,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 
 @Composable
 internal fun AlarmPickerBottomBar(
@@ -137,37 +128,20 @@ internal fun ExpressiveAlarmTopBar(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CancelAndDeleteButton(
+internal fun CancelAndDeleteButton(
 	isNewAlarm: Boolean,
 	onClick: () -> Unit,
 	modifier: Modifier = Modifier,
 	cancelLabel: String = stringResource(R.string.alarm_picker_cancel),
 ) {
-	val interactionSource = remember { MutableInteractionSource() }
-	val isPressed by interactionSource.collectIsPressedAsState()
-	val cornerRadius by animateDpAsState(
-		targetValue = if (isPressed) 16.dp else 28.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "cancel_delete_corner",
-	)
-	val scale by animateFloatAsState(
-		targetValue = if (isPressed) 0.96f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "cancel_delete_scale",
-	)
-
+	val buttonHeight = 56.dp
+	val shapes = ButtonDefaults.shapesFor(buttonHeight)
 	if (!isNewAlarm) {
 		TextButton(
 			onClick = onClick,
-			interactionSource = interactionSource,
-			modifier = modifier
-				.height(56.dp)
-				.graphicsLayer {
-					scaleX = scale
-					scaleY = scale
-				},
+			shapes = shapes,
+			modifier = modifier.height(buttonHeight),
 			contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
-			shape = RoundedCornerShape(cornerRadius),
 			colors = ButtonDefaults.textButtonColors(
 				containerColor = colorScheme.errorContainer.copy(alpha = 0.45f),
 				contentColor = colorScheme.error,
@@ -181,15 +155,9 @@ fun CancelAndDeleteButton(
 	} else {
 		OutlinedButton(
 			onClick = onClick,
-			interactionSource = interactionSource,
-			modifier = modifier
-				.height(56.dp)
-				.graphicsLayer {
-					scaleX = scale
-					scaleY = scale
-				},
+			shapes = shapes,
+			modifier = modifier.height(buttonHeight),
 			contentPadding = PaddingValues(horizontal = 28.dp, vertical = 0.dp),
-			shape = RoundedCornerShape(cornerRadius),
 		) {
 			Text(
 				text = cancelLabel,
@@ -201,25 +169,14 @@ fun CancelAndDeleteButton(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PrimaryActionButton(
+internal fun PrimaryActionButton(
 	uiState: AlarmPickerUiState,
 	onAction: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
+	val buttonHeight = 56.dp
 	val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 	val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-	val interactionSource = remember { MutableInteractionSource() }
-	val isPressed by interactionSource.collectIsPressedAsState()
-	val cornerRadius by animateDpAsState(
-		targetValue = if (isPressed) 16.dp else 28.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "primary_cta_corner",
-	)
-	val scale by animateFloatAsState(
-		targetValue = if (isPressed) 0.96f else 1f,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "primary_cta_scale",
-	)
 
 	val canSetAlarm = uiState.canSetAlarm()
 	val containerColor by animateColorAsState(
@@ -235,11 +192,10 @@ fun PrimaryActionButton(
 
 	Button(
 		onClick = onAction,
-		interactionSource = interactionSource,
+		shapes = ButtonDefaults.shapesFor(buttonHeight),
 		colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor),
-		modifier = modifier.height(56.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+		modifier = modifier.height(buttonHeight),
 		contentPadding = PaddingValues(horizontal = 36.dp, vertical = 0.dp),
-		shape = RoundedCornerShape(cornerRadius),
 	) {
 		AnimatedContent(
 			targetState = canSetAlarm,
@@ -254,11 +210,4 @@ fun PrimaryActionButton(
 			)
 		}
 	}
-}
-
-private fun AlarmPickerUiState.canSetAlarm(): Boolean =
-	validationResult == AlarmDataValidationResult.Success || initialAlarm?.isReadyToUse == false
-
-fun onDisabledTimeSelected(view: View) {
-	view.performHapticFeedback(HapticFeedbackConstants.REJECT)
 }

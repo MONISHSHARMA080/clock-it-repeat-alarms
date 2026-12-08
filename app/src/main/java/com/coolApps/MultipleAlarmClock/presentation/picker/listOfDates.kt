@@ -1,10 +1,8 @@
 package com.coolApps.MultipleAlarmClock.presentation.picker
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -14,7 +12,6 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,7 +24,7 @@ import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DatePickerModal(
+internal fun DatePickerModal(
 	onDateSelect: (LocalDate) -> Unit,
 	onDismiss: () -> Unit,
 	modifier: Modifier = Modifier,
@@ -43,70 +40,40 @@ fun DatePickerModal(
 			}
 		},
 	)
+	val buttonShapes = ButtonDefaults.shapesFor(40.dp)
 
 	DatePickerDialog(
 		onDismissRequest = onDismiss,
 		modifier = modifier,
 		shape = RoundedCornerShape(32.dp),
 		confirmButton = {
-			DatePickerActionButton(
-				text = stringResource(R.string.common_ok),
-				isPrimary = true,
+			Button(
 				onClick = {
 					datePickerState.selectedDateMillis?.let { utcMillis ->
 						onDateSelect(Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate())
 					}
 					onDismiss()
 				},
-			)
+				shapes = buttonShapes,
+			) {
+				Text(
+					text = stringResource(R.string.common_ok),
+					style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+				)
+			}
 		},
 		dismissButton = {
-			DatePickerActionButton(
-				text = stringResource(R.string.alarm_picker_cancel),
-				isPrimary = false,
+			FilledTonalButton(
 				onClick = onDismiss,
-			)
+				shapes = buttonShapes,
+			) {
+				Text(
+					text = stringResource(R.string.alarm_picker_cancel),
+					style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+				)
+			}
 		},
 	) {
 		DatePicker(state = datePickerState)
-	}
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun DatePickerActionButton(
-	text: String,
-	isPrimary: Boolean,
-	onClick: () -> Unit,
-) {
-	val interaction = remember { MutableInteractionSource() }
-	val isPressed by interaction.collectIsPressedAsState()
-	val corner by animateDpAsState(
-		targetValue = if (isPressed) 12.dp else 20.dp,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "date_action_corner",
-	)
-	if (isPrimary) {
-		Button(
-			onClick = onClick,
-			interactionSource = interaction,
-			shape = RoundedCornerShape(corner),
-		) {
-			Text(
-				text = text,
-				style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-			)
-		}
-	} else {
-		FilledTonalButton(
-			onClick = onClick,
-			interactionSource = interaction,
-			shape = RoundedCornerShape(corner),
-		) {
-			Text(
-				text = text,
-				style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-			)
-		}
 	}
 }

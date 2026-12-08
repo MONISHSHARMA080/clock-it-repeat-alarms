@@ -64,7 +64,7 @@ class OnboardingViewModel4(
 		uiState.copy(alarmData = alarm, previewAlarmTimes = previewTimes)
 	}.stateIn(
 		scope = viewModelScope,
-		started = SharingStarted.WhileSubscribed(5_000),
+		started = SharingStarted.Eagerly,
 		initialValue = OnboardingUiState4(),
 	)
 
@@ -112,7 +112,7 @@ class OnboardingViewModel4(
 	}
 
 	fun resolveEditorMode(): AlarmEditorMode {
-		val saved = displayState.value.alarmData ?: _displayState.value.alarmData
+		val saved = displayState.value.alarmData
 		return if (saved != null) AlarmEditorMode.Edit(saved) else AlarmEditorMode.Create(buildPresetAlarm())
 	}
 
@@ -154,10 +154,13 @@ class OnboardingViewModel4(
 
 	fun onNextClicked(currentStep: Onboarding4Route): Onboarding4Route? {
 		val currentState = _displayState.value
-		analytics.captureEvent(
-			"onboarding_next_clicked",
-			mapOf("step" to currentStep.stepName, "onBoardingUiState" to displayState.value.toString()),
-		)
+		val stepProps = buildMap<String, Any> {
+			put("step", currentStep.stepName)
+			put("onboarding_flow", currentState.onboardingFlow.name)
+			put("has_alarm", currentState.savedAlarmId != null)
+			currentState.primaryStruggle?.let { put("primary_struggle", it.analyticsKey) }
+		}
+		analytics.captureEvent("onboarding_next_clicked", stepProps)
 
 		when (currentStep) {
 			Onboarding4Route.UserStruggles -> {
@@ -224,21 +227,15 @@ class OnboardingViewModel4(
 			shouldRestoreAlarmOnFinish = true
 		}
 
-		viewModelScope.launch {
-			analytics.captureEvent(event.eventName, event.eventParams)
-			when (event) {
-				is PaywallEvent.PurchaseCompleted -> {
-					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-				}
-				is PaywallEvent.RestoreCompleted -> {
-					TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
-				}
-				is PaywallEvent.PurchaseStarted,
-				PaywallEvent.PurchaseCancelled,
-				is PaywallEvent.PurchaseError,
-				PaywallEvent.RestoreStarted,
-				is PaywallEvent.RestoreError -> Unit
-			}
+		analytics.captureEvent(event.eventName, event.eventParams)
+		when (event) {
+			is PaywallEvent.PurchaseCompleted -> TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
+			is PaywallEvent.RestoreCompleted -> TrialReminderScheduler.scheduleIfOnTrial(context, event.customerInfo)
+			is PaywallEvent.PurchaseStarted,
+			PaywallEvent.PurchaseCancelled,
+			is PaywallEvent.PurchaseError,
+			PaywallEvent.RestoreStarted,
+			is PaywallEvent.RestoreError -> Unit
 		}
 	}
 
