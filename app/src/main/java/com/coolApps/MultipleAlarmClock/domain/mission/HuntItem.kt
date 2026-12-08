@@ -1,7 +1,9 @@
 package com.coolApps.MultipleAlarmClock.domain.mission
 
+import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
+@Serializable
 enum class HuntItem(
 	val acceptedLabels: Set<String>,
 ) {
@@ -28,3 +30,5 @@ enum class HuntItem(
 		}
 	}
 }
+
+fun HuntItem?.forMission(mission: MissionType?): HuntItem? = takeIf { mission == MissionType.ITEM_HUNT }

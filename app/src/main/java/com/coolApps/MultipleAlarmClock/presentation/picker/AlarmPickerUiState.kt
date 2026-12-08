@@ -4,6 +4,7 @@ import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
+import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.presentation.util.Permissions.PermissionStep
 import java.time.DayOfWeek
@@ -47,6 +48,7 @@ data class AlarmPickerUiState(
 	val pendingSound: AlarmSound? = null,
 	val pendingRingDuration: Long? = null,
 	val pendingMission: MissionType? = null,
+	val pendingItemHuntTarget: HuntItem? = null,
 	val completedAction: AlarmCompletionAction? = null,
 	val soundSelectionCompletedGoBack: Boolean = false,
 	val isMissionSelectionCompleted: Boolean = false,

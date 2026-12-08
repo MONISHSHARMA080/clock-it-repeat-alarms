@@ -294,6 +294,12 @@
     <string name="hunt_item_plant">plant</string>
     <string name="hunt_item_bag">bag</string>
     <string name="hunt_item_computer">computer or TV</string>
+    <string name="alarm_picker_mission_with_target">%1$s · %2$s</string>
+    <string name="mission_item_hunt_pick_title">Pick an item to scan</string>
+    <string name="mission_item_hunt_pick_subtitle">When your alarm rings, you\'ll have to scan this object to turn it off</string>
+    <string name="mission_item_hunt_pick_cta_prompt">Choose item to scan</string>
+    <string name="mission_item_hunt_confirm_target">Scan %1$s</string>
+    <string name="mission_item_hunt_target_chip">Scanning: %1$s</string>
 
     <!-- Onboarding V4 -->
     <string name="onboarding_v4_wakeup_title_waking_up">When do you wake up?</string>

@@ -18,7 +18,9 @@ import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.data.repository.AlarmSoundRepository
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
+import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
+import com.coolApps.MultipleAlarmClock.domain.mission.forMission
 import com.coolApps.MultipleAlarmClock.domain.usecase.DeleteAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
 import com.coolApps.MultipleAlarmClock.presentation.logD
@@ -400,7 +402,11 @@ class AlarmPickerViewModel(
 		_uiState.update { it.copy(alarmData = it.alarmData.copy(message = newMessage)) }
 	}
 
-	fun onMissionSelected(mission: MissionType?) {
+	fun onMissionSelected(
+		mission: MissionType?,
+		itemHuntTarget: HuntItem? = null,
+	) {
+		val normalizedTarget = itemHuntTarget.forMission(mission)
 		val isMissionPremium = mission != null &&
 			(analytics.featureFlagsData.value?.isMissionPremium(mission) ?: false)
 		if (isMissionPremium && !isPremium.value) {
@@ -408,21 +414,29 @@ class AlarmPickerViewModel(
 				state.copy(
 					paywallTriggerType = PaywallTriggerType.PremiumFeature,
 					pendingMission = mission,
+					pendingItemHuntTarget = normalizedTarget,
 				)
 			}
 			return
 		}
-		applyMissionSelection(mission)
+		applyMissionSelection(mission = mission, itemHuntTarget = normalizedTarget)
 	}
 
-	private fun applyMissionSelection(mission: MissionType?) {
+	private fun applyMissionSelection(
+		mission: MissionType?,
+		itemHuntTarget: HuntItem? = null,
+	) {
 		if (mission == MissionType.ITEM_HUNT || mission == MissionType.RANDOM) {
 			itemHuntEnvironment.prepareModel()
 		}
 		_uiState.update { state ->
 			state.copy(
-				alarmData = state.alarmData.copy(mission = mission),
+				alarmData = state.alarmData.copy(
+					mission = mission,
+					itemHuntTarget = itemHuntTarget.forMission(mission),
+				),
 				pendingMission = null,
+				pendingItemHuntTarget = null,
 				isMissionSelectionCompleted = true,
 				areAllPermissionsGranted = PermissionUtils.allRequiredPermissionsGranted(
 					context = context,
@@ -433,7 +447,7 @@ class AlarmPickerViewModel(
 	}
 
 	fun clearPendingMission() {
-		_uiState.update { it.copy(pendingMission = null) }
+		_uiState.update { it.copy(pendingMission = null, pendingItemHuntTarget = null) }
 	}
 
 	private fun computeLockedMissions(isPremium: Boolean, flags: FeatureFlagsData?): Set<MissionType> =
@@ -524,6 +538,7 @@ class AlarmPickerViewModel(
 					val pendingSound = _uiState.value.pendingSound
 					val pendingRingDuration = _uiState.value.pendingRingDuration
 					val pendingMission = _uiState.value.pendingMission
+					val pendingItemHuntTarget = _uiState.value.pendingItemHuntTarget
 
 					if (pendingDay != null) toggleRepeatDay(pendingDay)
 					if (pendingRingDuration != null) applyRingDuration(pendingRingDuration)
@@ -536,7 +551,9 @@ class AlarmPickerViewModel(
 							)
 						}
 					}
-					if (pendingMission != null) applyMissionSelection(pendingMission)
+					if (pendingMission != null) {
+						applyMissionSelection(mission = pendingMission, itemHuntTarget = pendingItemHuntTarget)
+					}
 
 					val hasPendingAction = listOfNotNull(
 						pendingDay,
@@ -552,6 +569,7 @@ class AlarmPickerViewModel(
 								pendingSound = null,
 								pendingRingDuration = null,
 								pendingMission = null,
+								pendingItemHuntTarget = null,
 							)
 						}
 					}
