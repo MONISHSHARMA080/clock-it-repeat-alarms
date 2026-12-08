@@ -65,40 +65,6 @@ class PostHogFeatureFlagLoader {
 		)
 	}
 
-	fun getEngagementConfig(isEnabled: Boolean): EngagementConfig {
-		if (!isEnabled) {
-			return EngagementConfig(
-				enabled = false,
-				inactiveDays = DEFAULT_INACTIVE_DAYS,
-				checkIntervalHours = DEFAULT_CHECK_INTERVAL_HOURS,
-				notificationTimeSlot = OfflineNotificationTimeSlot.Night,
-			)
-		}
-
-		val isPushEnabled = PostHog.isFeatureEnabled(
-			FeatureFlagKeys.PUSH_NOTIFICATION_ENABLED,
-			defaultValue = false,
-		)
-		val inactiveDays = getIntFeatureFlag(FeatureFlagKeys.PUSH_NOTIFICATION_INACTIVE_DAYS, isEnabled)?.toLong()
-			?: DEFAULT_INACTIVE_DAYS
-		val checkIntervalHours = getIntFeatureFlag(FeatureFlagKeys.PUSH_NOTIFICATION_INTERVAL_HOURS, isEnabled)?.toLong()
-			?: DEFAULT_CHECK_INTERVAL_HOURS
-		val slot = getIntFeatureFlag(FeatureFlagKeys.PUSH_NOTIFICATION_TIME_SLOT, isEnabled) ?: SLOT_NIGHT
-
-		val timeSlot = when (slot) {
-			SLOT_MORNING -> OfflineNotificationTimeSlot.Morning
-			SLOT_EVENING -> OfflineNotificationTimeSlot.Evening
-			else -> OfflineNotificationTimeSlot.Night
-		}
-
-		return EngagementConfig(
-			enabled = isPushEnabled,
-			inactiveDays = inactiveDays,
-			checkIntervalHours = checkIntervalHours,
-			notificationTimeSlot = timeSlot,
-		)
-	}
-
 	fun disabledDefaults(): FeatureFlagsData = FeatureFlagsData(
 		inAppReviewEnabled = false,
 		minAlarmsCreated = DISABLED_MIN_ALARMS_CREATED,
@@ -133,11 +99,6 @@ class PostHogFeatureFlagLoader {
 	private companion object {
 		const val EVENT_FEATURE_FLAGS_FAILED = "loading_featureFlags_failed"
 		const val NULL_VALUE = "null"
-		const val DEFAULT_INACTIVE_DAYS = 3L
-		const val DEFAULT_CHECK_INTERVAL_HOURS = 12L
-		const val SLOT_MORNING = 1
-		const val SLOT_EVENING = 2
-		const val SLOT_NIGHT = 3
 		const val DISABLED_MIN_ALARMS_CREATED = 3
 		const val DISABLED_COOLDOWN_DAYS = 7
 		const val DISABLED_MIN_DAYS_SINCE_INSTALL = 3

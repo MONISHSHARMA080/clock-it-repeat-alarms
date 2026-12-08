@@ -26,7 +26,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -47,8 +46,6 @@ fun PushUpMissionScreen(
 	state: AlarmRingingUiState.PushUpMission,
 	modifier: Modifier = Modifier,
 ) {
-	val rawProgress = (state.currentReps.toFloat() / state.targetReps.coerceAtLeast(1)).coerceIn(minimumValue = 0f, maximumValue = 1f)
-	val animatedProgress = animateFloatAsState(rawProgress, MaterialTheme.motionScheme.fastSpatialSpec(), label = "pushUpProgress")
 	val phaseScale = animateFloatAsState(
 		targetValue = if (state.phase == PushUpPhase.DOWN) PUSH_UP_DOWN_SCALE else 1f,
 		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -56,51 +53,34 @@ fun PushUpMissionScreen(
 	)
 	val pulse = remember { Animatable(0f) }
 	PushUpFeedbackEffect(repTick = state.repTick, pulse = pulse)
-
-	val isCompactHeight = isCompactMissionHeight()
-	val remaining = (state.targetReps - state.currentReps).coerceAtLeast(0)
 	val (emblemColor, contentColor) = pushUpEmblemColors(state.phase)
-	val messageColor = if (rawProgress >= COUNTER_TOP_FILL_THRESHOLD) {
-		MaterialTheme.colorScheme.onTertiaryContainer
-	} else {
-		MaterialTheme.colorScheme.onSurfaceVariant
-	}
 
-	MissionScaffold(
-		scrollable = isCompactHeight,
-		verticalArrangement = counterVerticalArrangement(isCompactHeight),
-		backdrop = {
+	CounterMissionLayout(
+		spec = CounterMissionSpec(
+			currentCount = state.currentReps,
+			targetCount = state.targetReps,
+			message = state.message,
+			remainingDescRes = R.plurals.mission_push_up_remaining_desc,
+			filledMessageColor = MaterialTheme.colorScheme.onTertiaryContainer,
+			emblemColor = emblemColor,
+			emblemContentColor = contentColor,
+			emblemShape = MaterialShapes.Cookie4Sided.toShape(),
+		),
+		pulse = { pulse.value },
+		emblemTransform = {
+			val s = phaseScale.value + pulse.value * COUNTER_PULSE_SCALE
+			scaleX = s
+			scaleY = s
+		},
+		backdrop = { progress ->
 			PushUpRisingBackdrop(
-				progress = { animatedProgress.value },
+				progress = progress,
 				fillColor = MaterialTheme.colorScheme.tertiaryContainer,
 				modifier = Modifier.fillMaxSize(),
 			)
 		},
 		modifier = modifier,
 	) {
-		MissionTopBar(
-			currentStep = state.currentReps,
-			totalSteps = state.targetReps,
-			message = state.message,
-			showStepBar = false,
-			messageColor = messageColor,
-		)
-		MissionHeroCounter(
-			remaining = remaining,
-			remainingContentDescription = pluralStringResource(id = R.plurals.mission_push_up_remaining_desc, count = remaining, remaining),
-			style = counterHeroStyle(
-				isCompactHeight = isCompactHeight,
-				emblemColor = emblemColor,
-				contentColor = contentColor,
-				emblemShape = MaterialShapes.Cookie4Sided.toShape(),
-			),
-			pulse = { pulse.value },
-			emblemTransform = {
-				val s = phaseScale.value + pulse.value * COUNTER_PULSE_SCALE
-				scaleX = s
-				scaleY = s
-			},
-		)
 		PushUpPhaseCue(phase = state.phase)
 	}
 }

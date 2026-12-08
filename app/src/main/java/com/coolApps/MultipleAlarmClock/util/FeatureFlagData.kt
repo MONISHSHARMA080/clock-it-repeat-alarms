@@ -26,10 +26,3 @@ data class FeedbackPromptConfig(
 	val startDay: Int = 14,
 	val cooldownDays: Int = 14,
 )
-
-data class EngagementConfig(
-	val enabled: Boolean,
-	val inactiveDays: Long,
-	val checkIntervalHours: Long,
-	val notificationTimeSlot: OfflineNotificationTimeSlot,
-)
