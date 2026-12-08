@@ -9,7 +9,7 @@ enum class AlarmMission(
 	val analyticsName: String,
 	@param:StringRes val titleRes: Int,
 	@param:StringRes val descriptionRes: Int,
-	val missionType: MissionType? = null,
+	val missionType: MissionType,
 ) {
 	RANDOM(
 		id = "random",
@@ -44,18 +44,14 @@ enum class AlarmMission(
 		analyticsName = "Item hunt",
 		titleRes = R.string.mission_item_hunt_title,
 		descriptionRes = R.string.mission_item_hunt_desc,
-	),
-	STEPS(
-		id = "steps",
-		analyticsName = "Steps",
-		titleRes = R.string.mission_steps_title,
-		descriptionRes = R.string.mission_steps_desc,
+		missionType = MissionType.ITEM_HUNT,
 	),
 	PUSH_UPS(
 		id = "push_ups",
 		analyticsName = "Push-ups",
 		titleRes = R.string.mission_push_ups_title,
 		descriptionRes = R.string.mission_push_ups_desc,
+		missionType = MissionType.PUSH_UPS,
 	);
 
 	companion object {
@@ -64,6 +60,8 @@ enum class AlarmMission(
 			MissionType.SHAKE -> SHAKE
 			MissionType.TYPING -> TYPING
 			MissionType.MATH -> MATH
+			MissionType.ITEM_HUNT -> ITEM_HUNT
+			MissionType.PUSH_UPS -> PUSH_UPS
 		}
 	}
 }

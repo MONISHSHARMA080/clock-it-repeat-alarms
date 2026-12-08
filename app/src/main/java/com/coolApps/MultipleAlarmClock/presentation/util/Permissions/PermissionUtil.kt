@@ -28,12 +28,24 @@ object PermissionUtils {
 			true
 		}
 
-	fun allCriticalPermissionsGranted(context: Context): Boolean =
-		isPostNotificationsGranted(context) &&
-			isExactAlarmGranted(context) &&
-			isFullScreenIntentGranted(context)
+	fun isCameraGranted(context: Context): Boolean =
+		ContextCompat.checkSelfPermission(
+			context,
+			Manifest.permission.CAMERA,
+		) == PackageManager.PERMISSION_GRANTED
 
-	fun getRequiredPermissionSteps(context: Context): List<PermissionStep> {
+	fun allRequiredPermissionsGranted(
+		context: Context,
+		includeCamera: Boolean = false,
+	): Boolean = isPostNotificationsGranted(context) &&
+		isExactAlarmGranted(context) &&
+		isFullScreenIntentGranted(context) &&
+		(!includeCamera || isCameraGranted(context))
+
+	fun getRequiredPermissionSteps(
+		context: Context,
+		includeCamera: Boolean = false,
+	): List<PermissionStep> {
 		val missingSteps = mutableListOf<PermissionStep>()
 
 		if (!isPostNotificationsGranted(context)) {
@@ -49,6 +61,11 @@ object PermissionUtils {
 		if (!isFullScreenIntentGranted(context)) {
 			logD("Missing USE_FULL_SCREEN_INTENT permission")
 			missingSteps.add(PermissionStep.FullScreenIntent)
+		}
+
+		if (includeCamera && !isCameraGranted(context)) {
+			logD("Missing CAMERA permission")
+			missingSteps.add(PermissionStep.Camera)
 		}
 
 		return missingSteps

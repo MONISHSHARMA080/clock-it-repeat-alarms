@@ -88,13 +88,12 @@ fun AlarmMission.expressiveBackdropShape(): Shape = when (this) {
 	AlarmMission.TYPING -> MaterialShapes.Clover4Leaf.toShape()
 	AlarmMission.MATH -> MaterialShapes.Cookie6Sided.toShape()
 	AlarmMission.ITEM_HUNT -> MaterialShapes.Flower.toShape()
-	AlarmMission.STEPS -> MaterialShapes.Sunny.toShape()
 	AlarmMission.PUSH_UPS -> MaterialShapes.Cookie4Sided.toShape()
 }
 
 @Composable
 fun AlarmMission.expressiveAccentContainerColor(): Color = when (this) {
-	AlarmMission.RANDOM, AlarmMission.SHAKE, AlarmMission.STEPS -> MaterialTheme.colorScheme.primaryContainer
+	AlarmMission.RANDOM, AlarmMission.SHAKE -> MaterialTheme.colorScheme.primaryContainer
 	AlarmMission.TYPING, AlarmMission.ITEM_HUNT -> MaterialTheme.colorScheme.secondaryContainer
 	AlarmMission.MATH, AlarmMission.PUSH_UPS -> MaterialTheme.colorScheme.tertiaryContainer
 }
@@ -111,7 +110,6 @@ fun MissionIllustration(
 		AlarmMission.TYPING -> TypingMissionIllustration(isSelected = isSelected, modifier = modifier)
 		AlarmMission.MATH -> MathMissionIllustration(isSelected = isSelected, modifier = modifier)
 		AlarmMission.ITEM_HUNT -> ItemHuntMissionIllustration(isSelected = isSelected, modifier = modifier)
-		AlarmMission.STEPS -> StepsMissionIllustration(isSelected = isSelected, modifier = modifier)
 		AlarmMission.PUSH_UPS -> PushUpsMissionIllustration(isSelected = isSelected, modifier = modifier)
 	}
 }
@@ -639,74 +637,6 @@ private fun ItemHuntMissionIllustration(
 				style = Stroke(width = bracketStroke, cap = StrokeCap.Round),
 			)
 		}
-	}
-}
-
-@Composable
-private fun StepsMissionIllustration(
-	isSelected: Boolean,
-	modifier: Modifier = Modifier,
-) {
-	val transition = rememberInfiniteTransition(label = "steps_mission")
-	val stepPhase = transition.animateFloat(
-		initialValue = 0f,
-		targetValue = 2f,
-		animationSpec = infiniteRepeatable(
-			animation = tween(durationMillis = 1400, easing = LinearEasing),
-			repeatMode = RepeatMode.Restart,
-		),
-		label = "steps_phase",
-	)
-
-	val activeColor = MaterialTheme.colorScheme.primary
-	val idleColor = if (isSelected) {
-		MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.28f)
-	} else {
-		MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
-	}
-
-	Canvas(modifier = modifier.fillMaxSize()) {
-		val currentPhase = stepPhase.value
-		val isLeftActive = currentPhase < 1f
-		val pulse = currentPhase % 1f
-		val cx = size.width / 2f
-		val cy = size.height / 2f
-
-		fun drawFootprint(center: Offset, angleDeg: Float, color: Color, showRipple: Boolean) {
-			if (showRipple) {
-				drawCircle(
-					color = activeColor.copy(alpha = (1f - pulse) * 0.35f),
-					radius = 12.dp.toPx() + pulse * 14.dp.toPx(),
-					center = center,
-					style = Stroke(width = 2.dp.toPx()),
-				)
-			}
-			rotate(degrees = angleDeg, pivot = center) {
-				drawOval(
-					color = color,
-					topLeft = Offset(center.x - 8.dp.toPx(), center.y - 14.dp.toPx()),
-					size = Size(16.dp.toPx(), 18.dp.toPx()),
-				)
-				drawOval(
-					color = color,
-					topLeft = Offset(center.x - 6.dp.toPx(), center.y + 7.dp.toPx()),
-					size = Size(12.dp.toPx(), 10.dp.toPx()),
-				)
-			}
-		}
-
-		drawFootprint(
-			center = Offset(cx - 16.dp.toPx(), cy + 6.dp.toPx()),
-			angleDeg = -10f,
-			color = if (isLeftActive) activeColor else idleColor,
-			showRipple = isLeftActive,
-		)
-		drawFootprint(
-			center = Offset(cx + 16.dp.toPx(), cy - 6.dp.toPx()),
-			angleDeg = 10f,
-			color = if (!isLeftActive) activeColor else idleColor,
-			showRipple = !isLeftActive,
-		)
 	}
 }
 

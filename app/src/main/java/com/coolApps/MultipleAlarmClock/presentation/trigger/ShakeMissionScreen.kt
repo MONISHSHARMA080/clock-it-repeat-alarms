@@ -1,76 +1,41 @@
 package com.coolApps.MultipleAlarmClock.presentation.trigger
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.window.core.layout.WindowSizeClass
 import com.coolApps.MultipleAlarmClock.R
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-private val SHAKE_EMBLEM_SIZE = 216.dp
-private val SHAKE_EMBLEM_SIZE_COMPACT = 152.dp
-private val SHAKE_RING_BASE_SIZE = 248.dp
-private val SHAKE_RING_BASE_SIZE_COMPACT = 176.dp
-private val SHAKE_COUNTER_FONT_SIZE = 76.sp
-private val SHAKE_COUNTER_FONT_SIZE_COMPACT = 54.sp
 private val SHAKE_CUE_PADDING_BOTTOM = 16.dp
-private val SHAKE_COMPACT_SPACING = 12.dp
 private const val SHAKE_JOLT_DEGREES = 9f
 private const val SHAKE_PROGRESS_ROTATION = 45f
-private const val SHAKE_PULSE_SCALE = 0.12f
 private const val SHAKE_WAVE_BASE_DP = 10f
 private const val SHAKE_WAVE_JOLT_DP = 14f
 private const val SHAKE_WAVE_MIN_FACTOR = 0.35f
@@ -81,32 +46,6 @@ private const val SHAKE_WAVE_JOLT_PHASE = 1.4f
 private const val SHAKE_WAVE_SAMPLES = 36
 private const val SHAKE_IDLE_CUE_ALPHA = 0.85f
 private const val SHAKE_ACTIVE_CUE_ALPHA = 0.65f
-private const val SHAKE_TOP_WAVE_THRESHOLD = 0.78f
-private const val RING_EXPANSION_FACTOR = 0.22f
-private const val RING_MAX_ALPHA = 0.45f
-private const val RING_MIN_PULSE = 0.01f
-private const val RING_STROKE_DP = 4f
-
-@Immutable
-private data class ShakeCounterSizing(
-	val ringSize: Dp,
-	val emblemSize: Dp,
-	val counterFontSize: TextUnit,
-)
-
-private fun shakeCounterSizing(isCompactHeight: Boolean): ShakeCounterSizing = if (isCompactHeight) {
-	ShakeCounterSizing(
-		ringSize = SHAKE_RING_BASE_SIZE_COMPACT,
-		emblemSize = SHAKE_EMBLEM_SIZE_COMPACT,
-		counterFontSize = SHAKE_COUNTER_FONT_SIZE_COMPACT,
-	)
-} else {
-	ShakeCounterSizing(
-		ringSize = SHAKE_RING_BASE_SIZE,
-		emblemSize = SHAKE_EMBLEM_SIZE,
-		counterFontSize = SHAKE_COUNTER_FONT_SIZE,
-	)
-}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -114,27 +53,15 @@ fun ShakeMissionScreen(
 	state: AlarmRingingUiState.ShakeMission,
 	modifier: Modifier = Modifier,
 ) {
-	val targetShakes = state.targetShakes.coerceAtLeast(1)
-	val rawProgress = (state.currentShakes.toFloat() / targetShakes).coerceIn(minimumValue = 0f, maximumValue = 1f)
-	val animatedProgress = animateFloatAsState(
-		targetValue = rawProgress,
-		animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-		label = "shakeProgress",
-	)
+	val rawProgress = (state.currentShakes.toFloat() / state.targetShakes.coerceAtLeast(1)).coerceIn(minimumValue = 0f, maximumValue = 1f)
+	val animatedProgress = animateFloatAsState(rawProgress, MaterialTheme.motionScheme.fastSpatialSpec(), label = "shakeProgress")
 	val jolt = remember { Animatable(0f) }
 	val pulse = remember { Animatable(0f) }
 	ShakeFeedbackEffect(shakeTick = state.shakeTick, jolt = jolt, pulse = pulse)
 
-	val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
-	val isCompactHeight = !windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+	val isCompactHeight = isCompactMissionHeight()
 	val remaining = (state.targetShakes - state.currentShakes).coerceAtLeast(0)
-	val sizing = shakeCounterSizing(isCompactHeight)
-	val verticalArrangement = if (isCompactHeight) {
-		Arrangement.spacedBy(SHAKE_COMPACT_SPACING, Alignment.CenterVertically)
-	} else {
-		Arrangement.SpaceBetween
-	}
-	val messageColor = if (rawProgress >= SHAKE_TOP_WAVE_THRESHOLD) {
+	val messageColor = if (rawProgress >= COUNTER_TOP_FILL_THRESHOLD) {
 		MaterialTheme.colorScheme.onPrimaryContainer
 	} else {
 		MaterialTheme.colorScheme.onSurfaceVariant
@@ -142,7 +69,7 @@ fun ShakeMissionScreen(
 
 	MissionScaffold(
 		scrollable = isCompactHeight,
-		verticalArrangement = verticalArrangement,
+		verticalArrangement = counterVerticalArrangement(isCompactHeight),
 		backdrop = {
 			ShakeRisingBackdrop(
 				progress = { animatedProgress.value },
@@ -161,12 +88,22 @@ fun ShakeMissionScreen(
 			showStepBar = false,
 			messageColor = messageColor,
 		)
-		ShakeHeroCounter(
+		MissionHeroCounter(
 			remaining = remaining,
-			sizing = sizing,
-			progress = { animatedProgress.value },
-			jolt = { jolt.value },
+			remainingContentDescription = pluralStringResource(id = R.plurals.mission_shake_remaining_desc, count = remaining, remaining),
+			style = counterHeroStyle(
+				isCompactHeight = isCompactHeight,
+				emblemColor = MaterialTheme.colorScheme.primary,
+				contentColor = MaterialTheme.colorScheme.onPrimary,
+				emblemShape = MaterialShapes.SoftBurst.toShape(),
+			),
 			pulse = { pulse.value },
+			emblemTransform = {
+				val s = 1f + pulse.value * COUNTER_PULSE_SCALE
+				scaleX = s
+				scaleY = s
+				rotationZ = animatedProgress.value * SHAKE_PROGRESS_ROTATION + jolt.value * SHAKE_JOLT_DEGREES
+			},
 		)
 		ShakeBottomCue(hasStarted = state.currentShakes > 0)
 	}
@@ -188,8 +125,8 @@ private fun ShakeFeedbackEffect(
 		if (shakeTick > lastHandledTick) {
 			view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 			val direction = if (shakeTick % 2 == 0) 1f else -1f
-			launch { pulseToRest(jolt, direction, spatialSpec) }
-			launch { pulseToRest(pulse, 1f, defaultSpatialSpec) }
+			launch { pulseToRest(animatable = jolt, peak = direction, spec = spatialSpec) }
+			launch { pulseToRest(animatable = pulse, peak = 1f, spec = defaultSpatialSpec) }
 		}
 		lastHandledTick = shakeTick
 	}
@@ -231,90 +168,6 @@ private fun ShakeRisingBackdrop(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ShakeHeroCounter(
-	remaining: Int,
-	sizing: ShakeCounterSizing,
-	progress: () -> Float,
-	jolt: () -> Float,
-	pulse: () -> Float,
-	modifier: Modifier = Modifier,
-) {
-	val remainingDesc = pluralStringResource(id = R.plurals.mission_shake_remaining_desc, count = remaining, remaining)
-	val slideSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
-	val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-
-	Box(
-		modifier = modifier
-			.size(sizing.ringSize)
-			.semantics(mergeDescendants = true) {
-				contentDescription = remainingDesc
-				liveRegion = LiveRegionMode.Polite
-			},
-		contentAlignment = Alignment.Center,
-	) {
-		ShakeRippleRing(emblemSize = sizing.emblemSize, pulse = pulse, modifier = Modifier.fillMaxSize())
-		Box(
-			modifier = Modifier
-				.size(sizing.emblemSize)
-				.graphicsLayer {
-					val scale = 1f + pulse() * SHAKE_PULSE_SCALE
-					scaleX = scale
-					scaleY = scale
-					rotationZ = progress() * SHAKE_PROGRESS_ROTATION + jolt() * SHAKE_JOLT_DEGREES
-				}
-				.background(
-					color = MaterialTheme.colorScheme.primary,
-					shape = MaterialShapes.SoftBurst.toShape(),
-				),
-		)
-		AnimatedContent(
-			targetState = remaining,
-			transitionSpec = {
-				(slideInVertically(animationSpec = slideSpec) { height -> height / 2 } + fadeIn(fadeSpec))
-					.togetherWith(
-						slideOutVertically(animationSpec = slideSpec) { height -> -height / 2 } + fadeOut(fadeSpec),
-					)
-			},
-			label = "shakeRemainingCount",
-		) { count ->
-			Text(
-				text = count.toString(),
-				style = MaterialTheme.typography.displayLarge.copy(
-					fontSize = sizing.counterFontSize,
-					lineHeight = sizing.counterFontSize,
-					fontWeight = FontWeight.Black,
-					fontFeatureSettings = "tnum",
-				),
-				color = MaterialTheme.colorScheme.onPrimary,
-			)
-		}
-	}
-}
-
-@Composable
-private fun ShakeRippleRing(
-	emblemSize: Dp,
-	pulse: () -> Float,
-	modifier: Modifier = Modifier,
-) {
-	val ringColor = MaterialTheme.colorScheme.primary
-	Canvas(modifier = modifier) {
-		val currentPulse = pulse()
-		if (currentPulse > RING_MIN_PULSE) {
-			val expand = 1f - currentPulse
-			val baseRadius = emblemSize.toPx() / 2f
-			val radius = baseRadius + expand * baseRadius * RING_EXPANSION_FACTOR
-			drawCircle(
-				color = ringColor.copy(alpha = currentPulse * RING_MAX_ALPHA),
-				radius = radius,
-				style = Stroke(width = RING_STROKE_DP.dp.toPx()),
-			)
-		}
-	}
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
 private fun ShakeBottomCue(
 	hasStarted: Boolean,
 	modifier: Modifier = Modifier,
@@ -341,17 +194,4 @@ private fun ShakeBottomCue(
 			.padding(bottom = SHAKE_CUE_PADDING_BOTTOM)
 			.graphicsLayer { this.alpha = alpha.value },
 	)
-}
-
-private suspend fun pulseToRest(
-	animatable: Animatable<Float, *>,
-	peak: Float,
-	spec: AnimationSpec<Float>,
-) {
-	try {
-		animatable.snapTo(peak)
-		animatable.animateTo(0f, animationSpec = spec)
-	} finally {
-		withContext(NonCancellable) { animatable.snapTo(0f) }
-	}
 }

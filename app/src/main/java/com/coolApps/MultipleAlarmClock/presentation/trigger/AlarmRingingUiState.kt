@@ -1,5 +1,9 @@
 package com.coolApps.MultipleAlarmClock.presentation.trigger
 
+import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_ITEM_HUNT_RESHUFFLES
+import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
+import com.coolApps.MultipleAlarmClock.domain.mission.PushUpPhase
+
 sealed interface AlarmRingingUiState {
 	data object Loading : AlarmRingingUiState
 	data class NormalRinging(val message: String) : AlarmRingingUiState
@@ -27,6 +31,21 @@ sealed interface AlarmRingingUiState {
 		val input: String = "",
 		val matchedTick: Int = 0,
 		val errorAttemptCount: Int = 0,
+	) : AlarmRingingUiState
+	data class PushUpMission(
+		val message: String,
+		val currentReps: Int,
+		val targetReps: Int,
+		val phase: PushUpPhase = PushUpPhase.PLACE_FLAT,
+		val repTick: Int = 0,
+	) : AlarmRingingUiState
+	data class ItemHuntMission(
+		val message: String,
+		val targetItem: HuntItem,
+		val detectedLabel: String? = null,
+		val matchConfidence: Float = 0f,
+		val reshufflesRemaining: Int = DEFAULT_ITEM_HUNT_RESHUFFLES,
+		val isMatched: Boolean = false,
 	) : AlarmRingingUiState
 	data object Dismissed : AlarmRingingUiState
 }

@@ -13,6 +13,7 @@ import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.data.local.RepeatDays
+import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntEnvironment
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.data.repository.AlarmSoundRepository
@@ -60,6 +61,7 @@ class AlarmPickerViewModel(
 	private val errorHandler: ErrorHandler,
 	private val alarmSoundRepository: AlarmSoundRepository,
 	private val playAlarm: PlayAlarm,
+	private val itemHuntEnvironment: ItemHuntEnvironment,
 	@ApplicationContext private val context: Context,
 	@Assisted private val mode: AlarmEditorMode,
 ) : ViewModel() {
@@ -71,14 +73,19 @@ class AlarmPickerViewModel(
 		fun create(mode: AlarmEditorMode): AlarmPickerViewModel
 	}
 
+	private val initialAlarmData = when (mode) {
+		is AlarmEditorMode.Create -> createDefaultAlarm(mode.preset)
+		is AlarmEditorMode.Edit -> mode.alarm
+	}
+
 	private val _uiState = MutableStateFlow(
 		AlarmPickerUiState(
-			alarmData = when (mode) {
-				is AlarmEditorMode.Create -> createDefaultAlarm(mode.preset)
-				is AlarmEditorMode.Edit -> mode.alarm
-			},
+			alarmData = initialAlarmData,
 			initialAlarm = (mode as? AlarmEditorMode.Edit)?.alarm,
-			areAllPermissionsGranted = PermissionUtils.allCriticalPermissionsGranted(context),
+			areAllPermissionsGranted = PermissionUtils.allRequiredPermissionsGranted(
+				context = context,
+				includeCamera = initialAlarmData.mission == MissionType.ITEM_HUNT,
+			),
 		),
 	)
 	val uiState: StateFlow<AlarmPickerUiState> = _uiState.asStateFlow()
@@ -140,8 +147,9 @@ class AlarmPickerViewModel(
 			captureUiStateAndSendAnalytics(_uiState.value)
 			return
 		}
-		if (!PermissionUtils.allCriticalPermissionsGranted(context)) {
-			val missing = PermissionUtils.getRequiredPermissionSteps(context)
+		val isCameraRequired = alarmToUse.mission == MissionType.ITEM_HUNT
+		if (!PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired)) {
+			val missing = PermissionUtils.getRequiredPermissionSteps(context, includeCamera = isCameraRequired)
 			_uiState.update { it.copy(showPermissionDialog = true, missingSteps = missing) }
 			captureUiStateAndSendAnalytics(_uiState.value)
 			return
@@ -309,8 +317,9 @@ class AlarmPickerViewModel(
 
 	fun checkPermissions(context: Context) {
 		viewModelScope.launch {
-			val liveCheck = PermissionUtils.allCriticalPermissionsGranted(context)
-			_uiState.update { it.copy(areAllPermissionsGranted = liveCheck) }
+			val isCameraRequired = _uiState.value.alarmData.mission == MissionType.ITEM_HUNT
+			val isAllGranted = PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired)
+			_uiState.update { it.copy(areAllPermissionsGranted = isAllGranted) }
 			captureUiStateAndSendAnalytics(_uiState.value)
 		}
 	}
@@ -403,11 +412,22 @@ class AlarmPickerViewModel(
 			}
 			return
 		}
+		applyMissionSelection(mission)
+	}
+
+	private fun applyMissionSelection(mission: MissionType?) {
+		if (mission == MissionType.ITEM_HUNT || mission == MissionType.RANDOM) {
+			itemHuntEnvironment.prepareModel()
+		}
 		_uiState.update { state ->
 			state.copy(
 				alarmData = state.alarmData.copy(mission = mission),
 				pendingMission = null,
 				isMissionSelectionCompleted = true,
+				areAllPermissionsGranted = PermissionUtils.allRequiredPermissionsGranted(
+					context = context,
+					includeCamera = mission == MissionType.ITEM_HUNT,
+				),
 			)
 		}
 	}
@@ -516,14 +536,7 @@ class AlarmPickerViewModel(
 							)
 						}
 					}
-					if (pendingMission != null) {
-						_uiState.update { state ->
-							state.copy(
-								alarmData = state.alarmData.copy(mission = pendingMission),
-								isMissionSelectionCompleted = true,
-							)
-						}
-					}
+					if (pendingMission != null) applyMissionSelection(pendingMission)
 
 					val hasPendingAction = listOfNotNull(
 						pendingDay,
