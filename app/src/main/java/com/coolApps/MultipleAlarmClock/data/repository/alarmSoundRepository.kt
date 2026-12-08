@@ -28,7 +28,9 @@ class AlarmSoundRepository(
 		cursor.use { alarmCursor ->
 			while (alarmCursor.moveToNext()) {
 				val position = alarmCursor.position
-				val title = ringtoneManager.getRingtone(position)?.getTitle(context) ?: "Unknown"
+				val title = alarmCursor.getString(RingtoneManager.TITLE_COLUMN_INDEX)
+					?.takeIf { it.isNotBlank() }
+					?: "Unknown"
 				sounds += AlarmSound(title = title, soundUri = ringtoneManager.getRingtoneUri(position))
 			}
 		}

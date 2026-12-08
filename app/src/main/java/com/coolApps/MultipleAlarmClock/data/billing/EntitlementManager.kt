@@ -16,16 +16,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 @SingleIn(AppScope::class)
 @Inject
 class EntitlementManager {
+	private val attached = AtomicBoolean(false)
 	private val _isPremium = MutableStateFlow(false)
 	val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
-	private val isAttached = AtomicBoolean(false)
 
 	init {
 		attachToPurchases()
 	}
 
 	fun attachToPurchases() {
-		if (!Purchases.isConfigured || !isAttached.compareAndSet(false, true)) return
+		if (!Purchases.isConfigured || !attached.compareAndSet(false, true)) return
 		val purchases = Purchases.sharedInstance
 		purchases.updatedCustomerInfoListener =
 			UpdatedCustomerInfoListener { customerInfo ->
@@ -35,7 +35,7 @@ class EntitlementManager {
 			onSuccess = ::updateFrom,
 			onError = { error ->
 				logD("GooglePlayPaywallManager Error fetching customer info: $error")
-			}
+			},
 		)
 	}
 

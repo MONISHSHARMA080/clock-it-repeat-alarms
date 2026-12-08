@@ -13,7 +13,7 @@ import dev.zacsweers.metro.Inject
 class ErrorHandler(val notificationHandler: NotificationHandler, val analytics: Analytics) {
 
 	fun handleError(error: Result.Failure<AlarmControllerError>) {
-		logD("[ErrorHandling] error=${error.errorClass} internal=${error.errorClass.internalErrorMessage}")
+		logD("[ErrorHandling] error=${error.errorClass}, internalErrorMessage=${error.errorClass.internalErrorMessage}")
 		handleError(
 			displayMessage = error.errorClass.messageToDisplayUser.asString(notificationHandler.context),
 			displayTitle = error.errorClass.titleToDisplayUser.asString(notificationHandler.context),
@@ -34,6 +34,7 @@ class ErrorHandler(val notificationHandler: NotificationHandler, val analytics: 
 			notificationText = displayMessage,
 		)
 		notificationHandler.show(notification)
+
 		analytics.captureEvent(
 			"Error occurred",
 			mapOf(

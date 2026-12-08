@@ -1,6 +1,7 @@
 package com.coolApps.MultipleAlarmClock.data.ads
 
 import android.app.Activity
+import android.os.SystemClock
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
@@ -73,9 +74,7 @@ class AdManager(
 
 	fun preloadSetAlarmInterstitial() {
 		scope.launch(mainDispatcher) {
-			if (!shouldShowInterstitialAds.value || isLoadingInterstitial || hasFreshInterstitial() || !Purchases.isConfigured) {
-				return@launch
-			}
+			if (!canPreloadInterstitial()) return@launch
 			clearCachedInterstitial()
 			isLoadingInterstitial = true
 			try {
@@ -83,7 +82,7 @@ class AdManager(
 				when (val result = Purchases.sharedInstance.adTracker.loadAndTrackInterstitialAd(request, PLACEMENT_SET_ALARM)) {
 					is AdLoadResult.Success -> if (shouldShowInterstitialAds.value) {
 						setAlarmInterstitial = result.ad
-						interstitialLoadedAtMs = System.currentTimeMillis()
+						interstitialLoadedAtMs = SystemClock.elapsedRealtime()
 					}
 					is AdLoadResult.Failure -> {
 						logD("Interstitial ad failed to load: ${result.error.message}")
@@ -106,7 +105,12 @@ class AdManager(
 
 	fun showSetAlarmInterstitial(activity: Activity?, onFinished: () -> Unit) {
 		scope.launch(mainDispatcher) {
-			if (!shouldShowInterstitialAds.value || activity == null || activity.isFinishing || activity.isDestroyed) {
+			if (!shouldShowInterstitialAds.value) {
+				clearCachedInterstitial()
+				onFinished()
+				return@launch
+			}
+			if (activity == null || activity.isFinishing || activity.isDestroyed) {
 				onFinished()
 				return@launch
 			}
@@ -150,14 +154,19 @@ class AdManager(
 						)
 						complete()
 					}
-				}
+				},
 			)
 			ad.show(activity)
 		}
 	}
 
+	private fun canPreloadInterstitial(): Boolean {
+		if (!shouldShowInterstitialAds.value || !Purchases.isConfigured) return false
+		return !isLoadingInterstitial && !hasFreshInterstitial()
+	}
+
 	private fun hasFreshInterstitial(): Boolean =
-		setAlarmInterstitial != null && (System.currentTimeMillis() - interstitialLoadedAtMs) < INTERSTITIAL_EXPIRY_MS
+		setAlarmInterstitial != null && (SystemClock.elapsedRealtime() - interstitialLoadedAtMs) < INTERSTITIAL_EXPIRY_MS
 
 	private fun clearCachedInterstitial() {
 		setAlarmInterstitial = null

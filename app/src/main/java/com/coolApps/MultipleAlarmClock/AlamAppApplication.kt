@@ -30,7 +30,7 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 			Purchases.configure(
 				PurchasesConfiguration.Builder(this, BuildConfig.REVENUECAT_API_KEY)
 					.preferredUILocaleOverride(Locale.getDefault().language)
-					.build()
+					.build(),
 			)
 		}
 		appGraph.entitlementManager.attachToPurchases()

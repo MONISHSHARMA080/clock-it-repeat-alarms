@@ -44,8 +44,8 @@ class EngagementWorker(
 		}
 
 		val lastAlarmEnd = alarmDao.getLastCompletedAlarmTime(now) ?: return Result.success()
-		val eligibleAt = lastAlarmEnd + config.inactiveDays.days.inWholeMilliseconds
 
+		val eligibleAt = lastAlarmEnd + config.inactiveDays.days.inWholeMilliseconds
 		if (now < eligibleAt) {
 			return Result.success()
 		}
