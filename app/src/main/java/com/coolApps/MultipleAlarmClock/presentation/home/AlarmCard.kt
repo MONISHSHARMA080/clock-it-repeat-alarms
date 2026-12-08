@@ -71,7 +71,7 @@ import com.coolApps.MultipleAlarmClock.presentation.AlarmContainerZIndex
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCornerSpatialSpec
 import com.coolApps.MultipleAlarmClock.presentation.AlarmSharedEnterTransition
 import com.coolApps.MultipleAlarmClock.presentation.AlarmSharedExitTransition
-import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.coolApps.MultipleAlarmClock.util.logD
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
