@@ -1,6 +1,5 @@
 package com.coolApps.MultipleAlarmClock.presentation.picker.listAlarmRingtone
 
-import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -64,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,35 +82,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmPickerViewModel
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ListAlarmSoundScreen(
-	vm: AlarmPickerViewModel,
-	selectedUri: Uri?,
-	previewingUri: Uri?,
+	state: AlarmSoundListState,
+	onPreviewSound: (AlarmSound?) -> Unit,
+	onConsumeSelectionComplete: () -> Unit,
 	onBack: () -> Unit,
 	onProceed: (AlarmSound?) -> Unit,
+	modifier: Modifier = Modifier,
 	showTopBar: Boolean = true,
 ) {
 	val view = LocalView.current
-	val listOfAlarms by vm.listOfAlarms.collectAsStateWithLifecycle()
-	val randomPreviewing by vm.previewingRandom.collectAsStateWithLifecycle()
-	val selectedAlarmSound by vm.selectedAlarmSound.collectAsStateWithLifecycle()
-	val uiState by vm.uiState.collectAsStateWithLifecycle()
+	val latestOnConsumeSelectionComplete by rememberUpdatedState(onConsumeSelectionComplete)
+	val latestOnBack by rememberUpdatedState(onBack)
 
-	LaunchedEffect(uiState.soundSelectionCompletedGoBack) {
-		if (uiState.soundSelectionCompletedGoBack) {
-			vm.consumeSoundSelectionCompleted()
-			onBack()
+	LaunchedEffect(state.isSelectionCompleted) {
+		if (state.isSelectionCompleted) {
+			latestOnConsumeSelectionComplete()
+			latestOnBack()
 		}
 	}
 
-	var soundToSelect by remember(selectedUri) { mutableStateOf(selectedAlarmSound) }
+	val selectedUri = state.selectedSound?.soundUri
+	var soundToSelect by remember(selectedUri) { mutableStateOf(state.selectedSound) }
 	var isSoundToSelectRandom by remember(selectedUri) { mutableStateOf(selectedUri == null) }
 
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -118,7 +116,7 @@ fun ListAlarmSoundScreen(
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,
 		contentWindowInsets = if (showTopBar) WindowInsets.safeDrawing else WindowInsets(0),
-		modifier = Modifier
+		modifier = modifier
 			.let { if (showTopBar) it.nestedScroll(scrollBehavior.nestedScrollConnection) else it },
 		topBar = {
 			if (showTopBar) {
@@ -200,7 +198,7 @@ fun ListAlarmSoundScreen(
 					SoundCard(
 						sound = null,
 						selected = isSoundToSelectRandom,
-						isPlaying = randomPreviewing,
+						isPlaying = state.isPreviewingRandom,
 						isStandalone = true,
 						topCorner = 24.dp,
 						bottomCorner = 24.dp,
@@ -208,7 +206,7 @@ fun ListAlarmSoundScreen(
 							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 							isSoundToSelectRandom = true
 							soundToSelect = null
-							vm.previewSound(null)
+							onPreviewSound(null)
 						},
 						imageVector = Icons.Rounded.Shuffle
 					)
@@ -216,11 +214,11 @@ fun ListAlarmSoundScreen(
 				}
 
 				itemsIndexed(
-					items = listOfAlarms,
+					items = state.sounds,
 					key = { _, it -> it.soundUri }
 				) { index, sound ->
 					val isFirst = index == 0
-					val isLast = index == listOfAlarms.lastIndex
+					val isLast = index == state.sounds.lastIndex
 					val baseTopCorner = if (isFirst) 24.dp else 6.dp
 					val baseBottomCorner = if (isLast) 24.dp else 6.dp
 					val isSelected = !isSoundToSelectRandom && soundToSelect?.soundUri == sound.soundUri
@@ -228,7 +226,7 @@ fun ListAlarmSoundScreen(
 					SoundCard(
 						sound = sound,
 						selected = isSelected,
-						isPlaying = previewingUri == sound.soundUri && !randomPreviewing,
+						isPlaying = state.previewingUri == sound.soundUri && !state.isPreviewingRandom,
 						isStandalone = false,
 						topCorner = baseTopCorner,
 						bottomCorner = baseBottomCorner,
@@ -236,7 +234,7 @@ fun ListAlarmSoundScreen(
 							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 							isSoundToSelectRandom = false
 							soundToSelect = sound
-							vm.previewSound(sound)
+							onPreviewSound(sound)
 						}
 					)
 				}
