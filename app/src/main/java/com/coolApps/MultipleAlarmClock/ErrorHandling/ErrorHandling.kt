@@ -1,7 +1,7 @@
 package com.coolApps.MultipleAlarmClock.ErrorHandling
 
 import com.coolApps.MultipleAlarmClock.domain.model.AlarmControllerError
-import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.presentation.util.getDetailedDebugString
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.NotificationChannelType

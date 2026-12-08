@@ -3,7 +3,7 @@ package com.coolApps.MultipleAlarmClock.data.mission
 import android.content.Context
 import android.content.pm.PackageManager
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
-import com.coolApps.MultipleAlarmClock.presentation.logD
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.presentation.util.Permissions.PermissionUtils
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
