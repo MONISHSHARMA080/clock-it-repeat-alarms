@@ -25,7 +25,6 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 
 	override fun onCreate() {
 		super.onCreate()
-		appGraph.notificationHandler.createNotificationChannels()
 		if (!Purchases.isConfigured) {
 			Purchases.logLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.WARN
 			Purchases.configure(
@@ -34,6 +33,8 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 					.build()
 			)
 		}
+		appGraph.entitlementManager.attachToPurchases()
+		appGraph.notificationHandler.createNotificationChannels()
 		appGraph.mobileAdsInitializer.initialize()
 	}
 

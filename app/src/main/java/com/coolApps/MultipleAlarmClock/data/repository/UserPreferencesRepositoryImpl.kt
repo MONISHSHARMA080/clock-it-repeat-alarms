@@ -19,8 +19,6 @@ class UserPreferencesRepositoryImpl(
 	private val dataStore: DataStore<Settings>,
 ) : UserPreferencesRepository {
 
-	override val settingsStream: Flow<Settings> = dataStore.data
-
 	override val firstLaunchStream: Flow<Boolean> = dataStore.data.map { it.isFirstLaunch }
 
 	override suspend fun getSettings(): Settings = dataStore.data.first()

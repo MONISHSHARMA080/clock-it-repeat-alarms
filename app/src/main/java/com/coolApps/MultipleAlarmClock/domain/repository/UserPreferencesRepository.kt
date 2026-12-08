@@ -5,7 +5,6 @@ import com.coolApps.MultipleAlarmClock.data.preferences.Settings
 import kotlinx.coroutines.flow.Flow
 
 interface UserPreferencesRepository {
-	val settingsStream: Flow<Settings>
 	val firstLaunchStream: Flow<Boolean>
 	suspend fun getSettings(): Settings
 	suspend fun assignOnboardingFlowIfUnset(flow: OnboardingFlow): OnboardingFlow
