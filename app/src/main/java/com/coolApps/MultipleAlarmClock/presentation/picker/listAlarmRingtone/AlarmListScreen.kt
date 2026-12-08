@@ -4,15 +4,16 @@ import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -263,27 +264,37 @@ private fun SoundCard(
 	val floatSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 	val colorEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
 
-	val targetTopCorner = when {
-		isPressed -> 16.dp
-		selected -> maxOf(topCorner, 22.dp)
-		else -> topCorner
-	}
-	val targetBottomCorner = when {
-		isPressed -> 16.dp
-		selected -> maxOf(bottomCorner, 22.dp)
-		else -> bottomCorner
-	}
+	val pressedCorner = 16.dp
+	val selectedMinCorner = 22.dp
+	val selectedBadgeCorner = 24.dp
+	val unselectedBadgeCorner = 14.dp
+	val selectedVerticalMargin = 4.dp
 
-	val animatedTopCorner by animateDpAsState(
-		targetValue = targetTopCorner,
-		animationSpec = spatialSpec,
+	val transition = updateTransition(
+		targetState = selected,
+		label = "sound_card_selection"
+	)
+
+	val animatedTopCorner by transition.animateDp(
+		transitionSpec = { spatialSpec },
 		label = "topCorner"
-	)
-	val animatedBottomCorner by animateDpAsState(
-		targetValue = targetBottomCorner,
-		animationSpec = spatialSpec,
+	) { isSelected ->
+		when {
+			isPressed -> pressedCorner
+			isSelected -> maxOf(topCorner, selectedMinCorner)
+			else -> topCorner
+		}
+	}
+	val animatedBottomCorner by transition.animateDp(
+		transitionSpec = { spatialSpec },
 		label = "bottomCorner"
-	)
+	) { isSelected ->
+		when {
+			isPressed -> pressedCorner
+			isSelected -> maxOf(bottomCorner, selectedMinCorner)
+			else -> bottomCorner
+		}
+	}
 
 	val scale by animateFloatAsState(
 		targetValue = if (isPressed) 0.98f else 1f,
@@ -291,56 +302,62 @@ private fun SoundCard(
 		label = "cardScale"
 	)
 
-	val containerColor by animateColorAsState(
-		targetValue = if (selected) {
+	val containerColor by transition.animateColor(
+		transitionSpec = { colorEffectsSpec },
+		label = "containerColor"
+	) { isSelected ->
+		if (isSelected) {
 			MaterialTheme.colorScheme.secondaryContainer
 		} else {
 			MaterialTheme.colorScheme.surfaceContainerLow
-		},
-		animationSpec = colorEffectsSpec,
-		label = "containerColor"
-	)
-	val contentColor by animateColorAsState(
-		targetValue = if (selected) {
+		}
+	}
+	val contentColor by transition.animateColor(
+		transitionSpec = { colorEffectsSpec },
+		label = "contentColor"
+	) { isSelected ->
+		if (isSelected) {
 			MaterialTheme.colorScheme.onSecondaryContainer
 		} else {
 			MaterialTheme.colorScheme.onSurface
-		},
-		animationSpec = colorEffectsSpec,
-		label = "contentColor"
-	)
+		}
+	}
 
-	val badgeCorner by animateDpAsState(
-		targetValue = if (selected) 24.dp else 14.dp,
-		animationSpec = spatialSpec,
+	val badgeCorner by transition.animateDp(
+		transitionSpec = { spatialSpec },
 		label = "badgeCorner"
-	)
+	) { isSelected ->
+		if (isSelected) selectedBadgeCorner else unselectedBadgeCorner
+	}
 
-	val badgeColor by animateColorAsState(
-		targetValue = if (selected) {
+	val badgeColor by transition.animateColor(
+		transitionSpec = { colorEffectsSpec },
+		label = "badgeColor"
+	) { isSelected ->
+		if (isSelected) {
 			MaterialTheme.colorScheme.secondary
 		} else {
 			MaterialTheme.colorScheme.surfaceContainerHighest
-		},
-		animationSpec = colorEffectsSpec,
-		label = "badgeColor"
-	)
+		}
+	}
 
-	val badgeContentColor by animateColorAsState(
-		targetValue = if (selected) {
+	val badgeContentColor by transition.animateColor(
+		transitionSpec = { colorEffectsSpec },
+		label = "badgeContentColor"
+	) { isSelected ->
+		if (isSelected) {
 			MaterialTheme.colorScheme.onSecondary
 		} else {
 			MaterialTheme.colorScheme.onSurfaceVariant
-		},
-		animationSpec = colorEffectsSpec,
-		label = "badgeContentColor"
-	)
+		}
+	}
 
-	val verticalMargin by animateDpAsState(
-		targetValue = if (selected && !isStandalone) 4.dp else 0.dp,
-		animationSpec = spatialSpec,
+	val verticalMargin by transition.animateDp(
+		transitionSpec = { spatialSpec },
 		label = "verticalMargin"
-	)
+	) { isSelected ->
+		if (isSelected && !isStandalone) selectedVerticalMargin else 0.dp
+	}
 
 	Surface(
 		onClick = onClick,
