@@ -226,7 +226,7 @@ internal class MissionSessionRunner(
 				}
 			}
 			ActiveMission.MATH -> {
-				mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS, activeRandom)
+				mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS)
 				uiState.updateIfActive(
 					AlarmRingingUiState.MathMission(activeMessage, currentProblemIndex = 0, mathProblems.size, mathProblems.first().expression),
 				)

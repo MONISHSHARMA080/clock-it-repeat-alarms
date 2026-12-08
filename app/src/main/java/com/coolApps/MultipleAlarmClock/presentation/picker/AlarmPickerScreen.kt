@@ -187,10 +187,10 @@ private fun AlarmPickerScaffold(
 				.padding(screenPadding)
 				.consumeWindowInsets(screenPadding)
 				.padding(horizontal = 14.dp),
+			settingsModifier = bodyChromeModifier,
 			alarmId = displayConfig.alarmId,
 			sharedTransitionScope = activeSharedScope,
 			animatedVisibilityScope = activeVisibilityScope,
-			settingsModifier = bodyChromeModifier,
 			animateScroll = displayConfig.shouldAnimateScroll,
 		)
 	}
@@ -315,10 +315,10 @@ internal fun AlarmEditorBody(
 	selectedSoundTitle: String?,
 	onEvent: (AlarmPickerEvent) -> Unit,
 	modifier: Modifier = Modifier,
+	settingsModifier: Modifier = Modifier,
 	alarmId: Int? = null,
 	sharedTransitionScope: SharedTransitionScope? = null,
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
-	settingsModifier: Modifier = Modifier,
 	animateScroll: Boolean = true,
 ) {
 	Box(

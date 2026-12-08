@@ -334,6 +334,7 @@ dependencies {
 
 	androidTestImplementation(libs.androidx.junit)
 	androidTestImplementation(libs.androidx.junit.ktx)
+	androidTestImplementation(libs.androidx.espresso.core)
 	androidTestImplementation(libs.androidx.ui.test.junit4)
 	androidTestImplementation(libs.androidx.ui.test.junit4.android)
 	androidTestImplementation(libs.androidx.ui.test.android)
