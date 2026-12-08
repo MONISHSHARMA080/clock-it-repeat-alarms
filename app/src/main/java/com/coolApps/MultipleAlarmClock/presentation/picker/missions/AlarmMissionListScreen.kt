@@ -4,14 +4,8 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -23,7 +17,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -36,15 +29,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
@@ -64,16 +54,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalView
@@ -83,13 +73,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
@@ -108,19 +95,8 @@ fun AlarmMissionListScreen(
 	val initialAlarmMission = remember(initialMission) { initialMission?.let(AlarmMission::fromType) }
 
 	var selectedMission by rememberSaveable(initialAlarmMission) { mutableStateOf(initialAlarmMission) }
-	var comingSoonMission by rememberSaveable { mutableStateOf<AlarmMission?>(null) }
 
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-	comingSoonMission?.let { mission ->
-		MissionComingSoonDialog(
-			mission = mission,
-			onDismiss = { comingSoonMission = null },
-			onConfirm = {
-				comingSoonMission = null
-			}
-		)
-	}
 
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,
@@ -168,7 +144,7 @@ fun AlarmMissionListScreen(
 		bottomBar = {
 			MissionSelectBottomBar(
 				selectedMission = selectedMission,
-				isSelectedLocked = selectedMission?.missionType?.let { it in premiumMissions } == true,
+				isSelectedLocked = selectedMission?.missionType in premiumMissions,
 				hasInitialMission = initialMission != null,
 				onConfirmClick = {
 					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -180,8 +156,7 @@ fun AlarmMissionListScreen(
 							"mission_select_clicked",
 							mapOf("mission_id" to mission.id, "mission_name" to mission.analyticsName),
 						)
-						val missionType = mission.missionType
-						if (missionType != null) onConfirmMission(missionType) else comingSoonMission = mission
+						onConfirmMission(mission.missionType)
 					}
 				},
 			)
@@ -229,7 +204,7 @@ fun AlarmMissionListScreen(
 					MissionCard(
 						mission = mission,
 						isSelected = isSelected,
-						isPremiumLocked = mission.missionType != null && mission.missionType in premiumMissions,
+						isPremiumLocked = mission.missionType in premiumMissions,
 						onClick = {
 							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 							selectedMission = if (selectedMission == mission) null else mission
@@ -452,31 +427,13 @@ private fun MissionCard(
 					}
 				}
 
-				androidx.compose.animation.AnimatedVisibility(
-					visible = isSelected,
-					enter = scaleIn(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
-						fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-					exit = scaleOut(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
-						fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+				MissionSelectedBadge(
+					isSelected = isSelected,
+					shape = checkBadgeShape,
 					modifier = Modifier
 						.align(Alignment.TopEnd)
 						.padding(8.dp)
-				) {
-					Surface(
-						color = MaterialTheme.colorScheme.primary,
-						contentColor = MaterialTheme.colorScheme.onPrimary,
-						shape = checkBadgeShape,
-						modifier = Modifier.size(30.dp)
-					) {
-						Box(contentAlignment = Alignment.Center) {
-							Icon(
-								imageVector = Icons.Rounded.Check,
-								contentDescription = null,
-								modifier = Modifier.size(16.dp)
-							)
-						}
-					}
-				}
+				)
 			}
 
 			Spacer(modifier = Modifier.height(12.dp))
@@ -509,138 +466,31 @@ private fun MissionCard(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MissionComingSoonDialog(
-	mission: AlarmMission,
-	onDismiss: () -> Unit,
-	onConfirm: () -> Unit,
-	modifier: Modifier = Modifier
+private fun MissionSelectedBadge(
+	isSelected: Boolean,
+	shape: Shape,
+	modifier: Modifier = Modifier,
 ) {
-	var showDialog by remember { mutableStateOf(false) }
-	LaunchedEffect(Unit) { showDialog = true }
-
-	val heroBackdropShape = mission.expressiveBackdropShape()
-	val heroBackdropColor = mission.expressiveAccentContainerColor()
-	val infiniteTransition = rememberInfiniteTransition(label = "coming_soon_hero_spin")
-	val heroRotation = infiniteTransition.animateFloat(
-		initialValue = 0f,
-		targetValue = 360f,
-		animationSpec = infiniteRepeatable(
-			animation = tween(durationMillis = 16000, easing = LinearEasing),
-			repeatMode = RepeatMode.Restart
-		),
-		label = "coming_soon_rotation"
-	)
-
-	Dialog(
-		onDismissRequest = onDismiss,
-		properties = DialogProperties(
-			dismissOnBackPress = true,
-			dismissOnClickOutside = true,
-			usePlatformDefaultWidth = false,
-			decorFitsSystemWindows = false
-		)
+	AnimatedVisibility(
+		visible = isSelected,
+		enter = scaleIn(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
+			fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+		exit = scaleOut(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
+			fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+		modifier = modifier,
 	) {
-		BoxWithConstraints(
-			modifier = modifier
-				.fillMaxSize()
-				.padding(horizontal = 24.dp, vertical = 24.dp),
-			contentAlignment = Alignment.Center
+		Surface(
+			color = MaterialTheme.colorScheme.primary,
+			contentColor = MaterialTheme.colorScheme.onPrimary,
+			shape = shape,
+			modifier = Modifier.size(30.dp)
 		) {
-			val dialogMaxWidth = if (maxWidth < 600.dp) 420.dp else 460.dp
-
-			AnimatedVisibility(
-				visible = showDialog,
-				enter = scaleIn(
-					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-					initialScale = 0.88f
-				) + fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-			) {
-				Surface(
-					modifier = Modifier
-						.widthIn(max = dialogMaxWidth)
-						.fillMaxWidth()
-						.wrapContentHeight(),
-					shape = RoundedCornerShape(32.dp),
-					color = MaterialTheme.colorScheme.surfaceContainerHigh,
-					tonalElevation = 6.dp
-				) {
-					Column(
-						modifier = Modifier
-							.fillMaxWidth()
-							.padding(24.dp)
-							.verticalScroll(rememberScrollState()),
-						horizontalAlignment = Alignment.CenterHorizontally
-					) {
-						Box(
-							modifier = Modifier.size(124.dp),
-							contentAlignment = Alignment.Center
-						) {
-							Box(
-								modifier = Modifier
-									.fillMaxSize()
-									.graphicsLayer { rotationZ = heroRotation.value }
-									.background(heroBackdropColor, heroBackdropShape)
-							)
-							MissionIllustration(
-								mission = mission,
-								isSelected = true,
-								modifier = Modifier.size(width = 112.dp, height = 96.dp)
-							)
-						}
-
-						Spacer(modifier = Modifier.height(16.dp))
-
-						Surface(
-							shape = CircleShape,
-							color = MaterialTheme.colorScheme.tertiaryContainer,
-							contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-						) {
-							Text(
-								text = stringResource(R.string.mission_coming_soon_badge),
-								style = MaterialTheme.typography.labelMediumEmphasized,
-								modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-							)
-						}
-
-						Spacer(modifier = Modifier.height(12.dp))
-
-						Text(
-							text = stringResource(
-								R.string.mission_coming_soon_title,
-								stringResource(mission.titleRes)
-							),
-							style = MaterialTheme.typography.headlineSmallEmphasized,
-							color = MaterialTheme.colorScheme.onSurface,
-							textAlign = TextAlign.Center
-						)
-
-						Spacer(modifier = Modifier.height(8.dp))
-
-						Text(
-							text = stringResource(R.string.mission_coming_soon_body),
-							style = MaterialTheme.typography.bodyMedium,
-							color = MaterialTheme.colorScheme.onSurfaceVariant,
-							textAlign = TextAlign.Center
-						)
-
-						Spacer(modifier = Modifier.height(24.dp))
-
-						val ctaHeight = ButtonDefaults.MediumContainerHeight
-						Button(
-							onClick = onConfirm,
-							shapes = ButtonDefaults.shapesFor(ctaHeight),
-							contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
-							modifier = Modifier
-								.fillMaxWidth()
-								.height(ctaHeight)
-						) {
-							Text(
-								text = stringResource(R.string.mission_coming_soon_cta),
-								style = MaterialTheme.typography.titleMediumEmphasized
-							)
-						}
-					}
-				}
+			Box(contentAlignment = Alignment.Center) {
+				Icon(
+					imageVector = Icons.Rounded.Check,
+					contentDescription = null,
+					modifier = Modifier.size(16.dp)
+				)
 			}
 		}
 	}

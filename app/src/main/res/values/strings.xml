@@ -78,6 +78,9 @@
     <string name="perm_fsi_title">Display over other apps</string>
     <string name="perm_fsi_rationale">Required to show the alarm clock on your lock screen.</string>
 
+    <string name="perm_camera_title">Camera</string>
+    <string name="perm_camera_rationale">Required for the Item hunt mission. Scanning runs privately on your device.</string>
+
 
     <!-- Feedback Card -->
     <string name="feedback_description">Tell us what you love and what needs work. From design tweaks to feature requests and bug fixes, help us improve the app </string>
@@ -119,15 +122,9 @@
     <string name="mission_math_title">Math</string>
     <string name="mission_math_desc">Solve quick math problems to wake up your brain</string>
     <string name="mission_item_hunt_title">Item hunt</string>
-    <string name="mission_item_hunt_desc">Take a photo of a household item to dismiss</string>
-    <string name="mission_steps_title">Steps</string>
-    <string name="mission_steps_desc">Get out of bed and walk a few steps</string>
+    <string name="mission_item_hunt_desc">Point your camera at a household item to dismiss</string>
     <string name="mission_push_ups_title">Push-ups</string>
-    <string name="mission_push_ups_desc">Do a set of push-ups to turn off the alarm</string>
-    <string name="mission_coming_soon_badge">Coming soon</string>
-    <string name="mission_coming_soon_title">%1$s is coming soon</string>
-    <string name="mission_coming_soon_body">We\'re building wake-up missions to help you get out of bed on time. Thanks for your interest — it\'ll be ready in an upcoming update.</string>
-    <string name="mission_coming_soon_cta">Got it</string>
+    <string name="mission_push_ups_desc">Place phone flat on the floor and do push-ups to stop</string>
 
     <!-- About & Rate App -->
     <string name="about_section_title">About</string>
@@ -267,6 +264,36 @@
         <item>Time to get up</item>
         <item>Good morning world</item>
     </string-array>
+    <string name="mission_push_up_cue_place_flat">Place phone flat on the floor</string>
+    <string name="mission_push_up_cue_lower">Lower your chest toward the screen</string>
+    <string name="mission_push_up_cue_push_up">Now push back up</string>
+    <plurals name="mission_push_up_remaining_desc">
+        <item quantity="one">%1$d push-up remaining</item>
+        <item quantity="other">%1$d push-ups remaining</item>
+    </plurals>
+    <string name="mission_item_hunt_find_prompt">Find a %1$s</string>
+    <string name="mission_item_hunt_scanning">Point camera at the item</string>
+    <string name="mission_item_hunt_spotted">Spotted: %1$s</string>
+    <string name="mission_item_hunt_matched">Found!</string>
+    <string name="mission_item_hunt_reshuffle">Different item (%1$d)</string>
+    <string name="mission_item_hunt_torch_on_desc">Turn flashlight off</string>
+    <string name="mission_item_hunt_torch_off_desc">Turn flashlight on</string>
+    <string name="mission_item_hunt_camera_permission_title">Camera access needed</string>
+    <string name="mission_item_hunt_camera_permission_body">Allow camera access to scan the household item. Processing runs privately on your device.</string>
+    <string name="mission_item_hunt_grant_camera">Allow camera</string>
+    <string name="mission_item_hunt_switch_mission">Switch to another challenge</string>
+    <string name="hunt_item_sink">sink</string>
+    <string name="hunt_item_cup">cup or mug</string>
+    <string name="hunt_item_chair">chair</string>
+    <string name="hunt_item_shoe">shoe</string>
+    <string name="hunt_item_curtain">curtain</string>
+    <string name="hunt_item_desk">desk</string>
+    <string name="hunt_item_couch">couch</string>
+    <string name="hunt_item_kitchen">kitchen counter</string>
+    <string name="hunt_item_shelf">shelf or drawer</string>
+    <string name="hunt_item_plant">plant</string>
+    <string name="hunt_item_bag">bag</string>
+    <string name="hunt_item_computer">computer or TV</string>
 
     <!-- Onboarding V4 -->
     <string name="onboarding_v4_wakeup_title_waking_up">When do you wake up?</string>

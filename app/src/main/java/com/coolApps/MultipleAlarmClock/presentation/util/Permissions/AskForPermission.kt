@@ -88,36 +88,46 @@ fun AlarmPermissionDialog(
 	val initialSteps = remember(missingSteps) {
 		missingSteps.ifEmpty { PermissionUtils.getRequiredPermissionSteps(context) }
 	}
-	var currentMissingSteps by remember {
-		mutableStateOf(PermissionUtils.getRequiredPermissionSteps(context))
+	val isCameraRequired = remember(initialSteps) { PermissionStep.Camera in initialSteps }
+	var currentMissingSteps by remember(isCameraRequired) {
+		mutableStateOf(PermissionUtils.getRequiredPermissionSteps(context, includeCamera = isCameraRequired))
 	}
 
 	val notificationPermState = rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
+	val cameraPermState = rememberPermissionState(Manifest.permission.CAMERA)
 	var isNotificationRequested by rememberSaveable { mutableStateOf(false) }
+	var isCameraRequested by rememberSaveable { mutableStateOf(false) }
 
 	val isNotificationPermanentlyDenied = isNotificationRequested &&
 		!notificationPermState.status.isGranted &&
 		!notificationPermState.status.shouldShowRationale
+	val isCameraPermanentlyDenied = isCameraRequested &&
+		!cameraPermState.status.isGranted &&
+		!cameraPermState.status.shouldShowRationale
 
-	var areAllCriticalGranted by remember {
-		mutableStateOf(PermissionUtils.allCriticalPermissionsGranted(context))
+	var areAllCriticalGranted by remember(isCameraRequired) {
+		mutableStateOf(PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired))
 	}
 
-	DisposableEffect(lifecycleOwner) {
+	fun refreshPermissionState() {
+		currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context, includeCamera = isCameraRequired)
+		areAllCriticalGranted = PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired)
+	}
+
+	DisposableEffect(lifecycleOwner, isCameraRequired) {
 		val observer = LifecycleEventObserver { _, event ->
-			if (event == Lifecycle.Event.ON_RESUME) {
-				currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context)
-				areAllCriticalGranted = PermissionUtils.allCriticalPermissionsGranted(context)
-			}
+			if (event == Lifecycle.Event.ON_RESUME) refreshPermissionState()
 		}
 		lifecycleOwner.lifecycle.addObserver(observer)
 		onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
 	}
 
-	LaunchedEffect(notificationPermState.status.isGranted) {
-		if (notificationPermState.status.isGranted) {
-			currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context)
-			areAllCriticalGranted = PermissionUtils.allCriticalPermissionsGranted(context)
+	LaunchedEffect(
+		key1 = notificationPermState.status.isGranted,
+		key2 = cameraPermState.status.isGranted,
+	) {
+		if (notificationPermState.status.isGranted || cameraPermState.status.isGranted) {
+			refreshPermissionState()
 		}
 	}
 
@@ -209,31 +219,55 @@ fun AlarmPermissionDialog(
 				initialSteps.forEachIndexed { index, step ->
 					val isGranted = when (step) {
 						PermissionStep.PostNotification -> notificationPermState.status.isGranted || step !in currentMissingSteps
+						PermissionStep.Camera -> cameraPermState.status.isGranted || step !in currentMissingSteps
 						PermissionStep.ExactAlarm,
 						PermissionStep.FullScreenIntent -> step !in currentMissingSteps
+					}
+					val isPermanentlyDenied = when (step) {
+						PermissionStep.PostNotification -> isNotificationPermanentlyDenied
+						PermissionStep.Camera -> isCameraPermanentlyDenied
+						PermissionStep.ExactAlarm,
+						PermissionStep.FullScreenIntent -> false
 					}
 					val topCorner = if (index == 0) 20.dp else 8.dp
 					val bottomCorner = if (index == initialSteps.lastIndex) 20.dp else 8.dp
 
+					fun handleRuntimePermissionClick(
+						isGrantedNow: Boolean,
+						isDeniedPermanently: Boolean,
+						launchRequest: () -> Unit,
+					) {
+						when {
+							isGrantedNow -> refreshPermissionState()
+							isDeniedPermanently -> openPermissionSettings(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+							else -> launchRequest()
+						}
+					}
+
 					PermissionStepRow(
 						step = step,
 						isGranted = isGranted,
-						isPermanentlyDenied = step == PermissionStep.PostNotification && isNotificationPermanentlyDenied,
+						isPermanentlyDenied = isPermanentlyDenied,
 						topCorner = topCorner,
 						bottomCorner = bottomCorner,
 						onAction = {
 							when (step) {
-								PermissionStep.PostNotification -> {
-									if (notificationPermState.status.isGranted) {
-										currentMissingSteps = PermissionUtils.getRequiredPermissionSteps(context)
-										areAllCriticalGranted = PermissionUtils.allCriticalPermissionsGranted(context)
-									} else if (isNotificationPermanentlyDenied) {
-										openPermissionSettings(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-									} else {
+								PermissionStep.PostNotification -> handleRuntimePermissionClick(
+									isGrantedNow = notificationPermState.status.isGranted,
+									isDeniedPermanently = isNotificationPermanentlyDenied,
+									launchRequest = {
 										notificationPermState.launchPermissionRequest()
 										isNotificationRequested = true
-									}
-								}
+									},
+								)
+								PermissionStep.Camera -> handleRuntimePermissionClick(
+									isGrantedNow = cameraPermState.status.isGranted,
+									isDeniedPermanently = isCameraPermanentlyDenied,
+									launchRequest = {
+										cameraPermState.launchPermissionRequest()
+										isCameraRequested = true
+									},
+								)
 								PermissionStep.ExactAlarm,
 								PermissionStep.FullScreenIntent -> {
 									step.action?.let { openPermissionSettings(context, it) }
@@ -269,7 +303,7 @@ fun AlarmPermissionDialog(
 	)
 }
 
-private fun openPermissionSettings(context: Context, primaryAction: String) {
+internal fun openPermissionSettings(context: Context, primaryAction: String) {
 	val packageUri = Uri.fromParts("package", context.packageName, null)
 	val candidates = listOf(
 		Intent(primaryAction).apply { data = packageUri },

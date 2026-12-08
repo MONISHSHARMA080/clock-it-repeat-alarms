@@ -35,4 +35,10 @@ sealed class PermissionStep(
 		},
 	)
 
+	data object Camera : PermissionStep(
+		id = "camera",
+		titleRes = R.string.perm_camera_title,
+		rationaleRes = R.string.perm_camera_rationale,
+	)
+
 }

@@ -1,7 +1,9 @@
 package com.coolApps.MultipleAlarmClock.presentation.trigger
 
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
+import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntEnvironment
 import com.coolApps.MultipleAlarmClock.data.mission.TypingPhraseProvider
+import com.coolApps.MultipleAlarmClock.data.sensor.PushUpSensorSource
 import com.coolApps.MultipleAlarmClock.data.sensor.ShakeSensorSource
 import com.coolApps.MultipleAlarmClock.domain.mission.AccelSample
 import com.coolApps.MultipleAlarmClock.domain.mission.ActiveMission
@@ -37,6 +39,28 @@ import kotlin.random.Random
 class AlarmRingingViewModelTest {
 
 	private val testDispatcher = StandardTestDispatcher()
+
+	private val unavailableItemHunt = object : ItemHuntEnvironment {
+		override fun isCameraHardwareAvailable(): Boolean = false
+		override fun isCameraPermissionGranted(): Boolean = false
+		override fun prepareModel() = Unit
+	}
+
+	private fun createViewModel(
+		repo: AlarmRepository,
+		shakeSensorSource: ShakeSensorSource = ShakeSensorSource { null },
+		pushUpSensorSource: PushUpSensorSource = PushUpSensorSource { null },
+		typingPhraseProvider: TypingPhraseProvider = TypingPhraseProvider { emptyList() },
+		itemHuntEnvironment: ItemHuntEnvironment = unavailableItemHunt,
+		sessionManager: AlarmSessionManager = AlarmSessionManager(),
+	) = AlarmRingingViewModel(
+		alarmRepository = repo,
+		shakeSensorSource = shakeSensorSource,
+		pushUpSensorSource = pushUpSensorSource,
+		typingPhraseProvider = typingPhraseProvider,
+		itemHuntEnvironment = itemHuntEnvironment,
+		alarmSessionManager = sessionManager,
+	)
 
 	@Before
 	fun setUp() {
@@ -130,11 +154,9 @@ class AlarmRingingViewModelTest {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.SHAKE)
 		}
 		val samples = MutableSharedFlow<AccelSample>()
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { samples },
-			TypingPhraseProvider { emptyList() },
-			AlarmSessionManager(),
+		val viewModel = createViewModel(
+			repo = repo,
+			shakeSensorSource = ShakeSensorSource { samples },
 		)
 
 		viewModel.loadAlarm(alarmId = 7, triggerTime = 1_700_000_000_000L, fallbackMessage = "")
@@ -174,21 +196,14 @@ class AlarmRingingViewModelTest {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.SHAKE)
 		}
-		val unavailableVm = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { null },
-			TypingPhraseProvider { emptyList() },
-			AlarmSessionManager(),
-		)
+		val unavailableVm = createViewModel(repo = repo)
 		unavailableVm.loadAlarm(7, 1000L, "Fallback")
 		runCurrent()
 		assertThat(unavailableVm.uiState.value).isEqualTo(AlarmRingingUiState.NormalRinging("Wake up"))
 
-		val earlyCloseVm = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { emptyFlow() },
-			TypingPhraseProvider { emptyList() },
-			AlarmSessionManager(),
+		val earlyCloseVm = createViewModel(
+			repo = repo,
+			shakeSensorSource = ShakeSensorSource { emptyFlow() },
 		)
 		earlyCloseVm.loadAlarm(7, 2000L, "Fallback")
 		runCurrent()
@@ -201,12 +216,7 @@ class AlarmRingingViewModelTest {
 			coEvery { getAlarmById(99) } returns null
 		}
 		val sessionManager = AlarmSessionManager()
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { null },
-			TypingPhraseProvider { emptyList() },
-			sessionManager,
-		)
+		val viewModel = createViewModel(repo = repo, sessionManager = sessionManager)
 		val intentData = sampleIntentData(alarmId = 99, triggerTime = 1000L, message = "Fallback msg")
 		sessionManager.enqueue(intentData, startedElapsedRealtimeMs = 0L, ringDurationMinutes = 1)
 		runCurrent()
@@ -223,11 +233,9 @@ class AlarmRingingViewModelTest {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.TYPING)
 		}
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { null },
-			TypingPhraseProvider { listOf("Rise and shine") },
-			AlarmSessionManager(),
+		val viewModel = createViewModel(
+			repo = repo,
+			typingPhraseProvider = TypingPhraseProvider { listOf("Rise and shine") },
 		)
 
 		viewModel.loadAlarm(7, 1000L, "")
@@ -251,12 +259,7 @@ class AlarmRingingViewModelTest {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.TYPING, message = "Morning")
 		}
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { null },
-			TypingPhraseProvider { emptyList() },
-			AlarmSessionManager(),
-		)
+		val viewModel = createViewModel(repo = repo)
 
 		viewModel.loadAlarm(7, 1000L, "")
 		runCurrent()
@@ -269,12 +272,7 @@ class AlarmRingingViewModelTest {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.MATH, ringDurationInMin = 2)
 		}
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { null },
-			TypingPhraseProvider { emptyList() },
-			AlarmSessionManager(),
-		)
+		val viewModel = createViewModel(repo = repo)
 
 		viewModel.loadAlarm(7, 1000L, "")
 		runCurrent()
@@ -315,11 +313,10 @@ class AlarmRingingViewModelTest {
 			coEvery { getAlarmById(3) } returns sampleAlarm(id = 3, mission = MissionType.TYPING)
 		}
 		val samples = MutableSharedFlow<AccelSample>()
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { samples },
-			TypingPhraseProvider { listOf("Rise and shine") },
-			AlarmSessionManager(),
+		val viewModel = createViewModel(
+			repo = repo,
+			shakeSensorSource = ShakeSensorSource { samples },
+			typingPhraseProvider = TypingPhraseProvider { listOf("Rise and shine") },
 		)
 
 		viewModel.loadAlarm(1, 1000L, "")
@@ -346,11 +343,10 @@ class AlarmRingingViewModelTest {
 		}
 		val samples = MutableSharedFlow<AccelSample>()
 		val sessionManager = AlarmSessionManager()
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { samples },
-			TypingPhraseProvider { emptyList() },
-			sessionManager,
+		val viewModel = createViewModel(
+			repo = repo,
+			shakeSensorSource = ShakeSensorSource { samples },
+			sessionManager = sessionManager,
 		)
 
 		val alarmA = sampleIntentData(alarmId = 1, triggerTime = 1000L, message = "First", hasMission = true)
@@ -386,11 +382,9 @@ class AlarmRingingViewModelTest {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.RANDOM)
 		}
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { null },
-			TypingPhraseProvider { listOf("Rise and shine") },
-			AlarmSessionManager(),
+		val viewModel = createViewModel(
+			repo = repo,
+			typingPhraseProvider = TypingPhraseProvider { listOf("Rise and shine") },
 		)
 		viewModel.missionRandom = object : Random() {
 			private val values = intArrayOf(0, 1)
@@ -417,11 +411,10 @@ class AlarmRingingViewModelTest {
 		val repo: AlarmRepository = mockk {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.RANDOM)
 		}
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { emptyFlow() },
-			TypingPhraseProvider { listOf("Rise and shine") },
-			AlarmSessionManager(),
+		val viewModel = createViewModel(
+			repo = repo,
+			shakeSensorSource = ShakeSensorSource { emptyFlow() },
+			typingPhraseProvider = TypingPhraseProvider { listOf("Rise and shine") },
 		)
 		viewModel.missionRandom = object : Random() {
 			private val values = intArrayOf(0, 0)
@@ -444,11 +437,10 @@ class AlarmRingingViewModelTest {
 			coEvery { getAlarmById(7) } returns sampleAlarm(id = 7, mission = MissionType.RANDOM)
 		}
 		val samples = MutableSharedFlow<AccelSample>()
-		val viewModel = AlarmRingingViewModel(
-			repo,
-			ShakeSensorSource { samples },
-			TypingPhraseProvider { listOf("Rise and shine") },
-			AlarmSessionManager(),
+		val viewModel = createViewModel(
+			repo = repo,
+			shakeSensorSource = ShakeSensorSource { samples },
+			typingPhraseProvider = TypingPhraseProvider { listOf("Rise and shine") },
 		)
 		viewModel.missionRandom = object : Random() {
 			private val picks = intArrayOf(0, 1, 2)
@@ -474,7 +466,7 @@ class AlarmRingingViewModelTest {
 	fun resolveForRing_resolvesToActiveMissionAndRespectsExclusions() {
 		repeat(25) { seed ->
 			val resolved = MissionType.RANDOM.resolveForRing(Random(seed), exclude = setOf(ActiveMission.SHAKE))
-			assertThat(resolved).isIn(listOf(ActiveMission.MATH, ActiveMission.TYPING))
+			assertThat(resolved).isIn(ActiveMission.entries - ActiveMission.SHAKE)
 		}
 		assertThat(MissionType.SHAKE.resolveForRing(Random(0), exclude = setOf(ActiveMission.SHAKE)))
 			.isEqualTo(ActiveMission.SHAKE)

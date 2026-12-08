@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.coolApps.MultipleAlarmClock.ErrorHandling.ErrorHandler
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
+import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntEnvironment
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
 import com.coolApps.MultipleAlarmClock.data.repository.AlarmSoundRepository
@@ -88,6 +89,7 @@ class AlarmPickerViewModelFlagsTest {
 			every { getAlarmSoundsStream() } returns flowOf(emptyList())
 		}
 		val playAlarm: PlayAlarm = mockk(relaxed = true)
+		val itemHuntEnvironment: ItemHuntEnvironment = mockk(relaxed = true)
 		val viewModel = AlarmPickerViewModel(
 			analytics = analytics,
 			startAlarmSeries = startAlarmSeries,
@@ -97,6 +99,7 @@ class AlarmPickerViewModelFlagsTest {
 			errorHandler = mockk(),
 			alarmSoundRepository = alarmSoundRepository,
 			playAlarm = playAlarm,
+			itemHuntEnvironment = itemHuntEnvironment,
 			context = context,
 			mode = AlarmEditorMode.Create(),
 		)
@@ -251,7 +254,7 @@ class AlarmPickerViewModelFlagsTest {
 		val harness = createViewModel(missionPaywallTier = MissionPaywallTier.RANDOM_AND_SHAKE_FREE)
 
 		assertThat(harness.viewModel.lockedMissions.value)
-			.containsExactly(MissionType.MATH, MissionType.TYPING)
+			.containsExactly(MissionType.MATH, MissionType.TYPING, MissionType.ITEM_HUNT, MissionType.PUSH_UPS)
 
 		harness.viewModel.onMissionSelected(MissionType.RANDOM)
 		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.RANDOM)
