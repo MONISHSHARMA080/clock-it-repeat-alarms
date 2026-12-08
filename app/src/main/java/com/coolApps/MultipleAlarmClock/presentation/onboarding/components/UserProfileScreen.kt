@@ -40,13 +40,8 @@ import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -75,18 +70,10 @@ private val ProfileOptions = listOf(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UserProfileScreen(
+	selectedProfile: String?,
 	onProfileSelected: (String?) -> Unit,
 	modifier: Modifier = Modifier,
-	initialSelectedProfile: String? = null,
 ) {
-	val latestOnProfileSelected by rememberUpdatedState(onProfileSelected)
-
-	var selectedProfile by rememberSaveable { mutableStateOf(initialSelectedProfile) }
-
-	LaunchedEffect(selectedProfile) {
-		latestOnProfileSelected(selectedProfile)
-	}
-
 	LazyVerticalGrid(
 		columns = GridCells.Adaptive(minSize = 340.dp),
 		modifier = modifier.fillMaxSize(),
@@ -152,7 +139,7 @@ fun UserProfileScreen(
 				iconTint = iconTint,
 				iconBorder = iconBorder,
 			) {
-				selectedProfile = if (isSelected) null else analyticsString
+				onProfileSelected(if (isSelected) null else analyticsString)
 			}
 		}
 	}
