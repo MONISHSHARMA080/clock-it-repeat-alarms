@@ -106,6 +106,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
+import com.coolApps.MultipleAlarmClock.domain.mission.forMission
+import com.coolApps.MultipleAlarmClock.presentation.mission.displayLabel
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.AlarmMission
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -241,10 +243,21 @@ fun SettingsCard(
 					?.let(AlarmMission::fromType)
 					?.titleRes
 					?: R.string.alarm_picker_missions_none
+				val missionLabel = stringResource(selectedMissionRes)
+				val itemHuntTarget = uiState.alarmData.itemHuntTarget.forMission(uiState.alarmData.mission)
+				val missionValue = if (itemHuntTarget != null) {
+					stringResource(
+						R.string.alarm_picker_mission_with_target,
+						missionLabel,
+						itemHuntTarget.displayLabel(),
+					)
+				} else {
+					missionLabel
+				}
 				SettingRow(
 					icon = Icons.Rounded.Flag,
 					title = stringResource(R.string.alarm_picker_missions),
-					value = stringResource(selectedMissionRes),
+					value = missionValue,
 					onClick = { onEvent(AlarmPickerEvent.NavigateToMissionList) },
 				)
 			}

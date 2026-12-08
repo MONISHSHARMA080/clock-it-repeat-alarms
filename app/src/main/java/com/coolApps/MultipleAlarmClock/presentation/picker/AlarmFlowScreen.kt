@@ -33,6 +33,7 @@ import com.coolApps.MultipleAlarmClock.presentation.navigation.AlarmFlowRoute
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavTransitions
 import com.coolApps.MultipleAlarmClock.presentation.picker.listAlarmRingtone.ListAlarmSoundScreen
 import com.coolApps.MultipleAlarmClock.presentation.picker.missions.AlarmMissionListScreen
+import com.coolApps.MultipleAlarmClock.presentation.picker.missions.MissionPickerConfig
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 
 private const val ONBOARDING_SLIDE_IN_MS = 320
@@ -98,7 +99,17 @@ fun AlarmFlowScreen(
 				val lockedMissions by viewModel.lockedMissions.collectAsStateWithLifecycle()
 				MissionPaywallEffect(pickerState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
 				MissionCompletionEffect(isSelectionCompleted = pickerState.isMissionSelectionCompleted, onBack = popFlow, onConsumeComplete = viewModel::consumeMissionSelectionCompleted, onClearPending = viewModel::clearPendingMission)
-				AlarmMissionListScreen(onBack = popFlow, onTrackEvent = viewModel::captureEvent, initialMission = pickerState.alarmData.mission, onConfirmMission = viewModel::onMissionSelected, showTopBar = config.shouldShowTopBar, premiumMissions = lockedMissions)
+				AlarmMissionListScreen(
+					onBack = popFlow,
+					onTrackEvent = viewModel::captureEvent,
+					config = MissionPickerConfig(
+						initialMission = pickerState.alarmData.mission,
+						initialItemHuntTarget = pickerState.alarmData.itemHuntTarget,
+						shouldShowTopBar = config.shouldShowTopBar,
+						premiumMissions = lockedMissions,
+					),
+					onConfirmMission = viewModel::onMissionSelected,
+				)
 			}
 		},
 	)

@@ -5,6 +5,7 @@ import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.util.UiText
 import kotlinx.serialization.Serializable
@@ -29,6 +30,7 @@ data class AlarmData(
 	@ColumnInfo(name = "alarm_volume", defaultValue = "NULL") val alarmVolume: Float? = null,
 	@ColumnInfo(name = "ring_duration_in_min", defaultValue = "2") val ringDurationInMin: Long = 2,
 	@ColumnInfo(name = "mission", defaultValue = "NULL") val mission: MissionType? = null,
+	@ColumnInfo(name = "item_hunt_target", defaultValue = "NULL") val itemHuntTarget: HuntItem? = null,
 ) {
 	/**
 	 * SQLite on API 33 cannot drop columns, so the retired max-volume column stays mapped for
@@ -38,7 +40,8 @@ data class AlarmData(
 	var legacyForceLoudVolume: Boolean = false
 
 	override fun toString(): String {
-		return "AlarmData: startTime:${getDateTimeFormatted(startTime)}, endTime:${getDateTimeFormatted(endTime)}, message:$message freqGottenAfterCallback:$frequencyInMin ringDurationInMin:$ringDurationInMin alarmSoundUri:$sound repeatDays:$repeatDays, id:$id, isREadyToUse:$isReadyToUse, alarmVolume:$alarmVolume, mission:${mission ?: "none"}"
+		val targetSuffix = if (mission == MissionType.ITEM_HUNT) ", itemHuntTarget:${itemHuntTarget ?: "random"}" else ""
+		return "AlarmData: startTime:${getDateTimeFormatted(startTime)}, endTime:${getDateTimeFormatted(endTime)}, message:$message freqGottenAfterCallback:$frequencyInMin ringDurationInMin:$ringDurationInMin alarmSoundUri:$sound repeatDays:$repeatDays, id:$id, isREadyToUse:$isReadyToUse, alarmVolume:$alarmVolume, mission:${mission ?: "none"}$targetSuffix"
 	}
 
 	@Suppress("DataClassContainsFunctions")

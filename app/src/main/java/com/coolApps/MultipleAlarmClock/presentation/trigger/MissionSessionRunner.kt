@@ -16,6 +16,7 @@ import com.coolApps.MultipleAlarmClock.domain.mission.MathProblem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.domain.mission.PushUpDetector
 import com.coolApps.MultipleAlarmClock.domain.mission.ShakeDetector
+import com.coolApps.MultipleAlarmClock.domain.mission.forMission
 import com.coolApps.MultipleAlarmClock.domain.mission.generateMathProblems
 import com.coolApps.MultipleAlarmClock.domain.mission.isTypingMatch
 import com.coolApps.MultipleAlarmClock.domain.mission.resolveForRing
@@ -48,17 +49,20 @@ internal class MissionSessionRunner(
 	private var mathProblems: List<MathProblem> = emptyList()
 	private var typingPhrases: List<String> = emptyList()
 	private var itemHuntMatcher: ItemHuntMatcher? = null
+	private var activeItemHuntTarget: HuntItem? = null
 	private val seenHuntItems: MutableSet<HuntItem> = mutableSetOf()
 
 	fun start(
 		mission: MissionType,
 		message: String,
 		random: Random,
+		itemHuntTarget: HuntItem? = null,
 	) {
 		cancel()
 		activeRandom = random
 		isRandomMode = mission == MissionType.RANDOM
 		activeMessage = message
+		activeItemHuntTarget = itemHuntTarget.forMission(mission)
 		unavailableMissions.clear()
 		val isItemHuntReady = itemHuntEnvironment.isCameraHardwareAvailable() &&
 			itemHuntEnvironment.isCameraPermissionGranted()
@@ -72,6 +76,7 @@ internal class MissionSessionRunner(
 		activeMissionJob?.cancel()
 		activeMissionJob = null
 		itemHuntMatcher = null
+		activeItemHuntTarget = null
 		seenHuntItems.clear()
 	}
 
@@ -214,14 +219,12 @@ internal class MissionSessionRunner(
 					handleUnavailableMission(ActiveMission.ITEM_HUNT, fallbackWhenDirect = ActiveMission.MATH)
 				} else {
 					seenHuntItems.clear()
-					val target = HuntItem.pickRandom(random = activeRandom).also(seenHuntItems::add)
+					val pinnedTarget = activeItemHuntTarget
+					val target = (pinnedTarget ?: HuntItem.pickRandom(random = activeRandom)).also(seenHuntItems::add)
+					val reshuffles = if (pinnedTarget != null) 0 else DEFAULT_ITEM_HUNT_RESHUFFLES
 					itemHuntMatcher = ItemHuntMatcher(target)
 					uiState.updateIfActive(
-						AlarmRingingUiState.ItemHuntMission(
-							message = activeMessage,
-							targetItem = target,
-							reshufflesRemaining = DEFAULT_ITEM_HUNT_RESHUFFLES,
-						),
+						AlarmRingingUiState.ItemHuntMission(activeMessage, target, reshufflesRemaining = reshuffles),
 					)
 				}
 			}

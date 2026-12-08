@@ -109,7 +109,12 @@ class AlarmRingingViewModel(
 					if (state is AlarmRingingUiState.Dismissed) state else AlarmRingingUiState.NormalRinging(message)
 				}
 			} else {
-				missionRunner.start(mission = mission, message = message, random = missionRandom)
+				missionRunner.start(
+					mission = mission,
+					message = message,
+					random = missionRandom,
+					itemHuntTarget = alarm.itemHuntTarget,
+				)
 			}
 		}
 	}
