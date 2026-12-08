@@ -15,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.window.core.layout.WindowSizeClass
 import com.coolApps.MultipleAlarmClock.R
 
 private val PHRASE_CARD_PADDING_H = 20.dp
@@ -128,8 +126,7 @@ private fun TypingMissionBody(
 	onInputChange: (String) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
-	val isCompactHeight = !windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+	val isCompactHeight = isCompactMissionHeight()
 	var isFocused by remember { mutableStateOf(false) }
 	val hintAlpha = animateFloatAsState(
 		targetValue = if (isFocused) 0f else 1f,

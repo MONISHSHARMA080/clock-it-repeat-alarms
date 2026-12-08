@@ -4,9 +4,7 @@ import android.content.Context
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.CameraUnavailableException
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.InitializationException
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -26,14 +24,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntFrameAnalyzer
 import com.coolApps.MultipleAlarmClock.domain.mission.DetectedLabel
 import com.coolApps.MultipleAlarmClock.presentation.logD
+import androidx.camera.core.CameraUnavailableException
+import androidx.camera.core.InitializationException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.awaitCancellation
 import java.util.concurrent.ExecutionException
+import kotlinx.coroutines.awaitCancellation
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -95,8 +96,12 @@ private suspend fun runCameraSession(
 	onLabels: (List<DetectedLabel>) -> Unit,
 	onFailed: () -> Unit,
 ) {
+	val mainExecutor = ContextCompat.getMainExecutor(context)
 	val analysisExecutor = Executors.newSingleThreadExecutor()
-	val analyzer = ItemHuntFrameAnalyzer(onLabelsDetected = onLabels, onLabelerFailure = onFailed)
+	val analyzer = ItemHuntFrameAnalyzer(
+		onLabelsDetected = { labels -> mainExecutor.execute { onLabels(labels) } },
+		onLabelerFailure = { mainExecutor.execute { onFailed() } },
+	)
 	var provider: ProcessCameraProvider? = null
 	try {
 		val cameraProvider = ProcessCameraProvider.awaitInstance(context)
