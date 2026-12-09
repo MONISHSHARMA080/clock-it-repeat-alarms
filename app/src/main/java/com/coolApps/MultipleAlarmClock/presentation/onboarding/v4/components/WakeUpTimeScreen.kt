@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberTimePickerState
@@ -159,6 +160,9 @@ private fun InlineTimePickerCard(
 			TimePicker(
 				state = state,
 				layoutType = layoutType,
+				colors = TimePickerDefaults.colors(
+					periodSelectorContainerColor = colorScheme.surfaceContainerHighest,
+				),
 			)
 		}
 	}
