@@ -45,6 +45,11 @@ sealed interface Screen : NavKey {
 	}
 
 	@Serializable
+	data object NotificationSettings : Screen {
+		override val screenName = "NotificationSettingsScreen"
+	}
+
+	@Serializable
 	data object CustomerCenter : Screen {
 		override val screenName = "CustomerCenter"
 	}

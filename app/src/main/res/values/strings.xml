@@ -67,6 +67,33 @@
     <string name="settings_feedback_improve_app">Help improve the app</string>
     <string name="settings_feedback_send">Send</string>
     <string name="settings_version_format">v%1$s (%2$d)</string>
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_subtitle">Alarms, push notifications, and reminders</string>
+    <string name="settings_notifications_alarm_blocked_subtitle">Alarms disabled in Android settings</string>
+
+    <!-- Notification Settings Screen -->
+    <string name="notification_settings_title">Notifications</string>
+    <string name="notification_settings_back_desc">Back</string>
+    <string name="notification_settings_warning_permission_title">Notifications are off</string>
+    <string name="notification_settings_warning_permission_body">Allow notifications so your alarms can ring and appear on your screen.</string>
+    <string name="notification_settings_warning_permission_cta">Allow notifications</string>
+    <string name="notification_settings_warning_blocked_title">Notifications blocked in Android</string>
+    <string name="notification_settings_warning_blocked_body">Turn on notifications for Clock It in system settings so alarms work reliably.</string>
+    <string name="notification_settings_warning_alarm_channel_title">Alarm notifications are muted</string>
+    <string name="notification_settings_warning_alarm_channel_body">Enable the Alarms channel in Android settings so you never miss an alarm.</string>
+    <string name="notification_settings_open_settings">Open settings</string>
+    <string name="notification_settings_alarms_title">Alarms</string>
+    <string name="notification_settings_alarms_subtitle">Required to ring on time and show on your lock screen</string>
+    <string name="notification_settings_always_on">Always on</string>
+    <string name="notification_settings_fix_action">Fix</string>
+    <string name="notification_settings_push_title">Push notifications</string>
+    <string name="notification_settings_push_subtitle">Helpful nudges and app updates when you haven\'t used alarms recently</string>
+    <string name="notification_settings_trial_title">Trial ending reminder</string>
+    <string name="notification_settings_trial_subtitle">A heads-up before your free trial expires</string>
+    <string name="notification_settings_muted_in_android">Muted in Android settings</string>
+    <string name="notification_settings_android_settings_title">Android notification settings</string>
+    <string name="notification_settings_android_settings_subtitle">Manage system channels, sounds, and importance</string>
 
     <!-- Permission Steps -->
     <string name="perm_notifications_title">Notifications</string>
@@ -212,10 +239,6 @@
     <string name="paywall_period_year">year</string>
     <string name="paywall_period_years">years</string>
     <string name="paywall_period_unknown">period</string>
-
-    <!-- Trial Reminder -->
-    <string name="trial_reminder_title">Trial reminder</string>
-    <string name="trial_reminder_message">Your trial will end soon</string>
 
     <!-- Alarm Activity -->
     <string name="stop_button">Stop</string>

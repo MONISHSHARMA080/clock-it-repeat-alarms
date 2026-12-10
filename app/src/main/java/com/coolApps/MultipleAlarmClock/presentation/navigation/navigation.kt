@@ -52,6 +52,7 @@ import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingScre
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingStartVariant
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmEditorMode
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowScreen
+import com.coolApps.MultipleAlarmClock.presentation.settings.NotificationSettingsScreen
 import com.coolApps.MultipleAlarmClock.presentation.settings.PremiumPaywallDialog
 import com.coolApps.MultipleAlarmClock.presentation.settings.SettingsScreen
 import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
@@ -126,6 +127,11 @@ fun NavigationStack(
 			backStack.clear()
 			when {
 				target == Screen.AlarmContainer || target.isOnboarding -> backStack.add(target)
+				target == Screen.NotificationSettings -> {
+					backStack.add(Screen.AlarmContainer)
+					backStack.add(Screen.SettingsScreen)
+					backStack.add(target)
+				}
 				else -> {
 					backStack.add(Screen.AlarmContainer)
 					backStack.add(target)
@@ -190,11 +196,20 @@ fun NavigationStack(
 						val onOpenCustomerCenter = dropUnlessResumed {
 							backStack.add(Screen.CustomerCenter)
 						}
+						val onOpenNotifications = dropUnlessResumed {
+							backStack.add(Screen.NotificationSettings)
+						}
 						SettingsScreen(
 							onNavigateBack = onBack,
 							onShowPaywall = showPaywall,
 							onNavigateToCustomerCenter = onOpenCustomerCenter,
+							onNavigateToNotifications = onOpenNotifications,
 						)
+					}
+
+					entry<Screen.NotificationSettings> {
+						val onBack = dropUnlessResumed { popBackStack() }
+						NotificationSettingsScreen(onNavigateBack = onBack)
 					}
 
 					entry<Screen.AlarmContainer>(
@@ -294,6 +309,8 @@ private fun buildInitialKeys(
 	isFirstLaunch: Boolean,
 	onboardingFlow: OnboardingFlow,
 ): List<Screen> = when {
+	deepLinkScreen == Screen.NotificationSettings ->
+		listOf(Screen.AlarmContainer, Screen.SettingsScreen, Screen.NotificationSettings)
 	deepLinkScreen != null && deepLinkScreen != Screen.AlarmContainer && !deepLinkScreen.isOnboarding ->
 		listOf(Screen.AlarmContainer, deepLinkScreen)
 	deepLinkScreen != null -> listOf(deepLinkScreen)

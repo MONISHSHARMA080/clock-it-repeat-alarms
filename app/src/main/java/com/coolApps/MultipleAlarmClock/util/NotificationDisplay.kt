@@ -35,7 +35,7 @@ enum class NotificationChannelType(
 	),
 	ErrorChannel(
 		channelId = "reminder_channel",
-		channelName = "Reminders",
+		channelName = "Alarm alerts",
 		importance = NotificationManager.IMPORTANCE_HIGH,
 		description = "Alarm error channel",
 	),
@@ -47,16 +47,21 @@ enum class NotificationChannelType(
 	),
 	PushNotification(
 		channelId = "push_notification",
-		channelName = "General",
+		channelName = "Push notifications",
 		importance = NotificationManager.IMPORTANCE_DEFAULT,
-		description = "Updates related to the app",
+		description = "Re-engagement and app updates",
 	),
-	Engagement(
-		channelId = "engagement_channel",
-		channelName = "Reminders",
-		importance = NotificationManager.IMPORTANCE_DEFAULT,
-		description = "Re-engagement reminders when you haven't used alarms recently",
+	TrialReminder(
+		channelId = "trial_reminder_channel",
+		channelName = "Trial reminders",
+		importance = NotificationManager.IMPORTANCE_HIGH,
+		description = "Reminders before your free trial ends",
 	);
+
+	companion object {
+		fun fromChannelId(id: String?): NotificationChannelType =
+			entries.firstOrNull { it.channelId == id } ?: PushNotification
+	}
 }
 
 @SingleIn(AppScope::class)
@@ -75,9 +80,10 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 		notificationTitle: String,
 		notificationText: String,
 		targetScreen: Screen = Screen.AlarmContainer,
+		extras: Map<String, String> = emptyMap(),
 	): Notification {
 		val deepLinkUri = getDeepLinkUriForScreen(targetScreen)
-		val contentIntent = createPendingIntent(deepLinkUri)
+		val contentIntent = createPendingIntent(deepLinkUri, extras)
 
 		return NotificationCompat.Builder(context, notificationChannel.channelId)
 			.setSmallIcon(R.drawable.ic_notification)
@@ -95,20 +101,33 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 		return when (screen) {
 			is Screen.AlarmContainer -> "alarmapp://home".toUri()
 			is Screen.SettingsScreen -> "alarmapp://settings".toUri()
+			is Screen.NotificationSettings -> "alarmapp://notifications".toUri()
 			is Screen.AlarmEditRoute, is Screen.AlarmCreateRoute -> "alarmapp://create".toUri()
 			is Screen.Onboarding -> "alarmapp://onboarding".toUri()
 			is Screen.CustomerCenter -> "alarmapp://customercenter".toUri()
 		}
 	}
 
-	private fun createPendingIntent(uri: Uri): PendingIntent {
+	private fun createPendingIntent(
+		uri: Uri,
+		extras: Map<String, String> = emptyMap(),
+	): PendingIntent {
 		val intent = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java).apply {
-			flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+			flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+				Intent.FLAG_ACTIVITY_CLEAR_TOP or
+				Intent.FLAG_ACTIVITY_SINGLE_TOP
+			extras.forEach { (key, value) -> putExtra(key, value) }
+		}
+
+		val requestCode = if (extras.isEmpty()) {
+			uri.hashCode()
+		} else {
+			Random.nextInt(from = 1, until = MAX_NOTIFICATION_ID)
 		}
 
 		return PendingIntent.getActivity(
 			context,
-			uri.hashCode(),
+			requestCode,
 			intent,
 			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 		)
@@ -135,6 +154,7 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 		NotificationChannelType.entries.forEach {
 			createNotificationChannel(it)
 		}
+		notificationManager.deleteNotificationChannel(RETIRED_ENGAGEMENT_CHANNEL_ID)
 	}
 
 	fun show(notification: Notification) {
@@ -143,5 +163,6 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 
 	private companion object {
 		const val MAX_NOTIFICATION_ID = 100_000_000
+		const val RETIRED_ENGAGEMENT_CHANNEL_ID = "engagement_channel"
 	}
 }
