@@ -43,6 +43,7 @@ class PlayAlarmTest {
 		val playAlarm: PlayAlarm,
 		val audioManager: AudioManager,
 		val players: MutableList<MediaPlayer>,
+		val setExternalStreamVolume: (Int) -> Unit,
 	)
 
 	private fun createHarness(
@@ -102,6 +103,7 @@ class PlayAlarmTest {
 			playAlarm = playAlarm,
 			audioManager = audioManager,
 			players = players,
+			setExternalStreamVolume = { streamVolume = it },
 		)
 	}
 
@@ -123,7 +125,7 @@ class PlayAlarmTest {
 	}
 
 	@Test
-	fun `custom volume sets stream volume, applies residual player gain, and restores stream on stop`() = runTest {
+	fun `custom volume above stream raises stream, applies residual player gain, and restores lower stream on stop`() = runTest {
 		val dispatcher = StandardTestDispatcher(testScheduler)
 		val harness = createHarness(dispatcher = dispatcher, initialStreamVolume = 3, maxStreamVolume = 7)
 
@@ -147,6 +149,41 @@ class PlayAlarmTest {
 	}
 
 	@Test
+	fun `custom volume below stream attenuates via MediaPlayer without mutating stream on play or destroy`() = runTest {
+		val dispatcher = StandardTestDispatcher(testScheduler)
+		val harness = createHarness(dispatcher = dispatcher, initialStreamVolume = 5, maxStreamVolume = 7)
+
+		harness.playAlarm.play(alarmUri, alarmVolume = 0.2f)
+		advanceUntilIdle()
+
+		assertThat(harness.playAlarm.playbackState.value)
+			.isEqualTo(PlayAlarm.PlaybackState.Playing(soundUri = alarmUri, hasAudioFocus = true))
+		verify(exactly = 0) { harness.audioManager.setStreamVolume(any(), any(), any()) }
+		val expectedGain = 0.2f / (5f / 7f)
+		val leftGain = slot<Float>()
+		verify { harness.players.single().setVolume(capture(leftGain), any()) }
+		assertThat(leftGain.captured).isWithin(0.001f).of(expectedGain)
+
+		harness.playAlarm.destroy()
+		verify(exactly = 0) { harness.audioManager.setStreamVolume(any(), any(), any()) }
+	}
+
+	@Test
+	fun `manual user volume change during ringing is not overwritten on stop`() = runTest {
+		val dispatcher = StandardTestDispatcher(testScheduler)
+		val harness = createHarness(dispatcher = dispatcher, initialStreamVolume = 2, maxStreamVolume = 7)
+
+		harness.playAlarm.play(alarmUri, alarmVolume = 0.8f)
+		advanceUntilIdle()
+		verify { harness.audioManager.setStreamVolume(AudioManager.STREAM_ALARM, 6, 0) }
+
+		harness.setExternalStreamVolume(1)
+		harness.playAlarm.stop()
+
+		verify(exactly = 1) { harness.audioManager.setStreamVolume(AudioManager.STREAM_ALARM, any(), 0) }
+	}
+
+	@Test
 	fun `custom volume falls back to MediaPlayer attenuation when setStreamVolume throws SecurityException`() = runTest {
 		val dispatcher = StandardTestDispatcher(testScheduler)
 		val harness = createHarness(
@@ -156,15 +193,12 @@ class PlayAlarmTest {
 			setStreamVolumeThrows = SecurityException("DND restricted"),
 		)
 
-		harness.playAlarm.play(alarmUri, alarmVolume = 0.2f)
+		harness.playAlarm.play(alarmUri, alarmVolume = 0.8f)
 		advanceUntilIdle()
 
 		assertThat(harness.playAlarm.playbackState.value)
 			.isEqualTo(PlayAlarm.PlaybackState.Playing(soundUri = alarmUri, hasAudioFocus = true))
-		val expectedGain = 0.2f / (3f / 7f)
-		val leftGain = slot<Float>()
-		verify { harness.players.single().setVolume(capture(leftGain), any()) }
-		assertThat(leftGain.captured).isWithin(0.001f).of(expectedGain)
+		verify { harness.players.single().setVolume(1f, 1f) }
 
 		harness.playAlarm.stop()
 		verify(exactly = 1) { harness.audioManager.setStreamVolume(AudioManager.STREAM_ALARM, any(), 0) }

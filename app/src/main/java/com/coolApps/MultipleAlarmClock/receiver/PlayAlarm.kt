@@ -56,13 +56,13 @@ class PlayAlarm(
 		var hasAudioFocus: Boolean = false,
 		var isVolumeApplied: Boolean = false,
 		var basePlayerGain: Float = 1f,
-		var originalStreamVolume: Int? = null,
+		var streamVolumeOverride: AlarmVolumeTarget.StreamVolumeOverride? = null,
 	) {
 		fun teardown(audioManager: AudioManager) {
 			job?.cancel()
 			job = null
-			originalStreamVolume?.let { restoreAlarmStreamVolume(audioManager, it) }
-			originalStreamVolume = null
+			streamVolumeOverride?.let { restoreAlarmStreamVolume(audioManager, it) }
+			streamVolumeOverride = null
 			player?.let(::stopAndReleasePlayer)
 			player = null
 			focusRequest?.let { abandonFocusRequestSafely(audioManager, it) }
@@ -303,7 +303,7 @@ class PlayAlarm(
 			setPlayerVolumeSafely(player, 1f)
 		} else {
 			val applied = applyAlarmStreamVolume(audioManager, customFraction)
-			session.originalStreamVolume = applied.originalStreamVolume
+			session.streamVolumeOverride = applied.streamVolumeOverride
 			session.basePlayerGain = applied.playerGain
 			setPlayerVolumeSafely(player, applied.playerGain)
 		}

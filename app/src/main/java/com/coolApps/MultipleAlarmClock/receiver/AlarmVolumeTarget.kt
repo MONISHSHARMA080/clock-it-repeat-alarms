@@ -9,9 +9,14 @@ internal sealed interface AlarmVolumeTarget {
 	data object Muted : AlarmVolumeTarget
 	data class Custom(val fraction: Float) : AlarmVolumeTarget
 
+	data class StreamVolumeOverride(
+		val originalVolume: Int,
+		val appliedVolume: Int,
+	)
+
 	data class Applied(
 		val playerGain: Float,
-		val originalStreamVolume: Int?,
+		val streamVolumeOverride: StreamVolumeOverride?,
 	)
 }
 
@@ -58,11 +63,17 @@ internal fun applyAlarmStreamVolume(
 		minStreamVolume = minVolume,
 		maxStreamVolume = maxVolume,
 	)
-	var originalStreamVolume: Int? = null
-	if (targetIndex != null && targetIndex != previousVolume) {
+	var streamVolumeOverride: AlarmVolumeTarget.StreamVolumeOverride? = null
+	if (targetIndex != null && targetIndex > previousVolume) {
 		try {
 			audioManager.setStreamVolume(AudioManager.STREAM_ALARM, targetIndex, 0)
-			originalStreamVolume = previousVolume
+			val postWriteVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+			if (postWriteVolume > previousVolume) {
+				streamVolumeOverride = AlarmVolumeTarget.StreamVolumeOverride(
+					originalVolume = previousVolume,
+					appliedVolume = postWriteVolume,
+				)
+			}
 		} catch (e: SecurityException) {
 			Log.w(PLAY_ALARM_LOG_TAG, "Failed to set stream volume", e)
 		} catch (e: IllegalArgumentException) {
@@ -75,15 +86,19 @@ internal fun applyAlarmStreamVolume(
 		appliedStreamVolume = appliedStreamVolume,
 		maxStreamVolume = maxVolume,
 	)
-	return AlarmVolumeTarget.Applied(playerGain = playerGain, originalStreamVolume = originalStreamVolume)
+	return AlarmVolumeTarget.Applied(
+		playerGain = playerGain,
+		streamVolumeOverride = streamVolumeOverride,
+	)
 }
 
 internal fun restoreAlarmStreamVolume(
 	audioManager: AudioManager,
-	originalStreamVolume: Int,
+	override: AlarmVolumeTarget.StreamVolumeOverride,
 ) {
+	if (audioManager.getStreamVolume(AudioManager.STREAM_ALARM) != override.appliedVolume) return
 	try {
-		audioManager.setStreamVolume(AudioManager.STREAM_ALARM, originalStreamVolume, 0)
+		audioManager.setStreamVolume(AudioManager.STREAM_ALARM, override.originalVolume, 0)
 	} catch (e: SecurityException) {
 		Log.w(PLAY_ALARM_LOG_TAG, "Failed to restore stream volume", e)
 	} catch (e: IllegalArgumentException) {
