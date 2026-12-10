@@ -11,7 +11,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.presentation.MainActivity
@@ -19,6 +18,7 @@ import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import java.util.Objects
 import kotlin.random.Random
 
 enum class NotificationChannelType(
@@ -47,15 +47,15 @@ enum class NotificationChannelType(
 	),
 	PushNotification(
 		channelId = "push_notification",
-		channelName = "General",
+		channelName = "Updates & Reminders",
 		importance = NotificationManager.IMPORTANCE_DEFAULT,
 		description = "Updates related to the app",
 	),
-	Engagement(
-		channelId = "engagement_channel",
-		channelName = "Reminders",
-		importance = NotificationManager.IMPORTANCE_DEFAULT,
-		description = "Re-engagement reminders when you haven't used alarms recently",
+	TrialReminder(
+		channelId = "trial_reminder_channel",
+		channelName = "Trial Reminders",
+		importance = NotificationManager.IMPORTANCE_HIGH,
+		description = "Reminders before your free trial ends",
 	);
 }
 
@@ -75,9 +75,10 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 		notificationTitle: String,
 		notificationText: String,
 		targetScreen: Screen = Screen.AlarmContainer,
+		pushMessageId: String? = null,
 	): Notification {
-		val deepLinkUri = getDeepLinkUriForScreen(targetScreen)
-		val contentIntent = createPendingIntent(deepLinkUri)
+		val deepLinkUri = DeepLinkParser.toUri(targetScreen)
+		val contentIntent = createPendingIntent(deepLinkUri, pushMessageId)
 
 		return NotificationCompat.Builder(context, notificationChannel.channelId)
 			.setSmallIcon(R.drawable.ic_notification)
@@ -91,24 +92,31 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 			.build()
 	}
 
-	private fun getDeepLinkUriForScreen(screen: Screen): Uri {
-		return when (screen) {
-			is Screen.AlarmContainer -> "alarmapp://home".toUri()
-			is Screen.SettingsScreen -> "alarmapp://settings".toUri()
-			is Screen.AlarmEditRoute, is Screen.AlarmCreateRoute -> "alarmapp://create".toUri()
-			is Screen.Onboarding -> "alarmapp://onboarding".toUri()
-			is Screen.CustomerCenter -> "alarmapp://customercenter".toUri()
-		}
+	fun areAppNotificationsEnabled(): Boolean = notificationManager.areNotificationsEnabled()
+
+	fun isChannelEnabled(channelId: String): Boolean {
+		if (!notificationManager.areNotificationsEnabled()) return false
+		val channel = notificationManager.getNotificationChannel(channelId) ?: return true
+		return channel.importance != NotificationManager.IMPORTANCE_NONE
 	}
 
-	private fun createPendingIntent(uri: Uri): PendingIntent {
+	private fun createPendingIntent(uri: Uri, pushMessageId: String?): PendingIntent {
 		val intent = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java).apply {
 			flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+			if (!pushMessageId.isNullOrBlank()) {
+				putExtra(EXTRA_GOOGLE_MESSAGE_ID, pushMessageId)
+			}
+		}
+
+		val requestCode = if (!pushMessageId.isNullOrBlank()) {
+			Objects.hash(uri, pushMessageId)
+		} else {
+			uri.hashCode()
 		}
 
 		return PendingIntent.getActivity(
 			context,
-			uri.hashCode(),
+			requestCode,
 			intent,
 			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 		)
@@ -143,5 +151,6 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 
 	private companion object {
 		const val MAX_NOTIFICATION_ID = 100_000_000
+		const val EXTRA_GOOGLE_MESSAGE_ID = "google.message_id"
 	}
 }
