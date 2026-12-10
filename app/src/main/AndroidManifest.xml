@@ -52,7 +52,7 @@
             android:name="com.coolApps.MultipleAlarmClock.presentation.MainActivity"
             tools:ignore="Instantiatable"
             android:theme="@style/Theme.App.Starting"
-            android:launchMode="standard"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:exported="true"
             >
@@ -104,16 +104,6 @@
             android:name="com.coolApps.MultipleAlarmClock.receiver.AlarmInfoNotification"
             tools:ignore="Instantiatable"
             android:exported="false" >
-        </receiver>
-
-        <receiver
-            android:name="com.coolApps.MultipleAlarmClock.receiver.ScheduledNotificationReceiver"
-            tools:ignore="Instantiatable"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.coolApps.MultipleAlarmClock.ACTION_SHOW_OFFLINE_NOTIFICATION" />
-                <action android:name="com.coolApps.MultipleAlarmClock.ACTION_TRIAL_REMINDER" />
-            </intent-filter>
         </receiver>
 
         <meta-data

@@ -1,7 +1,6 @@
 package com.coolApps.MultipleAlarmClock.data.background
 
 import android.content.Context
-import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.coolApps.MultipleAlarmClock.ErrorHandling.ErrorHandler
@@ -11,16 +10,11 @@ import com.coolApps.MultipleAlarmClock.di.WorkerKey
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
 import com.coolApps.MultipleAlarmClock.util.Analytics
-import com.coolApps.MultipleAlarmClock.util.TrialReminderScheduler
-import com.revenuecat.purchases.Purchases
-import com.revenuecat.purchases.PurchasesException
-import com.revenuecat.purchases.awaitCustomerInfo
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
-import kotlinx.coroutines.CancellationException
 import com.coolApps.MultipleAlarmClock.util.Result as ResultsCustom
 
 @AssistedInject
@@ -76,8 +70,6 @@ class ResetAlarmAfterBoot(
 			)
 		}
 
-		rescheduleTrialReminderIfNeeded()
-
 		return when {
 			!hasError -> Result.success()
 			runAttemptCount < MAX_RETRIES -> Result.retry()
@@ -85,26 +77,7 @@ class ResetAlarmAfterBoot(
 		}
 	}
 
-	private suspend fun rescheduleTrialReminderIfNeeded() {
-		try {
-			val customerInfo = Purchases.sharedInstance.awaitCustomerInfo()
-			TrialReminderScheduler.scheduleIfOnTrial(applicationContext, customerInfo)
-		} catch (e: CancellationException) {
-			throw e
-		} catch (e: PurchasesException) {
-			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
-		} catch (e: UninitializedPropertyAccessException) {
-			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
-		} catch (e: IllegalStateException) {
-			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
-		} catch (e: SecurityException) {
-			Log.w(TAG, SKIP_TRIAL_REMINDER_LOG, e)
-		}
-	}
-
 	private companion object {
-		const val TAG = "ResetAlarmAfterBoot"
-		const val SKIP_TRIAL_REMINDER_LOG = "Skipping trial reminder reschedule"
 		const val MAX_RETRIES = 3
 	}
 }

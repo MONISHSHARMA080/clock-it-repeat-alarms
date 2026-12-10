@@ -1,7 +1,9 @@
 package com.coolApps.MultipleAlarmClock.data.billing
 
+import com.coolApps.MultipleAlarmClock.domain.model.TrialStatus
 import com.coolApps.MultipleAlarmClock.util.logD
 import com.revenuecat.purchases.CustomerInfo
+import com.revenuecat.purchases.PeriodType
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.getCustomerInfoWith
 import com.revenuecat.purchases.interfaces.UpdatedCustomerInfoListener
@@ -11,6 +13,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
 @SingleIn(AppScope::class)
@@ -19,6 +22,9 @@ class EntitlementManager {
 	private val attached = AtomicBoolean(false)
 	private val _isPremium = MutableStateFlow(false)
 	val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
+
+	private val _trialStatus = MutableStateFlow<TrialStatus?>(null)
+	val trialStatus: StateFlow<TrialStatus?> = _trialStatus.asStateFlow()
 
 	init {
 		attachToPurchases()
@@ -40,10 +46,19 @@ class EntitlementManager {
 	}
 
 	private fun updateFrom(customerInfo: CustomerInfo) {
-		_isPremium.value =
-			customerInfo.entitlements
-				.active
-				.containsKey(RevenueCatEntitlements.PREMIUM)
+		val entitlement = customerInfo.entitlements.active[RevenueCatEntitlements.PREMIUM]
+		_isPremium.value = entitlement != null
+
+		val expMs = entitlement?.expirationDate?.time
+		_trialStatus.value = if (entitlement?.periodType == PeriodType.TRIAL && expMs != null) {
+			TrialStatus.Active(
+				isAutoRenewing = entitlement.willRenew,
+				expirationAtIso = Instant.ofEpochMilli(expMs).toString(),
+				expirationTimeMs = expMs,
+			)
+		} else {
+			TrialStatus.Inactive
+		}
 	}
 
 	object RevenueCatEntitlements {
