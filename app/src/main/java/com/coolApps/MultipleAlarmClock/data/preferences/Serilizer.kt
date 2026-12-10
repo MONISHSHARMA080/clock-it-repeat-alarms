@@ -15,6 +15,9 @@ object SettingsSerializer : Serializer<Settings> {
 		installEpochTimeMs = 0L
 		lastReviewAttemptedAt = 0L
 		lastFeedbackPromptAttemptedAt = 0L
+		pushNotificationsOptedOut = false
+		trialRemindersOptedOut = false
+		lastTrackedTrialPurchaseMs = 0L
 	}
 	override suspend fun readFrom(input: InputStream): Settings {
 		try {

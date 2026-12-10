@@ -3,6 +3,7 @@ package com.coolApps.MultipleAlarmClock.data.repository
 import androidx.datastore.core.DataStore
 import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.data.preferences.Settings
+import com.coolApps.MultipleAlarmClock.domain.model.NotificationPreferences
 import com.coolApps.MultipleAlarmClock.domain.repository.UserPreferencesRepository
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -20,6 +21,10 @@ class UserPreferencesRepositoryImpl(
 ) : UserPreferencesRepository {
 
 	override val firstLaunchStream: Flow<Boolean> = dataStore.data.map { it.isFirstLaunch }
+
+	override val notificationPreferencesStream: Flow<NotificationPreferences> = dataStore.data.map { prefs ->
+		prefs.toNotificationPreferences()
+	}
 
 	override suspend fun getSettings(): Settings = dataStore.data.first()
 
@@ -66,4 +71,35 @@ class UserPreferencesRepositoryImpl(
 			}.build()
 		}
 	}
+
+	override suspend fun setPushNotificationsOptedOut(isOptedOut: Boolean): NotificationPreferences {
+		return dataStore.updateData { prefs ->
+			prefs.toBuilder().setPushNotificationsOptedOut(isOptedOut).build()
+		}.toNotificationPreferences()
+	}
+
+	override suspend fun setTrialRemindersOptedOut(isOptedOut: Boolean): NotificationPreferences {
+		return dataStore.updateData { prefs ->
+			prefs.toBuilder().setTrialRemindersOptedOut(isOptedOut).build()
+		}.toNotificationPreferences()
+	}
+
+	override suspend fun recordTrackedTrialPurchaseIfNew(purchaseEpochMs: Long): Boolean {
+		var isNewlyRecorded = false
+		dataStore.updateData { prefs ->
+			if (prefs.lastTrackedTrialPurchaseMs == purchaseEpochMs) {
+				isNewlyRecorded = false
+				prefs
+			} else {
+				isNewlyRecorded = true
+				prefs.toBuilder().setLastTrackedTrialPurchaseMs(purchaseEpochMs).build()
+			}
+		}
+		return isNewlyRecorded
+	}
+
+	private fun Settings.toNotificationPreferences(): NotificationPreferences = NotificationPreferences(
+		isPushNotificationsEnabled = !pushNotificationsOptedOut,
+		isTrialRemindersEnabled = !trialRemindersOptedOut,
+	)
 }
