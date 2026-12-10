@@ -22,7 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
 import java.time.ZoneId
-import kotlin.math.roundToInt
+import kotlin.math.ceil
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -69,8 +69,14 @@ class AlarmSeriesEndToEndTest {
 			totalRings = TWO_RINGS,
 		)
 		val initialVolume = harness.audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-		val expectedVolume = (CUSTOM_ALARM_VOLUME * harness.audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM))
-			.roundToInt()
+		val maxVolume = harness.audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+		val minAudibleVolume = harness.audioManager
+			.getStreamMinVolume(AudioManager.STREAM_ALARM)
+			.coerceIn(minimumValue = 1, maximumValue = maxVolume)
+		val targetVolume = ceil(CUSTOM_ALARM_VOLUME * maxVolume)
+			.toInt()
+			.coerceIn(minimumValue = minAudibleVolume, maximumValue = maxVolume)
+		val expectedRingingVolume = maxOf(a = initialVolume, b = targetVolume)
 		val alarmMessage = "Random sound E2E series"
 		val scheduled = harness.startSeries(
 			AlarmData(
@@ -94,7 +100,7 @@ class AlarmSeriesEndToEndTest {
 			expectedSoundUri = null,
 			timeout = FIRST_RING_TIMEOUT,
 		)
-		assertThat(harness.audioManager.getStreamVolume(AudioManager.STREAM_ALARM)).isEqualTo(expectedVolume)
+		assertThat(harness.audioManager.getStreamVolume(AudioManager.STREAM_ALARM)).isEqualTo(expectedRingingVolume)
 		harness.awaitCondition(STATE_SETTLE_TIMEOUT) {
 			harness.alarmManager.nextAlarmClock?.triggerTime == endTime
 		}
