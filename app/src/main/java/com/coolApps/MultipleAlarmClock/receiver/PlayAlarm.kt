@@ -1,13 +1,10 @@
 package com.coolApps.MultipleAlarmClock.receiver
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
-import android.os.Build
-import android.util.Log
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
 import com.coolApps.MultipleAlarmClock.di.MainDispatcher
@@ -23,14 +20,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
-class PlayAlarm @Inject constructor(
+@Inject
+class PlayAlarm(
 	@ApplicationContext context: Context,
 	private val analytics: Analytics,
 	@IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -39,6 +34,8 @@ class PlayAlarm @Inject constructor(
 	sealed interface PlaybackState {
 		data object Idle : PlaybackState
 		data class Playing(val soundUri: Uri, val hasAudioFocus: Boolean) : PlaybackState
+		data class Paused(val soundUri: Uri) : PlaybackState
+		data class Muted(val soundUri: Uri) : PlaybackState
 		data class Failed(val reason: String) : PlaybackState
 	}
 
@@ -49,6 +46,42 @@ class PlayAlarm @Inject constructor(
 		val areNotificationsEnabled: Boolean = false,
 	)
 
+	private class PlaybackSession(
+		val soundUri: Uri,
+		val customVolumeFraction: Float?,
+		val playbackContext: PlaybackContext,
+		var job: Job? = null,
+		var player: MediaPlayer? = null,
+		var focusRequest: AudioFocusRequest? = null,
+		var hasAudioFocus: Boolean = false,
+		var isVolumeApplied: Boolean = false,
+		var basePlayerGain: Float = 1f,
+		var streamVolumeOverride: AppliedAlarmVolume.StreamOverride? = null,
+	) {
+		fun teardown(audioManager: AudioManager) {
+			job?.cancel()
+			job = null
+			streamVolumeOverride?.let { restoreAlarmStreamVolume(audioManager, it) }
+			streamVolumeOverride = null
+			player?.let(::stopAndReleasePlayer)
+			player = null
+			focusRequest?.let { abandonFocusRequestSafely(audioManager, it) }
+			focusRequest = null
+			hasAudioFocus = false
+		}
+	}
+
+	private sealed interface FocusOutcome {
+		data class Granted(val request: AudioFocusRequest) : FocusOutcome
+		data class Delayed(val request: AudioFocusRequest) : FocusOutcome
+		data class Failed(
+			val primaryResult: Int,
+			val fallbackResult: Int,
+			val retriesAttempted: Int,
+		) : FocusOutcome
+		data object Cancelled : FocusOutcome
+	}
+
 	private val appContext = context.applicationContext
 	private val audioManager =
 		appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -56,373 +89,244 @@ class PlayAlarm @Inject constructor(
 	private val _playbackState = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
 	val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
-	private var mediaPlayer: MediaPlayer? = null
-	private var currentSoundUri: Uri? = null
-	private var hasAudioFocus = false
-	private var activeAudioFocusRequest: AudioFocusRequest? = null
-	private var originalAlarmVolume: Int? = null
-	private var playJob: Job? = null
-
+	private var activeSession: PlaybackSession? = null
 	private val mainScope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
-	private val audioFocusChangeListener =
-		AudioManager.OnAudioFocusChangeListener { focusChange ->
-			mainScope.launch {
-				analytics.captureEvent("audio focus changed", mapOf("focus_change" to focusChange))
-				when (focusChange) {
-					AudioManager.AUDIOFOCUS_GAIN -> {
-						hasAudioFocus = true
-						val player = mediaPlayer ?: return@launch
-						val error = resumePlaybackAfterFocusGain(player)
-						if (error != null) {
-							analytics.captureEvent("play alarm delayed start failed", mapOf("message" to error))
-							_playbackState.value = PlaybackState.Failed(error)
-						} else {
-							currentSoundUri?.let { uri ->
-								_playbackState.value = PlaybackState.Playing(soundUri = uri, hasAudioFocus = true)
-							}
-						}
-					}
-					AudioManager.AUDIOFOCUS_LOSS,
-					AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-					AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-						hasAudioFocus = false
-					}
-				}
-			}
-		}
-
-	private val audioFocusRequest: AudioFocusRequest by lazy {
-		buildAlarmAudioFocusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, audioFocusChangeListener)
-	}
-	private val fallbackAudioFocusRequest: AudioFocusRequest by lazy {
-		buildAlarmAudioFocusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, audioFocusChangeListener)
-	}
+	internal var mediaPlayerFactory: () -> MediaPlayer = ::MediaPlayer
 
 	fun play(
 		soundUri: Uri,
 		alarmVolume: Float? = null,
 		playbackContext: PlaybackContext = PlaybackContext(),
 	) {
-		stop(abandonFocus = true)
-		val job = mainScope.launch(start = CoroutineStart.LAZY) {
-			val currentJob = coroutineContext[Job]
-			val prepareResult = prepareMediaPlayer(soundUri, currentJob)
-			if (!isActive || playJob !== currentJob) {
-				if (prepareResult is PrepareResult.Ready) releasePlayerSafely(prepareResult.player)
-				return@launch
-			}
-			val player = when (prepareResult) {
-				is PrepareResult.Ready -> prepareResult.player
-				is PrepareResult.Failed -> {
-					_playbackState.value = PlaybackState.Failed(prepareResult.message)
-					return@launch
-				}
-				PrepareResult.Cancelled -> return@launch
-			}
-
-			mediaPlayer = player
-			currentSoundUri = soundUri
-			if (alarmVolume != null) {
-				applyAlarmVolume(alarmVolume)
-			}
-
-			val (focusResult, retriesAttempted) = requestAudioFocusWithRetry(player, currentJob)
-			if (!isActive || playJob !== currentJob || mediaPlayer !== player) return@launch
-
-			applyFocusResult(player, soundUri, focusResult, retriesAttempted, playbackContext)
+		stop()
+		if (isMutedAlarmVolume(alarmVolume)) {
+			_playbackState.value = PlaybackState.Muted(soundUri)
+			return
 		}
-		playJob = job
+		val session = PlaybackSession(
+			soundUri = soundUri,
+			customVolumeFraction = alarmVolume?.coerceIn(minimumValue = 0f, maximumValue = 1f),
+			playbackContext = playbackContext,
+		)
+		activeSession = session
+		val job = mainScope.launch(start = CoroutineStart.LAZY) {
+			startAudibleSession(session)
+		}
+		session.job = job
 		job.start()
 	}
 
-	fun stop(abandonFocus: Boolean = true) {
-		playJob?.cancel()
-		playJob = null
-		restoreAlarmVolume()
-
-		mediaPlayer?.let { player ->
-			try {
-				if (player.isPlaying) {
-					player.stop()
-				}
-			} catch (e: IllegalStateException) {
-				Log.w(PLAY_ALARM_LOG_TAG, "Failed to stop MediaPlayer", e)
-			}
-			releasePlayerSafely(player)
-		}
-		mediaPlayer = null
-		currentSoundUri = null
+	fun stop() {
+		val session = activeSession
+		activeSession = null
+		session?.teardown(audioManager)
 		_playbackState.value = PlaybackState.Idle
-
-		if (abandonFocus) {
-			abandonFocusIfNeeded()
-		}
 	}
 
 	fun destroy() {
-		stop(abandonFocus = true)
+		stop()
 		mainScope.cancel()
 	}
 
-	private fun applyFocusResult(
-		player: MediaPlayer,
-		soundUri: Uri,
-		focusResult: Int,
-		retriesAttempted: Int,
-		playbackContext: PlaybackContext,
-	) {
-		var hasAttemptedStart = true
-		val playbackError = when (focusResult) {
-			AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
-				hasAudioFocus = true
-				activeAudioFocusRequest = audioFocusRequest
-				startPlayerSafely(player)
+	private suspend fun startAudibleSession(session: PlaybackSession) {
+		val prepareResult = withContext(ioDispatcher) {
+			prepareAlarmMediaPlayer(
+				player = mediaPlayerFactory(),
+				context = appContext,
+				soundUri = session.soundUri,
+				errorListener = MediaPlayer.OnErrorListener { mp, what, extra ->
+					onMediaPlayerError(session, mp, what, extra)
+				},
+				analytics = analytics,
+			)
+		}
+		if (activeSession !== session) {
+			if (prepareResult is PrepareResult.Ready) releasePlayerSafely(prepareResult.player)
+			return
+		}
+		val player = when (prepareResult) {
+			is PrepareResult.Ready -> prepareResult.player
+			is PrepareResult.Failed -> {
+				activeSession = null
+				_playbackState.value = PlaybackState.Failed(prepareResult.message)
+				return
 			}
-			AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
-				hasAudioFocus = false
-				activeAudioFocusRequest = audioFocusRequest
-				hasAttemptedStart = false
-				null
+			PrepareResult.Cancelled -> return
+		}
+
+		session.player = player
+		val focusOutcome = requestAudioFocusWithFallback(session)
+		if (activeSession !== session) {
+			when (focusOutcome) {
+				is FocusOutcome.Granted -> abandonFocusRequestSafely(audioManager, focusOutcome.request)
+				is FocusOutcome.Delayed -> abandonFocusRequestSafely(audioManager, focusOutcome.request)
+				is FocusOutcome.Failed, FocusOutcome.Cancelled -> Unit
 			}
-			AudioManager.AUDIOFOCUS_REQUEST_FAILED -> {
-				val fallbackResult = audioManager.requestAudioFocus(fallbackAudioFocusRequest)
-				if (fallbackResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-					hasAudioFocus = true
-					activeAudioFocusRequest = fallbackAudioFocusRequest
-					startPlayerSafely(player)
-				} else if (fallbackResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
-					hasAudioFocus = false
-					activeAudioFocusRequest = fallbackAudioFocusRequest
-					hasAttemptedStart = false
-					null
-				} else {
-					hasAudioFocus = false
-					val fallbackPlaybackError = startPlayerSafely(player)
-					val properties = buildFocusFailureProperties(
-						focusResult = focusResult,
-						fallbackFocusResult = fallbackResult,
-						retriesAttempted = retriesAttempted,
-						playbackContext = playbackContext,
-						audioMode = audioManager.mode,
-						fallbackPlaybackError = fallbackPlaybackError,
-					)
-					mainScope.launch(ioDispatcher) {
-						analytics.captureEvent("audio focus permanently failed - falling back", properties)
-					}
-					fallbackPlaybackError
-				}
-			}
+			return
+		}
+		applyFocusOutcome(session, player, focusOutcome)
+	}
+
+	private suspend fun requestAudioFocusWithFallback(session: PlaybackSession): FocusOutcome {
+		val listener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+			mainScope.launch { handleAudioFocusChange(session, focusChange) }
+		}
+		val primaryRequest = buildAlarmAudioFocusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, listener)
+		var primaryResult = audioManager.requestAudioFocus(primaryRequest)
+		var retriesAttempted = 0
+		while (primaryResult == AudioManager.AUDIOFOCUS_REQUEST_FAILED && retriesAttempted < MAX_AUDIO_FOCUS_RETRIES) {
+			delay(AUDIO_FOCUS_RETRY_DELAY_MS.milliseconds)
+			if (activeSession !== session) return FocusOutcome.Cancelled
+			retriesAttempted++
+			primaryResult = audioManager.requestAudioFocus(primaryRequest)
+		}
+		return when (primaryResult) {
+			AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> FocusOutcome.Granted(primaryRequest)
+			AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> FocusOutcome.Delayed(primaryRequest)
 			else -> {
-				hasAttemptedStart = false
-				null
-			}
-		}
-		if (hasAttemptedStart) {
-			_playbackState.value = if (playbackError == null) {
-				PlaybackState.Playing(soundUri = soundUri, hasAudioFocus = hasAudioFocus)
-			} else {
-				PlaybackState.Failed(playbackError)
+				val fallbackRequest = buildAlarmAudioFocusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, listener)
+				when (val fallbackResult = audioManager.requestAudioFocus(fallbackRequest)) {
+					AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> FocusOutcome.Granted(fallbackRequest)
+					AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> FocusOutcome.Delayed(fallbackRequest)
+					else -> FocusOutcome.Failed(primaryResult, fallbackResult, retriesAttempted)
+				}
 			}
 		}
 	}
 
-	private sealed interface PrepareResult {
-		data class Ready(val player: MediaPlayer) : PrepareResult
-		data class Failed(val message: String) : PrepareResult
-		data object Cancelled : PrepareResult
+	private fun applyFocusOutcome(
+		session: PlaybackSession,
+		player: MediaPlayer,
+		outcome: FocusOutcome,
+	) {
+		when (outcome) {
+			is FocusOutcome.Granted -> {
+				session.focusRequest = outcome.request
+				session.hasAudioFocus = true
+				startPlayerWithVolume(session, player)
+			}
+			is FocusOutcome.Delayed -> {
+				session.focusRequest = outcome.request
+				session.hasAudioFocus = false
+			}
+			is FocusOutcome.Failed -> {
+				session.hasAudioFocus = false
+				val fallbackError = startPlayerWithVolume(session, player)
+				val properties = buildFocusFailureProperties(
+					focusResult = outcome.primaryResult,
+					fallbackFocusResult = outcome.fallbackResult,
+					retriesAttempted = outcome.retriesAttempted,
+					playbackContext = session.playbackContext,
+					audioMode = audioManager.mode,
+					fallbackPlaybackError = fallbackError,
+				)
+				mainScope.launch(ioDispatcher) {
+					analytics.captureEvent("audio focus permanently failed - falling back", properties)
+				}
+			}
+			FocusOutcome.Cancelled -> Unit
+		}
 	}
 
-	private suspend fun prepareMediaPlayer(soundUri: Uri, ownerJob: Job?): PrepareResult =
-		withContext(ioDispatcher) {
-			val player = MediaPlayer()
-			val errorListener = MediaPlayer.OnErrorListener { mp, what, extra ->
-				onMediaPlayerError(mp, what, extra, ownerJob)
+	private fun handleAudioFocusChange(session: PlaybackSession, focusChange: Int) {
+		if (activeSession !== session) return
+		analytics.captureEvent("audio focus changed", mapOf("focus_change" to focusChange))
+		val player = session.player ?: return
+		when (focusChange) {
+			AudioManager.AUDIOFOCUS_GAIN -> {
+				session.hasAudioFocus = true
+				applySessionVolume(session, player)
+				setPlayerVolumeSafely(player, session.basePlayerGain)
+				val error = resumePlaybackAfterFocusGain(player)
+				if (error != null) {
+					analytics.captureEvent("play alarm delayed start failed", mapOf("message" to error))
+					activeSession = null
+					session.teardown(audioManager)
+					_playbackState.value = PlaybackState.Failed(error)
+				} else {
+					_playbackState.value = PlaybackState.Playing(soundUri = session.soundUri, hasAudioFocus = true)
+				}
 			}
-			val failure = runPrepare(player, appContext, soundUri, errorListener)
-			when {
-				failure != null -> {
-					releasePlayerSafely(player)
-					val msg = failure.message ?: "unknown"
-					analytics.captureEvent("play alarm create failed", mapOf("message" to msg))
-					PrepareResult.Failed(msg)
+			AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+				session.hasAudioFocus = false
+				setPlayerVolumeSafely(player, session.basePlayerGain * DUCK_VOLUME_MULTIPLIER)
+				_playbackState.value = PlaybackState.Playing(soundUri = session.soundUri, hasAudioFocus = false)
+			}
+			AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+				session.hasAudioFocus = false
+				pausePlayerSafely(player)
+				_playbackState.value = PlaybackState.Paused(soundUri = session.soundUri)
+			}
+			AudioManager.AUDIOFOCUS_LOSS -> {
+				session.hasAudioFocus = false
+				applySessionVolume(session, player)
+				setPlayerVolumeSafely(player, session.basePlayerGain)
+				val error = resumePlaybackAfterFocusGain(player)
+				if (error != null) {
+					activeSession = null
+					session.teardown(audioManager)
+					_playbackState.value = PlaybackState.Failed(error)
+				} else {
+					_playbackState.value = PlaybackState.Playing(soundUri = session.soundUri, hasAudioFocus = false)
 				}
-				!isActive -> {
-					releasePlayerSafely(player)
-					PrepareResult.Cancelled
-				}
-				else -> PrepareResult.Ready(player)
 			}
 		}
+	}
 
-	private fun onMediaPlayerError(mp: MediaPlayer, what: Int, extra: Int, ownerJob: Job?): Boolean {
+	private fun startPlayerWithVolume(session: PlaybackSession, player: MediaPlayer): String? {
+		applySessionVolume(session, player)
+		val error = startPlayerSafely(player)
+		if (error == null) {
+			_playbackState.value = PlaybackState.Playing(
+				soundUri = session.soundUri,
+				hasAudioFocus = session.hasAudioFocus,
+			)
+		} else {
+			activeSession = null
+			session.teardown(audioManager)
+			_playbackState.value = PlaybackState.Failed(error)
+		}
+		return error
+	}
+
+	private fun applySessionVolume(session: PlaybackSession, player: MediaPlayer) {
+		if (session.isVolumeApplied) return
+		session.isVolumeApplied = true
+		val customFraction = session.customVolumeFraction
+		if (customFraction == null) {
+			session.basePlayerGain = 1f
+			setPlayerVolumeSafely(player, 1f)
+		} else {
+			val applied = applyAlarmStreamVolume(audioManager, customFraction)
+			session.streamVolumeOverride = applied.streamOverride
+			session.basePlayerGain = applied.playerGain
+			setPlayerVolumeSafely(player, applied.playerGain)
+		}
+	}
+
+	private fun onMediaPlayerError(
+		session: PlaybackSession,
+		mp: MediaPlayer,
+		what: Int,
+		extra: Int,
+	): Boolean {
 		mainScope.launch {
 			analytics.captureEvent("play alarm error", mapOf("what" to what, "extra" to extra))
 			releasePlayerSafely(mp)
-			if (mediaPlayer === mp) {
-				mediaPlayer = null
-				currentSoundUri = null
+			if (activeSession === session && session.player === mp) {
+				activeSession = null
+				session.player = null
+				session.teardown(audioManager)
 				_playbackState.value = PlaybackState.Failed("MediaPlayer error what=$what extra=$extra")
-				if (playJob === ownerJob) {
-					restoreAlarmVolume()
-					abandonFocusIfNeeded()
-				}
 			}
 		}
 		return true
 	}
 
-	private suspend fun requestAudioFocusWithRetry(player: MediaPlayer, ownerJob: Job?): Pair<Int, Int> {
-		var focusResult = audioManager.requestAudioFocus(audioFocusRequest)
-		if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
-			return focusResult to 0
-		}
-		var retriesAttempted = 0
-		for (attempt in 1..MAX_AUDIO_FOCUS_RETRIES) {
-			delay(AUDIO_FOCUS_RETRY_DELAY_MS.milliseconds)
-			if (!mainScope.isActive || playJob !== ownerJob || mediaPlayer !== player) {
-				return focusResult to retriesAttempted
-			}
-			retriesAttempted = attempt
-			focusResult = audioManager.requestAudioFocus(audioFocusRequest)
-			if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
-				break
-			}
-		}
-		return focusResult to retriesAttempted
-	}
-
-	private fun applyAlarmVolume(alarmVolume: Float) {
-		try {
-			originalAlarmVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-			val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-			val targetVolume = (alarmVolume.coerceIn(0f, 1f) * maxVolume).roundToInt()
-			audioManager.setStreamVolume(AudioManager.STREAM_ALARM, targetVolume, 0)
-		} catch (e: SecurityException) {
-			Log.w(PLAY_ALARM_LOG_TAG, "Failed to set stream volume", e)
-			originalAlarmVolume = null
-		}
-	}
-
-	private fun restoreAlarmVolume() {
-		originalAlarmVolume?.let { originalVolume ->
-			try {
-				audioManager.setStreamVolume(AudioManager.STREAM_ALARM, originalVolume, 0)
-			} catch (e: SecurityException) {
-				Log.w(PLAY_ALARM_LOG_TAG, "Failed to restore stream volume", e)
-			}
-			originalAlarmVolume = null
-		}
-	}
-
-	private fun abandonFocusIfNeeded() {
-		val activeRequest = activeAudioFocusRequest
-		if (hasAudioFocus || activeRequest != null) {
-			val requestToAbandon = activeRequest ?: audioFocusRequest
-			try {
-				audioManager.abandonAudioFocusRequest(requestToAbandon)
-			} catch (e: IllegalArgumentException) {
-				Log.w(PLAY_ALARM_LOG_TAG, "Failed to abandon audio focus", e)
-			}
-			activeAudioFocusRequest = null
-			hasAudioFocus = false
-		}
-	}
-
 	private companion object {
 		const val MAX_AUDIO_FOCUS_RETRIES = 5
 		const val AUDIO_FOCUS_RETRY_DELAY_MS = 250L
+		const val DUCK_VOLUME_MULTIPLIER = 0.2f
 	}
-}
-
-private const val PLAY_ALARM_LOG_TAG = "PlayAlarm"
-
-private fun buildAlarmAudioFocusRequest(
-	focusGain: Int,
-	listener: AudioManager.OnAudioFocusChangeListener,
-): AudioFocusRequest = AudioFocusRequest.Builder(focusGain)
-	.setAudioAttributes(
-		AudioAttributes.Builder()
-			.setUsage(AudioAttributes.USAGE_ALARM)
-			.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-			.build(),
-	)
-	.setAcceptsDelayedFocusGain(true)
-	.setOnAudioFocusChangeListener(listener)
-	.build()
-
-private fun buildFocusFailureProperties(
-	focusResult: Int,
-	fallbackFocusResult: Int,
-	retriesAttempted: Int,
-	playbackContext: PlayAlarm.PlaybackContext,
-	audioMode: Int,
-	fallbackPlaybackError: String?,
-): Map<String, Any> = mapOf(
-	"focus_result" to focusResult,
-	"fallback_focus_result" to fallbackFocusResult,
-	"retry_count" to retriesAttempted,
-	"is_foreground_service" to playbackContext.isForegroundService,
-	"foreground_service_type" to playbackContext.foregroundServiceType,
-	"can_use_full_screen_intent" to playbackContext.canUseFullScreenIntent,
-	"notifications_enabled" to playbackContext.areNotificationsEnabled,
-	"audio_mode" to audioMode,
-	"sdk_int" to Build.VERSION.SDK_INT,
-	"fallback_playback_started" to (fallbackPlaybackError == null),
-	"fallback_playback_error" to fallbackPlaybackError.orEmpty(),
-)
-
-private fun runPrepare(
-	player: MediaPlayer,
-	context: Context,
-	soundUri: Uri,
-	errorListener: MediaPlayer.OnErrorListener,
-): Throwable? = try {
-	player.apply {
-		setAudioAttributes(
-			AudioAttributes.Builder()
-				.setUsage(AudioAttributes.USAGE_ALARM)
-				.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-				.build(),
-		)
-		setDataSource(context, soundUri)
-		isLooping = true
-		setOnErrorListener(errorListener)
-		prepare()
-	}
-	null
-} catch (e: IOException) {
-	e
-} catch (e: IllegalStateException) {
-	e
-} catch (e: IllegalArgumentException) {
-	e
-} catch (e: SecurityException) {
-	e
-}
-
-private fun releasePlayerSafely(player: MediaPlayer) {
-	try {
-		player.release()
-	} catch (e: IllegalStateException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to release MediaPlayer", e)
-	}
-}
-
-private fun startPlayerSafely(player: MediaPlayer): String? = try {
-	player.start()
-	null
-} catch (e: IllegalStateException) {
-	Log.w(PLAY_ALARM_LOG_TAG, "Failed to start MediaPlayer", e)
-	e.message.orEmpty().ifBlank { e.javaClass.simpleName }
-}
-
-private fun resumePlaybackAfterFocusGain(player: MediaPlayer): String? {
-	val isCurrentlyPlaying = try {
-		player.isPlaying
-	} catch (e: IllegalStateException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to query MediaPlayer state", e)
-		true
-	}
-	return if (!isCurrentlyPlaying) startPlayerSafely(player) else null
 }
