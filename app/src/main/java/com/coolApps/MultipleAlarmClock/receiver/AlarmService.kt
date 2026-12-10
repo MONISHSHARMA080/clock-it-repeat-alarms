@@ -147,6 +147,7 @@ class AlarmService(
 	private fun startPlayingSession(session: ActiveAlarmSession, startId: Int? = null): Int {
 		playbackJob?.cancel()
 		timeoutJob?.cancel()
+		playAlarm.stop()
 		val notification = buildAlarmNotification(this, session.intentData, cachedLargeIcon)
 		val startError = startForegroundSafely(notification)
 		if (startError != null) {
