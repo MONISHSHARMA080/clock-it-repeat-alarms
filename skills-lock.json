@@ -1,239 +1,727 @@
 {
-  "version": 1,
   "skills": {
     "ab-test-store-listing": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/ab-test-store-listing/SKILL.md",
-      "computedHash": "a146d36a8725cee8a93893d8399dcc7eebd9889849aea2ce5eb033da7db0cad3"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "android-aso": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "8f339e0ca59c3e47db4dc6af52c7a5cb7c6b2f337a81c6f7427f59ea687390e6",
       "skillPath": "skills/android-aso/SKILL.md",
-      "computedHash": "f5402ea96ce5a41918382de166827a94a28cf6cc35ba29cebfbf811cd619f0b8"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "app-analytics": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/app-analytics/SKILL.md",
-      "computedHash": "d448c0b063be9aaf8a50e34e396708a705cf5a03553ecd7d6a09d621b6e11cc4"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "app-clips": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/app-clips/SKILL.md",
-      "computedHash": "0d3ae448ca7832326876110775fce256dd75664033a62e05c6f83f72afd0490b"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "app-icon-optimization": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/app-icon-optimization/SKILL.md",
-      "computedHash": "cbd6d2c1ad5708dc4c00fe542dad3dcc575cc66ceb82b3ead411d6ac20173a1a"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "app-launch": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/app-launch/SKILL.md",
-      "computedHash": "8297e9160f591268bc6005c6f8996efd8dbfc2000811ffe5b1a79c75ebd9123d"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "app-marketing-context": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/app-marketing-context/SKILL.md",
-      "computedHash": "190347fce5aee1aad7c946d954289547c0475b325d46359cbde83323f3d5fb02"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "app-preview-video": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/app-preview-video/SKILL.md",
-      "computedHash": "3e8340da41bba08c79781daf618b0b9b8d04f3325d67b2bb0754c5090acbc3b8"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "app-rejection-recovery": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/app-rejection-recovery/SKILL.md",
-      "computedHash": "5148516364825cda6b70152418c8429b4252bc0f6d993b223d41c8560a1a9bba"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "app-store-featured": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/app-store-featured/SKILL.md",
-      "computedHash": "775924f2040d0895ab321cf726adb45a2130420351d9ae26c7ca1e1801a59395"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "apple-search-ads": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/apple-search-ads/SKILL.md",
-      "computedHash": "735639c0470adc80af02040d9f87b7331f2d38e7af2527f8ffcbfb9c19bd0451"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "architect": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "b2c440fa359b72e30115258c62df7c96713dcac1fee0abb9e18033901d8a9982",
+      "ref": "main",
+      "skillPath": "pstack/skills/architect/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "arena": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "926f3a4028a5cdd36e036c5c8146a28f1d685de13a8c6cf9d919e8ed0c7e4060",
+      "ref": "main",
+      "skillPath": "pstack/skills/arena/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "asc-metrics": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/asc-metrics/SKILL.md",
-      "computedHash": "f073b14bcbe9f7cc6da9c41799ae5ab2471bfe50ecb0c4432be41ae578da5ce7"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "aso-audit": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/aso-audit/SKILL.md",
-      "computedHash": "3d2eb475a58f5913bb78802491f6845f713da3bbf1d5581e2a2c54f0ae540941"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "attribution-setup": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/attribution-setup/SKILL.md",
-      "computedHash": "ea6f8bb64b3922f53789578ef2458eab43fee0ea1c354a2e8d824bba45d769c8"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "automate-me": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "fd3fab5ee83f30e8d3843a56debe9cb875e5c2d1af458834799f5b3434ffd374",
+      "ref": "main",
+      "skillPath": "pstack/skills/automate-me/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "benchmark-checklist": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "adc8a48e433402b97a9b6f9393496ee0c02ae437cfc1aba709411c56fd6fb778",
+      "ref": "main",
+      "skillPath": "pstack/skills/benchmark-checklist/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "blast-radius": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "f9ec7353939c4449f2edb1cd195049f477b9ba6c0a869de75c7b440e27295f01",
+      "ref": "main",
+      "skillPath": "pstack/skills/blast-radius/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "bro": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "f20a76d629ff552e85205507bcab051cc33667943f2c5bb5879b0475f26c7429",
+      "ref": "main",
+      "skillPath": "pstack/skills/bro/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "category-positioning": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/category-positioning/SKILL.md",
-      "computedHash": "043a2e8ada2e3f8fa6bc872111de32686219e9d083d7f64384112a5ddff84aac"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "competitor-analysis": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/competitor-analysis/SKILL.md",
-      "computedHash": "0cb970b55d107547a5edd9eb833d06644fd27f9c6aef6126b7c3fe5cd045ef0e"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "competitor-tracking": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/competitor-tracking/SKILL.md",
-      "computedHash": "63064b2caabfd053c04d6281227dcf7ec29ee43ea1118233815f19d5963b382f"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "correct": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "63f55b279f1298d3cabe91999063920cdc2a2f16a671cb8fbd87ddecc7fde216",
+      "ref": "main",
+      "skillPath": "pstack/skills/correct/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "crash-analytics": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/crash-analytics/SKILL.md",
-      "computedHash": "4b202563ac2b174b84f9184bee0a20b1b2b94c7cdbd1b6b8b57425bee738cc76"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "create-formal-verification-skill": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "c968cb41c00203d7818089ff9356126f0e25aa0d5cb35031206f2558208ddcee",
+      "ref": "main",
+      "skillPath": "pstack/skills/create-formal-verification-skill/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "create-verification-skill": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "8a96bace9d61f0c3bfc226755a7de750cfc738f4e3c598430401077d9b9f42d6",
+      "ref": "main",
+      "skillPath": "pstack/skills/create-verification-skill/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "creator-ugc-marketing": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/creator-ugc-marketing/SKILL.md",
-      "computedHash": "1ecda189e848e60bfa2147d4983dfca5063dead6dd96ee714211d8a10540a983"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "custom-product-pages": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/custom-product-pages/SKILL.md",
-      "computedHash": "56728f769e5a118cbaeba4190989197e291759be64bc4278be6315c9cac99cf6"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "figure-it-out": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "54d3d1314433e4cc20226e549a00038d1c1f96df162726ddebdac4a4167dbc02",
+      "ref": "main",
+      "skillPath": "pstack/skills/figure-it-out/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "how": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "68d69cebe27179ed5fe090d44aa4841ea808ac0b68c41be2a09d36de6169fc4e",
+      "ref": "main",
+      "skillPath": "pstack/skills/how/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "in-app-events": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/in-app-events/SKILL.md",
-      "computedHash": "ecba95962ddc4055e364174ffdc0e68f6408fdf8d918bf12399d60752c399c7d"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "in-your-own-words": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "eaacabc9a2c7a1a674334a4e01e5900a6f7a764d405237ce17d4e4200cf528be",
+      "ref": "main",
+      "skillPath": "pstack/skills/in-your-own-words/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "interrogate": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "45b67702b12e70485937b5efb0f1217d198ee2bbc8393b70877a3fb496102bdd",
+      "ref": "main",
+      "skillPath": "pstack/skills/interrogate/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "ketchup": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "f2f883bf6e1e1e9de3936d21faa3c64da9f8e9c103499f6dee8c3eb6d455083e",
+      "ref": "main",
+      "skillPath": "pstack/skills/ketchup/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "ketchup-video": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "2cf5134c32cd8dd4d76f4c69bc0fc2036254cd77f6de1b6ec440ce8653fdd6be",
+      "ref": "main",
+      "skillPath": "pstack/skills/ketchup-video/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "keyword-research": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/keyword-research/SKILL.md",
-      "computedHash": "16189d57cc4e195b71ddc82445b3a16e8b2f9090669e01fb39e8c8d094f6a06c"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "localization": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/localization/SKILL.md",
-      "computedHash": "279d66d00f89289182335e62a3bb780058c9daf0944c1584676501df66aeb2a5"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "maintain-formal-verification-skill": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "10c850aa0b1db151e2b196428c0166bebbb0ae307032d71bf1cadc82eb93e669",
+      "ref": "main",
+      "skillPath": "pstack/skills/maintain-formal-verification-skill/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "maintain-verification-skill": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "7e8fa052ad6e9935e53225dcadf7e1c29f2a9c1efc82bb8dd73d4d019fb2cb21",
+      "ref": "main",
+      "skillPath": "pstack/skills/maintain-verification-skill/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "make-bot-ui": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "8f32748333369065a97d536e463ffbf40c6c908c32ad3ac342f8337fdef45914",
+      "ref": "main",
+      "skillPath": "pstack/skills/make-bot-ui/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "market-movers": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/market-movers/SKILL.md",
-      "computedHash": "a80f5778b19cce22278923e653dd7f69b2463f25de46c0ccb2926e72b5ceb638"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "market-pulse": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/market-pulse/SKILL.md",
-      "computedHash": "2a118a484a70877347bc1f28699ac8451ee64d6e148b41b7c234147557cef47f"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "metadata-optimization": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/metadata-optimization/SKILL.md",
-      "computedHash": "16ad5203b36914d9b19b46f67c394931c9c2eb82fa45c3d3d0f46c1c994c80fd"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "monetization-strategy": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "135f499a0debd0cd5a9025dceebc28c0ce42790650089ad07c1935b3f7bb15fb",
       "skillPath": "skills/monetization-strategy/SKILL.md",
-      "computedHash": "7b175044a2f7c1e5e747a0c3c8a24f5e2f74c1e52ef8b3fbd463a3badf150fb5"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "no-comments": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "1de806dd7db5b65c0d06cda8485be3bc368ae7005c5bb269098bef1fa64b686a",
+      "ref": "main",
+      "skillPath": "pstack/skills/no-comments/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "no-prose": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "79954e463df80d65c911025fe79886a848dc7b1776fe3161fbdef613c41ea954",
+      "ref": "main",
+      "skillPath": "pstack/skills/no-prose/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "onboarding-optimization": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "420b3039099c55b1f6e24efdaead125c512a56efae46d0017bd3e6b43ebfb05d",
       "skillPath": "skills/onboarding-optimization/SKILL.md",
-      "computedHash": "ad4ecee81dec8ecce4a83759e7a5a1f19d8f6a393500d27a231525e735311747"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "paywall-optimization": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "d19a5ce4b0bd5364db411f80ffdd7df220fbe48e37e6fcae562d9f75a0ef31e3",
       "skillPath": "skills/paywall-optimization/SKILL.md",
-      "computedHash": "5ac1d3afc2a3ccac0bcfe9d34bea83f2e1fc7a8d81e6b4cc7634852b303a061d"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "poteto-help": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "cd6ab883ad92928a8fc7e7abca81552c34bb127bca0af511efa1dd0d10ff968e",
+      "ref": "main",
+      "skillPath": "pstack/skills/poteto-help/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "poteto-mode": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "4cc106cd603729805f1f0b26e4c088bce2c9b30bc67b478106de63c9d1ceb808",
+      "ref": "main",
+      "skillPath": "pstack/skills/poteto-mode/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "press-and-pr": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/press-and-pr/SKILL.md",
-      "computedHash": "52bd8a304af5afc42f73a8cb9653a5864a47bb77c3c45fac9e337b1a6abefe7f"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "principle-attack-the-premise": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "1c60462f3a3ea72bca5383137ec261feae13cbac8c2d68c65188c710d08d63f8",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-attack-the-premise/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-boundary-discipline": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "a71373be3a3262d674bc2072f04163be9e1c2c87771068bfd027f757266facee",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-boundary-discipline/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-build-the-lever": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "c57e1d33f94e632e538d890ededbd9bc78a11677334211d85922ee86ba352f36",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-build-the-lever/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-encode-lessons-in-structure": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "164c25e039539bc5cc04f109f3596d723e40c68f9745cd35129b34d4fe3e706e",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-encode-lessons-in-structure/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-exhaust-the-design-space": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "223970dbf26021ca33726e793017dbbeac919edfbd6873d5e9d5eff2babb9bec",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-exhaust-the-design-space/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-experience-first": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "7e4608c81af0efa3aaa472ae90d6bb790db47d4678419f0fdda75f81f451a520",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-experience-first/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-explain-the-number": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "12bf1fd4f702f425991e6c8f321d9481f7df1d41c6e9768c4ee94b9e8b6a11a7",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-explain-the-number/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-fix-root-causes": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "caa4470c10bb7e5c58fac5da77154c5536a89e4549e292f8ecff8ac61b2b4546",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-fix-root-causes/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-foundational-thinking": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "c5428edcaddf914cac196eb49fb4f344103b1feef9eb9ba315213cf128727b2a",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-foundational-thinking/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-guard-the-context-window": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "d0b6808ab070ab9d020c718687d3f96324833144537d1e635762c90861fe8821",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-guard-the-context-window/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-laziness-protocol": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "23fb5314b8b2bfb6c2b783892e791aca6c59c69313b714eecc11704e4a2d38cb",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-laziness-protocol/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-make-operations-idempotent": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "bd489510037de30e8b5924bc3eb60fd93f65621992295698ac9e7bea3f4e68b9",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-make-operations-idempotent/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-migrate-callers-then-delete-legacy-apis": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "23afe0ad1c7daa04d8dd306be2f132809dfb18fa7b783d85f749fe83b71d8784",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-minimize-reader-load": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "97f5f52cf69ce89e0fb1fc9c1e150cf2e7cb75fe6e48b1bee29d62d253bccfed",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-minimize-reader-load/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-model-the-domain": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "a9c5c59b7a3a4f9b60c1b462ebedad84c26c6cf3848af995269dc8eae7391157",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-model-the-domain/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-never-block-on-the-human": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "ab707816f6a0d48148bff1d7e27c56d76b23ef77fe642c094fbb7812e00474d7",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-never-block-on-the-human/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-outcome-oriented-execution": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "684e3f3887348aed42daa9e51cee47009c84187569c55f3365d16cfef070ff24",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-outcome-oriented-execution/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-prove-it-works": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "e1903c637f60b63a8ded3ca9ec60d132190f0473085581be7fcf1fb8cb18bb49",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-prove-it-works/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-redesign-from-first-principles": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "c6b2348402c9c1a4d3b43ab695ad8dbb6a92b19e02e08f6395146ab9b1b61ce9",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-redesign-from-first-principles/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-separate-before-serializing-shared-state": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "7be23154bac7c6858b373fb5525e847028c06487a91f502ad8a9ac96b9d5b408",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-separate-before-serializing-shared-state/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-sequence-verifiable-units": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "a42555063ab83a206c893b22ccbb2b5aed20a3d10dc770d0d99801525d15012b",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-sequence-verifiable-units/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-subtract-before-you-add": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "97e61b7e5e8fa4aa1673b1d1d3a5508f5f36cc2f888866caf68992469569171e",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-subtract-before-you-add/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-test-behavior-not-implementation": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "b93367ed8c011dcdff2af67197a669d6b2270972f5a2c606d4fd7c6188752417",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-test-behavior-not-implementation/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "principle-type-system-discipline": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "ea9703ceec880ec704b84afcc218c112850f96ceec6908fd71b436402f317f98",
+      "ref": "main",
+      "skillPath": "pstack/skills/principle-type-system-discipline/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "rating-prompt-strategy": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "9e7b55613e7333e957aefdd867bf99562ed5c74610e65ee160f7cc20e8878b97",
       "skillPath": "skills/rating-prompt-strategy/SKILL.md",
-      "computedHash": "d9a3471479fb02249d5c5272e105db7ab53e07a786c5f2041c38479d245adbda"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "recall": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "4e7421b389d5cd4c781dcf4e18170dfaa014816001560f2708fc433dbb1493e8",
+      "ref": "main",
+      "skillPath": "pstack/skills/recall/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "referral-program": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/referral-program/SKILL.md",
-      "computedHash": "06222b37e4d53a6dc1307913e07abd6303d59661e05185e1122838105202c69a"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "reflect": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "2ffb9103a66a67d319c12a2f2c1cb92185e89379e337e95b9c3fca705d2cd6ca",
+      "ref": "main",
+      "skillPath": "pstack/skills/reflect/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "reframe": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "bd984cd86420a4b8ec8561d43767f99bfb3b1818f8ab823b264030c17daf31ef",
+      "ref": "main",
+      "skillPath": "pstack/skills/reframe/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "retention-optimization": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "155837c5cdd3993b2849b2072a138a50a41cdcebd26906126682f57526525eb5",
       "skillPath": "skills/retention-optimization/SKILL.md",
-      "computedHash": "396b63944c41a206b6c1971a74266ce75ef086a679d72f8054d0f531bf4afc25"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "review-management": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/review-management/SKILL.md",
-      "computedHash": "3bf51fff1800b1a8b7984cd232c89ee62f58a1d4b2c2cd88107d1260acfbe21d"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "screenshot-optimization": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/screenshot-optimization/SKILL.md",
-      "computedHash": "c48beb6c88a9a56d89fc302d5c1dfe2c48929cad719136edf0029d9d4577d244"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
     },
     "seasonal-aso": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/seasonal-aso/SKILL.md",
-      "computedHash": "9b3a8d8e23e9964ee0d9e91aa6fc8da5c97b29262169f44ed17335121f656a27"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "setup-pstack": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "1780e98d1f917edd1b09986432cdad9dc4538c548337ce8ee97246c994d9e3f1",
+      "ref": "main",
+      "skillPath": "pstack/skills/setup-pstack/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "sharpen": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "27a8957e6dbd9c1f50228592b1aa1ef5598aef14d4c2047213a740ecdbfc217f",
+      "ref": "main",
+      "skillPath": "pstack/skills/sharpen/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "show-me-your-work": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "b3b8fc893360ad9551cc87636eeb41777a591a4860af256eae37481517c46c5b",
+      "ref": "main",
+      "skillPath": "pstack/skills/show-me-your-work/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "statechart": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "c38cbb8ea6132277c409262604751b6dc546d29a7121ace1161096fdeef44f3b",
+      "ref": "main",
+      "skillPath": "pstack/skills/statechart/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "subscription-lifecycle": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/subscription-lifecycle/SKILL.md",
-      "computedHash": "c37ae50bd23c541fddee4ed232d56c2aefcad267dd3a98a4f0b136078570d2ee"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "swarm": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "c48fbcf5eee7d1d10bf848eec8329a91133dae323e778a84eda771fe58659fa7",
+      "ref": "main",
+      "skillPath": "pstack/skills/swarm/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "tdd": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "c88ebf09cd7df89476eca9afb62748d73ca00346cfb044852c0bbb4066e78e27",
+      "ref": "main",
+      "skillPath": "pstack/skills/tdd/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "teach": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "94896cc672bd5e849e2da0708abd9b89a6b15d4c525e106cb1a84d741ddaf2f9",
+      "ref": "main",
+      "skillPath": "pstack/skills/teach/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "technical-writing": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "a073968ea82cfed3e31be2403ff824783d4a342b2fac551532df0d6c76f51af1",
+      "ref": "main",
+      "skillPath": "pstack/skills/technical-writing/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "thermo-nuclear-code-quality-review": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "705eb32106f0fec9c9e9b4afccb6156f17f6e8829368e54cd5b53f10e4374340",
+      "ref": "main",
+      "skillPath": "cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "typescript-best-practices": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "fb35e49d1b6a48fa42d81fff0e4e9834b8f98e0ebcf188203680f1f4265df690",
+      "ref": "main",
+      "skillPath": "pstack/skills/typescript-best-practices/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "ua-campaign": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/ua-campaign/SKILL.md",
-      "computedHash": "fd7e9079c30e86943060ab7da00d3ef36034b9c318820d28dd53b8424fc7b96d"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "unslop": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "4bbcb6719a8f0f6f7fb46752e1c360791d7758a837708e300a06fc7d6907938c",
+      "ref": "main",
+      "skillPath": "pstack/skills/unslop/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "web-to-app-funnel": {
-      "source": "eronred/aso-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/web-to-app-funnel/SKILL.md",
-      "computedHash": "2f6bc44b80332490a1f22289b699282c4e90b75a2e3ccb1f2151576edbe656b7"
+      "source": "eronred/aso-skills",
+      "sourceType": "github"
+    },
+    "why": {
+      "commit": "86f7cdeff476dad1196e2edc7137488e68b97788",
+      "computedHash": "2050d10fff1d0fa6e19c0a96552a641af6a24f012614955a6dcf3763bf54ac3c",
+      "ref": "main",
+      "skillPath": "pstack/skills/why/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
