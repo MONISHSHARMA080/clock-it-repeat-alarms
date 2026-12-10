@@ -3,10 +3,11 @@ package com.coolApps.MultipleAlarmClock.util
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.coolApps.MultipleAlarmClock.domain.repository.UserPreferencesRepository
+import com.coolApps.MultipleAlarmClock.data.preferences.Settings
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
+import com.coolApps.MultipleAlarmClock.domain.repository.UserPreferencesRepository
 import com.google.android.gms.appset.AppSet
 import com.google.android.gms.appset.AppSetIdInfo
 import com.posthog.PostHog
@@ -50,8 +51,9 @@ class AnonymousUserIdentifier(
 	}
 
 	private suspend fun identifyInPostHog(userId: String, info: AppSetIdInfo?) {
-		val installedAtIso = resolveInstalledAtIso()
-		val userProperties = buildUserProperties(info)
+		val settings = readSettingsOrNull()
+		val installedAtIso = resolveInstalledAtIso(settings)
+		val userProperties = buildUserProperties(info, settings)
 		PostHog.identify(
 			distinctId = userId,
 			userProperties = userProperties,
@@ -59,13 +61,15 @@ class AnonymousUserIdentifier(
 		)
 	}
 
-	private suspend fun resolveInstalledAtIso(): String {
-		val storedInstallMs = try {
-			userPreferencesRepository.getSettings().installEpochTimeMs
-		} catch (e: IOException) {
-			logD("Failed to read installEpochTimeMs: ${e.message.orEmpty()}")
-			0L
-		}
+	private suspend fun readSettingsOrNull(): Settings? = try {
+		userPreferencesRepository.getSettings()
+	} catch (e: IOException) {
+		logD("Failed to read user settings: ${e.message.orEmpty()}")
+		null
+	}
+
+	private fun resolveInstalledAtIso(settings: Settings?): String {
+		val storedInstallMs = settings?.installEpochTimeMs ?: 0L
 		val installEpochMs = if (storedInstallMs > 0L) storedInstallMs else getFirstInstallTimeMs(context)
 		return if (installEpochMs > 0L) {
 			Instant.ofEpochMilli(installEpochMs).toString()
@@ -74,10 +78,16 @@ class AnonymousUserIdentifier(
 		}
 	}
 
-	private fun buildUserProperties(info: AppSetIdInfo?): Map<String, Any> {
-		if (info == null) return mapOf(PROP_ID_SOURCE to ID_SOURCE_UUID_FALLBACK)
+	private fun buildUserProperties(info: AppSetIdInfo?, settings: Settings?): Map<String, Any> {
+		val notificationProps = mapOf(
+			Analytics.PROP_PUSH_NOTIFICATIONS_OPTED_OUT to (settings?.pushNotificationsOptedOut ?: false),
+			Analytics.PROP_TRIAL_REMINDERS_OPTED_OUT to (settings?.trialRemindersOptedOut ?: false),
+		)
+		if (info == null) {
+			return notificationProps + mapOf(PROP_ID_SOURCE to ID_SOURCE_UUID_FALLBACK)
+		}
 		val scope = if (info.scope == AppSetIdInfo.SCOPE_APP) SCOPE_APP else SCOPE_DEVELOPER
-		return mapOf(
+		return notificationProps + mapOf(
 			PROP_APP_SET_ID_SCOPE to scope,
 			PROP_ID_SOURCE to ID_SOURCE_APP_SET_ID,
 		)

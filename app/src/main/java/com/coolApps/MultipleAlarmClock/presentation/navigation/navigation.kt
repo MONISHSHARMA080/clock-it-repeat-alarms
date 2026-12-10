@@ -52,6 +52,7 @@ import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingScre
 import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingStartVariant
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmEditorMode
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmFlowScreen
+import com.coolApps.MultipleAlarmClock.presentation.settings.NotificationsScreen
 import com.coolApps.MultipleAlarmClock.presentation.settings.PremiumPaywallDialog
 import com.coolApps.MultipleAlarmClock.presentation.settings.SettingsScreen
 import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenter
@@ -124,13 +125,7 @@ fun NavigationStack(
 		val target = deepLinkScreen ?: return@LaunchedEffect
 		if (backStack.lastOrNull() != target) {
 			backStack.clear()
-			when {
-				target == Screen.AlarmContainer || target.isOnboarding -> backStack.add(target)
-				else -> {
-					backStack.add(Screen.AlarmContainer)
-					backStack.add(target)
-				}
-			}
+			backStack.addAll(buildDeepLinkBackStack(target))
 		}
 		latestConsumeDeepLink()
 	}
@@ -190,11 +185,20 @@ fun NavigationStack(
 						val onOpenCustomerCenter = dropUnlessResumed {
 							backStack.add(Screen.CustomerCenter)
 						}
+						val onNavigateToNotifications = dropUnlessResumed {
+							backStack.add(Screen.NotificationsScreen)
+						}
 						SettingsScreen(
 							onNavigateBack = onBack,
 							onShowPaywall = showPaywall,
 							onNavigateToCustomerCenter = onOpenCustomerCenter,
+							onNavigateToNotifications = onNavigateToNotifications,
 						)
+					}
+
+					entry<Screen.NotificationsScreen> {
+						val onBack = dropUnlessResumed { popBackStack() }
+						NotificationsScreen(onNavigateBack = onBack)
 					}
 
 					entry<Screen.AlarmContainer>(
@@ -294,9 +298,7 @@ private fun buildInitialKeys(
 	isFirstLaunch: Boolean,
 	onboardingFlow: OnboardingFlow,
 ): List<Screen> = when {
-	deepLinkScreen != null && deepLinkScreen != Screen.AlarmContainer && !deepLinkScreen.isOnboarding ->
-		listOf(Screen.AlarmContainer, deepLinkScreen)
-	deepLinkScreen != null -> listOf(deepLinkScreen)
+	deepLinkScreen != null -> buildDeepLinkBackStack(deepLinkScreen)
 	isFirstLaunch -> listOf(
 		Screen.Onboarding(
 			variant = when (onboardingFlow) {
@@ -307,6 +309,16 @@ private fun buildInitialKeys(
 		),
 	)
 	else -> listOf(Screen.AlarmContainer)
+}
+
+private fun buildDeepLinkBackStack(target: Screen): List<Screen> = when {
+	target == Screen.AlarmContainer || target.isOnboarding -> listOf(target)
+	target == Screen.NotificationsScreen -> listOf(
+		Screen.AlarmContainer,
+		Screen.SettingsScreen,
+		Screen.NotificationsScreen,
+	)
+	else -> listOf(Screen.AlarmContainer, target)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -6,6 +6,7 @@ import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
+import com.google.firebase.FirebaseApp
 import com.posthog.PersonProfiles
 import com.posthog.PostHog
 import com.posthog.PostHogFeatureFlagsCallback
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Inject
 @SingleIn(AppScope::class)
@@ -32,6 +34,17 @@ class Analytics(
 ) {
 	companion object {
 		const val POSTHOG_HOST = "https://us.i.posthog.com"
+
+		internal const val PROP_PUSH_NOTIFICATIONS_OPTED_OUT = "push_notifications_opted_out"
+		internal const val PROP_TRIAL_REMINDERS_OPTED_OUT = "trial_reminders_opted_out"
+
+		private const val EVENT_NOTIFICATION_PREFERENCES_UPDATED = "notification_preferences_updated"
+		private const val EVENT_TRIAL_STATE_SYNCED = "trial_state_synced"
+		private const val EVENT_TRIAL_STARTED = "trial_started"
+		private const val PROP_IS_TRIAL_ACTIVE = "is_trial_active"
+		private const val PROP_TRIAL_WILL_RENEW = "trial_will_renew"
+		private const val PROP_TRIAL_EXPIRATION_AT = "trial_expiration_at"
+		private const val PROP_PRODUCT_ID = "product_id"
 
 		private val EMULATOR_FINGERPRINT_PREFIXES = listOf("generic", "unknown")
 		private val EMULATOR_HARDWARE_MARKERS = listOf("goldfish", "ranchu")
@@ -53,6 +66,8 @@ class Analytics(
 		BuildConfig.POSTHOG_API_KEY.isNotBlank() &&
 		!isRunningOnEmulator()
 
+	private val isInitialized = AtomicBoolean(false)
+
 	private val _featureFlagsData = MutableStateFlow<FeatureFlagsData?>(null)
 	val featureFlagsData: StateFlow<FeatureFlagsData?> = _featureFlagsData.asStateFlow()
 
@@ -63,16 +78,13 @@ class Analytics(
 				"keyPresent=${BuildConfig.POSTHOG_API_KEY.isNotBlank()}, " +
 				"emulator=${isRunningOnEmulator()})",
 		)
-		if (isEnabled) {
-			coroutineScope.launch(ioDispatcher) {
-				initializePostHog()
-			}
-		} else {
+		if (!isEnabled) {
 			_featureFlagsData.value = featureFlagLoader.disabledDefaults()
 		}
 	}
 
-	private fun initializePostHog() {
+	fun initialize() {
+		if (!isEnabled || !isInitialized.compareAndSet(false, true)) return
 		val postHogConfig = PostHogAndroidConfig(
 			projectToken = BuildConfig.POSTHOG_API_KEY,
 			host = POSTHOG_HOST,
@@ -94,7 +106,9 @@ class Analytics(
 				}
 			},
 		)
-		identifyAnonymousUser()
+		coroutineScope.launch(ioDispatcher) {
+			identifyAnonymousUser()
+		}
 	}
 
 	private fun loadFeatureFlagsFromPostHog() {
@@ -114,12 +128,69 @@ class Analytics(
 		)
 	}
 
-	fun setFcmToken(fid: String) {
+	fun registerPushToken(installationId: String) {
+		if (!isEnabled || installationId.isBlank()) return
+		val appId = try {
+			FirebaseApp.getInstance().options.projectId?.takeIf { it.isNotBlank() }
+		} catch (e: IllegalStateException) {
+			logD("FirebaseApp not initialized, skipping push token registration: ${e.message.orEmpty()}")
+			null
+		} ?: return
+		PostHog.registerPushNotificationToken(
+			deviceToken = installationId,
+			appId = appId,
+		)
+	}
+
+	fun syncNotificationPreferences(
+		isPushNotificationsOptedOut: Boolean,
+		isTrialRemindersOptedOut: Boolean,
+	) {
 		if (!isEnabled) return
+		val properties = mapOf(
+			PROP_PUSH_NOTIFICATIONS_OPTED_OUT to isPushNotificationsOptedOut,
+			PROP_TRIAL_REMINDERS_OPTED_OUT to isTrialRemindersOptedOut,
+		)
 		PostHog.capture(
-			event = "fcm_token_updated",
-			properties = mapOf("fcm_token" to fid),
-			userProperties = mapOf("fcm_token" to fid),
+			event = EVENT_NOTIFICATION_PREFERENCES_UPDATED,
+			properties = properties,
+			userProperties = properties,
+		)
+	}
+
+	fun syncTrialProperties(
+		isTrialActive: Boolean,
+		isTrialWillRenew: Boolean,
+		trialExpirationAt: String,
+	) {
+		if (!isEnabled) return
+		val userProperties = mapOf(
+			PROP_IS_TRIAL_ACTIVE to isTrialActive,
+			PROP_TRIAL_WILL_RENEW to isTrialWillRenew,
+			PROP_TRIAL_EXPIRATION_AT to trialExpirationAt,
+		)
+		PostHog.capture(
+			event = EVENT_TRIAL_STATE_SYNCED,
+			properties = userProperties,
+			userProperties = userProperties,
+		)
+	}
+
+	fun captureTrialStarted(
+		trialExpirationAt: String,
+		isTrialWillRenew: Boolean,
+		productIdentifier: String,
+	) {
+		if (!isEnabled) return
+		val userProperties = mapOf(
+			PROP_IS_TRIAL_ACTIVE to true,
+			PROP_TRIAL_WILL_RENEW to isTrialWillRenew,
+			PROP_TRIAL_EXPIRATION_AT to trialExpirationAt,
+		)
+		PostHog.capture(
+			event = EVENT_TRIAL_STARTED,
+			properties = userProperties + mapOf(PROP_PRODUCT_ID to productIdentifier),
+			userProperties = userProperties,
 		)
 	}
 
