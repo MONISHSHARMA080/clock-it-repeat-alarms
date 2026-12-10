@@ -96,7 +96,7 @@ class NavigationViewModel(
 		analytics.captureEvent(eventName, properties)
 	}
 
-	fun capturePushNotificationOpened(intent: Intent?) {
+	fun capturePushNotificationOpened(intent: Intent) {
 		analytics.capturePushNotificationOpened(intent)
 	}
 

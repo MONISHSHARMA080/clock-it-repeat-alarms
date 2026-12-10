@@ -1,6 +1,11 @@
 package com.coolApps.MultipleAlarmClock.presentation.settings
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -50,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.domain.model.NotificationHeroWarning
 import com.coolApps.MultipleAlarmClock.domain.model.NotificationOsSnapshot
 import com.coolApps.MultipleAlarmClock.domain.model.NotificationPreferences
 import com.coolApps.MultipleAlarmClock.domain.model.OptionalNotificationCategory
@@ -58,16 +62,14 @@ import com.coolApps.MultipleAlarmClock.domain.model.heroWarning
 import com.coolApps.MultipleAlarmClock.domain.model.mutedChannelIdIfAppAllowed
 import com.coolApps.MultipleAlarmClock.domain.model.readNotificationOsSnapshot
 import com.coolApps.MultipleAlarmClock.util.NotificationChannelType
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.google.accompanist.permissions.shouldShowRationale
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
-@OptIn(
-	ExperimentalMaterial3Api::class,
-	ExperimentalPermissionsApi::class,
-)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
 fun NotificationSettingsScreen(
 	onNavigateBack: () -> Unit,
@@ -83,7 +85,7 @@ fun NotificationSettingsScreen(
 	val permissionState = rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS) {
 		osSnapshot = readNotificationOsSnapshot(context)
 	}
-	val canPromptRuntimePermission = !permissionState.status.isGranted &&
+	val canPrompt = !permissionState.status.isGranted &&
 		(!hasRequestedPermission || permissionState.status.shouldShowRationale)
 
 	LifecycleResumeEffect(Unit) {
@@ -91,34 +93,22 @@ fun NotificationSettingsScreen(
 		onPauseOrDispose {}
 	}
 
-	val callbacks = remember(viewModel, context, permissionState) {
-		NotificationSettingsCallbacks(
-			onToggleCategory = viewModel::setCategoryEnabled,
-			onRequestPermission = {
-				hasRequestedPermission = true
-				permissionState.launchPermissionRequest()
-			},
-			onOpenAppSettings = { openAppNotificationSettings(context) },
-			onOpenChannelSettings = { channelId -> openChannelNotificationSettings(context, channelId) },
-		)
-	}
-
 	Scaffold(
 		modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
 		containerColor = MaterialTheme.colorScheme.surface,
 		contentWindowInsets = WindowInsets.safeDrawing,
-		topBar = {
-			NotificationSettingsTopBar(
-				scrollBehavior = scrollBehavior,
-				onNavigateBack = onNavigateBack,
-			)
-		},
+		topBar = { NotificationSettingsTopBar(scrollBehavior, onNavigateBack) },
 	) { paddingValues ->
-		NotificationSettingsContent(
+		NotificationSettingsList(
 			preferences = preferences,
 			osSnapshot = osSnapshot,
-			canPromptRuntimePermission = canPromptRuntimePermission,
-			callbacks = callbacks,
+			heroWarning = osSnapshot.heroWarning(canPrompt),
+			onToggle = viewModel::setCategoryEnabled,
+			onRequestPermission = {
+				hasRequestedPermission = true
+				permissionState.launchPermissionRequest()
+			},
+			onOpenSettings = { channelId -> openNotificationSettings(context, channelId) },
 			modifier = Modifier.padding(paddingValues),
 		)
 	}
@@ -129,11 +119,9 @@ fun NotificationSettingsScreen(
 private fun NotificationSettingsTopBar(
 	scrollBehavior: TopAppBarScrollBehavior,
 	onNavigateBack: () -> Unit,
-	modifier: Modifier = Modifier,
 ) {
 	val view = LocalView.current
 	LargeTopAppBar(
-		modifier = modifier,
 		title = {
 			Text(
 				text = stringResource(R.string.notification_settings_title),
@@ -161,55 +149,66 @@ private fun NotificationSettingsTopBar(
 	)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NotificationSettingsContent(
+private fun NotificationSettingsList(
 	preferences: NotificationPreferences,
 	osSnapshot: NotificationOsSnapshot,
-	canPromptRuntimePermission: Boolean,
-	callbacks: NotificationSettingsCallbacks,
+	heroWarning: NotificationOsSnapshot.HeroWarning?,
+	onToggle: (OptionalNotificationCategory, Boolean) -> Unit,
+	onRequestPermission: () -> Unit,
+	onOpenSettings: (String?) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	val heroWarning = osSnapshot.heroWarning(canPromptRuntimePermission)
-
-	Box(
-		modifier = modifier.fillMaxSize(),
-		contentAlignment = Alignment.TopCenter,
-	) {
+	Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
 		LazyColumn(
-			modifier = Modifier
-				.widthIn(max = 640.dp)
-				.fillMaxSize(),
+			modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
 			contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
 			verticalArrangement = Arrangement.spacedBy(3.dp),
 		) {
 			item(key = "hero_warning") {
-				AnimatedHeroWarningItem(
-					warning = heroWarning,
-					callbacks = callbacks,
-				)
+				HeroWarningItem(heroWarning, onRequestPermission, onOpenSettings)
 			}
 
 			item(key = "alarms_locked") {
 				AlarmsLockedCard(
-					mutedChannelId = osSnapshot.mutedChannelIdIfAppAllowed(
-						NotificationChannelType.AlarmNotification,
-					),
-					onFixChannel = callbacks.onOpenChannelSettings,
+					mutedChannelId = osSnapshot.mutedChannelIdIfAppAllowed(NotificationChannelType.AlarmNotification),
+					onFixChannel = onOpenSettings,
 				)
 				Spacer(Modifier.height(20.dp))
 			}
 
-			item(key = "optional_categories") {
-				OptionalCategoriesStack(
-					preferences = preferences,
-					osSnapshot = osSnapshot,
-					callbacks = callbacks,
+			item(key = "push_notifications") {
+				OptionalNotificationToggleCard(
+					icon = Icons.Rounded.NotificationsActive,
+					title = stringResource(R.string.notification_settings_push_title),
+					subtitle = stringResource(R.string.notification_settings_push_subtitle),
+					isChecked = preferences.isPushNotificationsEnabled,
+					onCheckedChange = { onToggle(OptionalNotificationCategory.PushNotifications, it) },
+					onOpenChannelSettings = onOpenSettings,
+					mutedChannelId = osSnapshot.mutedChannelIdIfAppAllowed(NotificationChannelType.PushNotification),
+					topCorner = 24.dp,
+					bottomCorner = 6.dp,
+				)
+			}
+
+			item(key = "trial_reminder") {
+				OptionalNotificationToggleCard(
+					icon = Icons.Rounded.WorkspacePremium,
+					title = stringResource(R.string.notification_settings_trial_title),
+					subtitle = stringResource(R.string.notification_settings_trial_subtitle),
+					isChecked = preferences.isTrialRemindersEnabled,
+					onCheckedChange = { onToggle(OptionalNotificationCategory.TrialEndingReminder, it) },
+					onOpenChannelSettings = onOpenSettings,
+					mutedChannelId = osSnapshot.mutedChannelIdIfAppAllowed(NotificationChannelType.TrialReminder),
+					topCorner = 6.dp,
+					bottomCorner = 24.dp,
 				)
 			}
 
 			item(key = "android_settings_footer") {
 				Spacer(Modifier.height(20.dp))
-				AndroidNotificationSettingsCard(onClick = callbacks.onOpenAppSettings)
+				AndroidNotificationSettingsCard(onClick = { onOpenSettings(null) })
 			}
 		}
 	}
@@ -217,81 +216,55 @@ private fun NotificationSettingsContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AnimatedHeroWarningItem(
-	warning: NotificationHeroWarning?,
-	callbacks: NotificationSettingsCallbacks,
-	modifier: Modifier = Modifier,
+private fun HeroWarningItem(
+	heroWarning: NotificationOsSnapshot.HeroWarning?,
+	onRequestPermission: () -> Unit,
+	onOpenSettings: (String?) -> Unit,
 ) {
 	AnimatedVisibility(
-		visible = warning != null,
+		visible = heroWarning != null,
 		enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
 			fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
 		exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
 			fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
-		modifier = modifier,
 	) {
-		if (warning != null) {
+		heroWarning?.let { warning ->
 			Column {
-				NotificationHeroWarningBanner(
-					warning = warning,
-					onRequestPermission = callbacks.onRequestPermission,
-					onOpenAppSettings = callbacks.onOpenAppSettings,
-					onOpenChannelSettings = callbacks.onOpenChannelSettings,
-				)
+				NotificationHeroWarningBanner(warning, onRequestPermission, onOpenSettings)
 				Spacer(Modifier.height(17.dp))
 			}
 		}
 	}
 }
 
-@Composable
-private fun OptionalCategoriesStack(
-	preferences: NotificationPreferences,
-	osSnapshot: NotificationOsSnapshot,
-	callbacks: NotificationSettingsCallbacks,
-	modifier: Modifier = Modifier,
-) {
-	val pushSpec = NotificationToggleItemSpec(
-		icon = Icons.Rounded.NotificationsActive,
-		titleRes = R.string.notification_settings_push_title,
-		subtitleRes = R.string.notification_settings_push_subtitle,
-		isChecked = preferences.isPushNotificationsEnabled,
-		mutedChannelId = osSnapshot.mutedChannelIdIfAppAllowed(
-			OptionalNotificationCategory.PushNotifications.channelType,
-		),
-		topCorner = 24.dp,
-		bottomCorner = 6.dp,
-	)
-	val trialSpec = NotificationToggleItemSpec(
-		icon = Icons.Rounded.WorkspacePremium,
-		titleRes = R.string.notification_settings_trial_title,
-		subtitleRes = R.string.notification_settings_trial_subtitle,
-		isChecked = preferences.isTrialRemindersEnabled,
-		mutedChannelId = osSnapshot.mutedChannelIdIfAppAllowed(
-			OptionalNotificationCategory.TrialEndingReminder.channelType,
-		),
-		topCorner = 6.dp,
-		bottomCorner = 24.dp,
-	)
-
-	Column(
-		modifier = modifier,
-		verticalArrangement = Arrangement.spacedBy(3.dp),
-	) {
-		OptionalNotificationToggleCard(
-			spec = pushSpec,
-			onCheckedChange = { isEnabled ->
-				callbacks.onToggleCategory(OptionalNotificationCategory.PushNotifications, isEnabled)
+private fun openNotificationSettings(context: Context, channelId: String? = null) {
+	val intents = buildList {
+		if (channelId != null) {
+			add(
+				Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+					putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+					putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+				},
+			)
+		}
+		add(
+			Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+				putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 			},
-			onOpenChannelSettings = callbacks.onOpenChannelSettings,
 		)
-
-		OptionalNotificationToggleCard(
-			spec = trialSpec,
-			onCheckedChange = { isEnabled ->
-				callbacks.onToggleCategory(OptionalNotificationCategory.TrialEndingReminder, isEnabled)
-			},
-			onOpenChannelSettings = callbacks.onOpenChannelSettings,
+		add(
+			Intent(
+				Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+				Uri.fromParts("package", context.packageName, null),
+			),
 		)
+	}
+	for (intent in intents) {
+		try {
+			context.startActivity(intent)
+			return
+		} catch (e: ActivityNotFoundException) {
+			logD("Settings intent unavailable (${intent.action.orEmpty()}): ${e.message.orEmpty()}")
+		}
 	}
 }

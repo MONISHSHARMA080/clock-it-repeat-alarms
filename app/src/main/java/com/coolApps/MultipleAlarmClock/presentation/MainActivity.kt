@@ -47,7 +47,7 @@ class MainActivity(
 				(isFirstLaunch && navViewModel.onboardingFlow.value == OnboardingFlow.ONBOARDING_FLOW_UNSPECIFIED)
 		}
 		if (savedInstanceState == null) {
-			navViewModel.capturePushNotificationOpened(intent)
+			intent?.let(navViewModel::capturePushNotificationOpened)
 		}
 		deepLinkScreen = parseDeepLinkIntent(intent)
 

@@ -1,6 +1,5 @@
 package com.coolApps.MultipleAlarmClock.data.billing
 
-import com.coolApps.MultipleAlarmClock.domain.model.TrialStatus
 import com.coolApps.MultipleAlarmClock.util.logD
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.PeriodType
@@ -20,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Inject
 class EntitlementManager {
 	private val attached = AtomicBoolean(false)
+
 	private val _isPremium = MutableStateFlow(false)
 	val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
 
@@ -33,15 +33,12 @@ class EntitlementManager {
 	fun attachToPurchases() {
 		if (!Purchases.isConfigured || !attached.compareAndSet(false, true)) return
 		val purchases = Purchases.sharedInstance
-		purchases.updatedCustomerInfoListener =
-			UpdatedCustomerInfoListener { customerInfo ->
-				updateFrom(customerInfo)
-			}
+		purchases.updatedCustomerInfoListener = UpdatedCustomerInfoListener { customerInfo ->
+			updateFrom(customerInfo)
+		}
 		purchases.getCustomerInfoWith(
-			onSuccess = ::updateFrom,
-			onError = { error ->
-				logD("GooglePlayPaywallManager Error fetching customer info: $error")
-			},
+			onError = { error -> logD("Entitlement refresh failed: ${error.message}") },
+			onSuccess = { customerInfo -> updateFrom(customerInfo) },
 		)
 	}
 
@@ -61,7 +58,17 @@ class EntitlementManager {
 		}
 	}
 
+	sealed interface TrialStatus {
+		data object Inactive : TrialStatus
+
+		data class Active(
+			val isAutoRenewing: Boolean,
+			val expirationAtIso: String,
+			val expirationTimeMs: Long,
+		) : TrialStatus
+	}
+
 	object RevenueCatEntitlements {
-		const val PREMIUM = "premium"
+		const val PREMIUM = "Pro"
 	}
 }

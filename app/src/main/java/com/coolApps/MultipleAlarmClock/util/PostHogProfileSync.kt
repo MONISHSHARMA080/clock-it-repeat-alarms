@@ -3,8 +3,7 @@ package com.coolApps.MultipleAlarmClock.util
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
-import com.coolApps.MultipleAlarmClock.domain.model.PostHogNotificationProps
-import com.coolApps.MultipleAlarmClock.domain.model.TrialStatus
+import com.coolApps.MultipleAlarmClock.domain.model.NotificationPreferences
 import com.coolApps.MultipleAlarmClock.domain.model.toPostHogUserProperties
 import com.coolApps.MultipleAlarmClock.domain.repository.UserPreferencesRepository
 import com.google.firebase.installations.FirebaseInstallations
@@ -16,9 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicBoolean
 
 @SingleIn(AppScope::class)
 @Inject
@@ -29,39 +26,23 @@ class PostHogProfileSync(
 	@ApplicationScope private val coroutineScope: CoroutineScope,
 	@IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
-	private val started = AtomicBoolean(false)
-
 	fun start() {
-		if (!started.compareAndSet(false, true)) return
 		coroutineScope.launch(ioDispatcher) {
 			if (!analytics.awaitIdentified()) return@launch
-			syncPushInstallationId()
-			supervisorScope {
-				launch { observeNotificationPreferences() }
-				launch { observeTrialStatus() }
-			}
-		}
-	}
+			FirebaseInstallations.getInstance().id
+				.addOnSuccessListener { fid -> if (!fid.isNullOrBlank()) analytics.setFcmToken(fid) }
+				.addOnFailureListener { e -> logD("Failed to fetch Firebase installation ID: ${e.message.orEmpty()}") }
 
-	private fun syncPushInstallationId() {
-		FirebaseInstallations.getInstance().id
-			.addOnSuccessListener { fid ->
-				if (!fid.isNullOrBlank()) {
-					analytics.setFcmToken(fid)
-				}
-			}
-			.addOnFailureListener { error ->
-				logD("Failed to fetch Firebase installation ID: ${error.message.orEmpty()}")
-			}
+			launch { observeNotificationPreferences() }
+			launch { observeTrialStatus() }
+		}
 	}
 
 	private suspend fun observeNotificationPreferences() {
 		try {
 			userPreferencesRepository.notificationPreferencesStream
 				.distinctUntilChanged()
-				.collect { prefs ->
-					analytics.syncUserProperties(prefs.toPostHogUserProperties())
-				}
+				.collect { prefs -> analytics.syncUserProperties(prefs.toPostHogUserProperties()) }
 		} catch (e: IOException) {
 			logD("Failed reading notification preferences stream: ${e.message.orEmpty()}")
 		}
@@ -71,36 +52,36 @@ class PostHogProfileSync(
 		entitlementManager.trialStatus
 			.filterNotNull()
 			.distinctUntilChanged()
-			.collect { status ->
-				syncTrialStatus(status)
-			}
+			.collect { status -> syncTrialStatus(status) }
 	}
 
-	private suspend fun syncTrialStatus(status: TrialStatus) {
+	private suspend fun syncTrialStatus(status: EntitlementManager.TrialStatus) {
 		when (status) {
-			TrialStatus.Inactive -> {
-				analytics.syncUserProperties(
-					userProperties = mapOf(
-						PostHogNotificationProps.IS_TRIAL_ACTIVE to false,
-						PostHogNotificationProps.TRIAL_WILL_RENEW to false,
-					),
-					unsetProperties = listOf(PostHogNotificationProps.TRIAL_EXPIRATION_AT),
-				)
-			}
+			EntitlementManager.TrialStatus.Inactive -> analytics.syncUserProperties(
+				userProperties = mapOf(
+					NotificationPreferences.PROP_IS_TRIAL_ACTIVE to false,
+					NotificationPreferences.PROP_TRIAL_WILL_RENEW to false,
+				),
+				unsetProperties = listOf(NotificationPreferences.PROP_TRIAL_EXPIRATION_AT),
+			)
 
-			is TrialStatus.Active -> {
+			is EntitlementManager.TrialStatus.Active -> {
 				val trialProps = mapOf(
-					PostHogNotificationProps.IS_TRIAL_ACTIVE to true,
-					PostHogNotificationProps.TRIAL_WILL_RENEW to status.isAutoRenewing,
-					PostHogNotificationProps.TRIAL_EXPIRATION_AT to status.expirationAtIso,
+					NotificationPreferences.PROP_IS_TRIAL_ACTIVE to true,
+					NotificationPreferences.PROP_TRIAL_WILL_RENEW to status.isAutoRenewing,
+					NotificationPreferences.PROP_TRIAL_EXPIRATION_AT to status.expirationAtIso,
 				)
-				val shouldEmitTrialStarted = status.isAutoRenewing &&
-					status.expirationTimeMs > System.currentTimeMillis() &&
-					tryMarkTrialStartedReported(status.expirationTimeMs)
-
+				val shouldEmitTrialStarted = try {
+					status.isAutoRenewing &&
+						status.expirationTimeMs > System.currentTimeMillis() &&
+						userPreferencesRepository.markTrialStartedReported(status.expirationTimeMs)
+				} catch (e: IOException) {
+					logD("Failed marking trial_started reported: ${e.message.orEmpty()}")
+					false
+				}
 				if (shouldEmitTrialStarted) {
 					analytics.captureEvent(
-						event = PostHogNotificationProps.EVENT_TRIAL_STARTED,
+						event = NotificationPreferences.EVENT_TRIAL_STARTED,
 						properties = trialProps,
 						userProperties = trialProps,
 					)
@@ -109,12 +90,5 @@ class PostHogProfileSync(
 				}
 			}
 		}
-	}
-
-	private suspend fun tryMarkTrialStartedReported(expirationTimeMs: Long): Boolean = try {
-		userPreferencesRepository.markTrialStartedReported(expirationTimeMs)
-	} catch (e: IOException) {
-		logD("Failed marking trial_started reported: ${e.message.orEmpty()}")
-		false
 	}
 }

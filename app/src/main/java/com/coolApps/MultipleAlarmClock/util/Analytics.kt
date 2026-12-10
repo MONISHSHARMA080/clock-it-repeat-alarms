@@ -117,77 +117,47 @@ class Analytics(
 		return true
 	}
 
+	private fun runAfterIdentify(block: () -> Unit) {
+		if (!isEnabled) return
+		if (postHogIdentified.isCompleted) {
+			block()
+		} else {
+			coroutineScope.launch(ioDispatcher) {
+				postHogIdentified.await()
+				block()
+			}
+		}
+	}
+
 	fun captureEvent(
 		event: String,
 		properties: Map<String, Any> = emptyMap(),
 		userProperties: Map<String, Any>? = null,
-	) {
-		if (!isEnabled) return
-		if (postHogIdentified.isCompleted) {
-			PostHog.capture(
-				event = event,
-				properties = properties,
-				userProperties = userProperties,
-			)
-		} else {
-			coroutineScope.launch(ioDispatcher) {
-				postHogIdentified.await()
-				PostHog.capture(
-					event = event,
-					properties = properties,
-					userProperties = userProperties,
-				)
-			}
-		}
+	) = runAfterIdentify {
+		PostHog.capture(event = event, properties = properties, userProperties = userProperties)
 	}
 
 	fun syncUserProperties(
 		userProperties: Map<String, Any>,
 		unsetProperties: List<String> = emptyList(),
-	) {
-		if (!isEnabled) return
+	) = runAfterIdentify {
 		val props = if (unsetProperties.isEmpty()) null else mapOf("\$unset" to unsetProperties)
-		if (postHogIdentified.isCompleted) {
-			PostHog.capture(
-				event = "\$set",
-				properties = props,
-				userProperties = userProperties,
-			)
-		} else {
-			coroutineScope.launch(ioDispatcher) {
-				postHogIdentified.await()
-				PostHog.capture(
-					event = "\$set",
-					properties = props,
-					userProperties = userProperties,
-				)
-			}
-		}
+		PostHog.capture(event = "\$set", properties = props, userProperties = userProperties)
 	}
 
-	fun setFcmToken(fid: String) {
-		if (!isEnabled) return
-		coroutineScope.launch(ioDispatcher) {
-			postHogIdentified.await()
-			FirebaseApp.getInstance().options.projectId
-				?.takeIf { it.isNotBlank() }
-				?.let { projectId ->
-					PostHog.registerPushNotificationToken(deviceToken = fid, appId = projectId)
-				}
-			PostHog.capture(
-				event = "fcm_token_updated",
-				properties = mapOf("fcm_token" to fid),
-				userProperties = mapOf("fcm_token" to fid),
-			)
-		}
+	fun setFcmToken(fid: String) = runAfterIdentify {
+		FirebaseApp.getInstance().options.projectId
+			?.takeIf { it.isNotBlank() }
+			?.let { projectId -> PostHog.registerPushNotificationToken(deviceToken = fid, appId = projectId) }
+		PostHog.capture(
+			event = "fcm_token_updated",
+			properties = mapOf("fcm_token" to fid),
+			userProperties = mapOf("fcm_token" to fid),
+		)
 	}
 
-	fun capturePushNotificationOpened(intent: Intent?) {
-		if (!isEnabled || intent == null) return
-		coroutineScope.launch(ioDispatcher) {
-			postHogIdentified.await()
-			PostHogAndroid.capturePushNotificationOpened(intent)
-		}
+	fun capturePushNotificationOpened(intent: Intent) = runAfterIdentify {
+		PostHogAndroid.capturePushNotificationOpened(intent)
 	}
 
 	fun screen(screenName: String, properties: Map<String, Any>? = null) {
@@ -200,8 +170,6 @@ class Analytics(
 
 	fun identifyAnonymousUser() {
 		if (!isEnabled) return
-		anonymousUserIdentifier.identify {
-			postHogIdentified.complete(Unit)
-		}
+		anonymousUserIdentifier.identify { postHogIdentified.complete(Unit) }
 	}
 }
