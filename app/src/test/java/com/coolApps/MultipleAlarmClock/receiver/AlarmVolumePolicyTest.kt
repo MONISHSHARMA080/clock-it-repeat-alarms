@@ -6,13 +6,13 @@ import org.junit.Test
 class AlarmVolumePolicyTest {
 
 	@Test
-	fun `resolveAlarmVolumeTarget maps null to system default, zero or negative to muted, and positive to custom`() {
-		assertThat(resolveAlarmVolumeTarget(null)).isEqualTo(AlarmVolumeTarget.SystemDefault)
-		assertThat(resolveAlarmVolumeTarget(0f)).isEqualTo(AlarmVolumeTarget.Muted)
-		assertThat(resolveAlarmVolumeTarget(-0.25f)).isEqualTo(AlarmVolumeTarget.Muted)
-		assertThat(resolveAlarmVolumeTarget(Float.NaN)).isEqualTo(AlarmVolumeTarget.Muted)
-		assertThat(resolveAlarmVolumeTarget(0.5f)).isEqualTo(AlarmVolumeTarget.Custom(0.5f))
-		assertThat(resolveAlarmVolumeTarget(1.5f)).isEqualTo(AlarmVolumeTarget.Custom(1f))
+	fun `isMutedAlarmVolume treats zero, negative, and NaN as muted while keeping null and positive audible`() {
+		assertThat(isMutedAlarmVolume(null)).isFalse()
+		assertThat(isMutedAlarmVolume(0f)).isTrue()
+		assertThat(isMutedAlarmVolume(-0.25f)).isTrue()
+		assertThat(isMutedAlarmVolume(Float.NaN)).isTrue()
+		assertThat(isMutedAlarmVolume(0.5f)).isFalse()
+		assertThat(isMutedAlarmVolume(1.5f)).isFalse()
 	}
 
 	@Test

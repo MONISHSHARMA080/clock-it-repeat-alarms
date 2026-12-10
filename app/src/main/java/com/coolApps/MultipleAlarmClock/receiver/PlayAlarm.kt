@@ -56,7 +56,7 @@ class PlayAlarm(
 		var hasAudioFocus: Boolean = false,
 		var isVolumeApplied: Boolean = false,
 		var basePlayerGain: Float = 1f,
-		var streamVolumeOverride: AlarmVolumeTarget.StreamVolumeOverride? = null,
+		var streamVolumeOverride: AppliedAlarmVolume.StreamOverride? = null,
 	) {
 		fun teardown(audioManager: AudioManager) {
 			job?.cancel()
@@ -100,17 +100,13 @@ class PlayAlarm(
 		playbackContext: PlaybackContext = PlaybackContext(),
 	) {
 		stop()
-		val customFraction = when (val volumeTarget = resolveAlarmVolumeTarget(alarmVolume)) {
-			AlarmVolumeTarget.Muted -> {
-				_playbackState.value = PlaybackState.Muted(soundUri)
-				return
-			}
-			AlarmVolumeTarget.SystemDefault -> null
-			is AlarmVolumeTarget.Custom -> volumeTarget.fraction
+		if (isMutedAlarmVolume(alarmVolume)) {
+			_playbackState.value = PlaybackState.Muted(soundUri)
+			return
 		}
 		val session = PlaybackSession(
 			soundUri = soundUri,
-			customVolumeFraction = customFraction,
+			customVolumeFraction = alarmVolume?.coerceIn(minimumValue = 0f, maximumValue = 1f),
 			playbackContext = playbackContext,
 		)
 		activeSession = session
@@ -303,7 +299,7 @@ class PlayAlarm(
 			setPlayerVolumeSafely(player, 1f)
 		} else {
 			val applied = applyAlarmStreamVolume(audioManager, customFraction)
-			session.streamVolumeOverride = applied.streamVolumeOverride
+			session.streamVolumeOverride = applied.streamOverride
 			session.basePlayerGain = applied.playerGain
 			setPlayerVolumeSafely(player, applied.playerGain)
 		}
