@@ -29,8 +29,8 @@ import java.io.IOException
 
 @SuppressLint("MissingFirebaseInstanceTokenRefresh")
 @Inject
-@ContributesIntoMap(AppScope::class, binding = binding<Service>())
-@ServiceKey(FirebaseMessagingService::class)
+@ContributesIntoMap(AppScope::class, binding<Service>())
+@ServiceKey
 class FirebaseMessagingService(
 	private val analytics: Analytics,
 	private val notificationHandler: NotificationHandler,

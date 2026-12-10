@@ -69,6 +69,6 @@ class EntitlementManager {
 	}
 
 	object RevenueCatEntitlements {
-		const val PREMIUM = "Pro"
+		const val PREMIUM = "premium"
 	}
 }
