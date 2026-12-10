@@ -3,6 +3,7 @@ package com.coolApps.MultipleAlarmClock.presentation.trigger
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
@@ -123,6 +124,7 @@ class AlarmActivity(
 		window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 		setShowWhenLocked(true)
 		setTurnScreenOn(true)
+		volumeControlStream = AudioManager.STREAM_ALARM
 		loadAlarmFromIntent(intent)
 		setContent {
 			ExpressiveAlarmTheme {

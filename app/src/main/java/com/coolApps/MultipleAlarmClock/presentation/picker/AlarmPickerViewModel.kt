@@ -440,7 +440,7 @@ class AlarmPickerViewModel(
 
 	fun updateAlarmVolume(alarmVolume: Float?) {
 		val isCustomAlarmVolumePremium = analytics.featureFlagsData.value?.isCustomAlarmVolumePremium ?: true
-		if (!isCustomAlarmVolumePremium || isPremium.value) {
+		if (alarmVolume == null || !isCustomAlarmVolumePremium || isPremium.value) {
 			_uiState.update {
 				it.copy(alarmData = it.alarmData.copy(alarmVolume = alarmVolume?.coerceIn(0f, 1f)))
 			}

@@ -62,6 +62,7 @@ class AlarmPickerViewModelFlagsTest {
 	private fun createViewModel(
 		isSnoozePremium: Boolean = false,
 		isSoundPickerPremium: Boolean = false,
+		isCustomAlarmVolumePremium: Boolean = false,
 		missionPaywallTier: MissionPaywallTier = MissionPaywallTier.ALL_FREE,
 		premium: MutableStateFlow<Boolean> = MutableStateFlow(false),
 	): Harness {
@@ -71,6 +72,7 @@ class AlarmPickerViewModelFlagsTest {
 				FeatureFlagsData(
 					isSnoozePremium = isSnoozePremium,
 					isSoundPickerPremium = isSoundPickerPremium,
+					isCustomAlarmVolumePremium = isCustomAlarmVolumePremium,
 					missionPaywallTier = missionPaywallTier,
 				),
 			)
@@ -341,6 +343,19 @@ class AlarmPickerViewModelFlagsTest {
 		harness.premium.value = true
 		assertThat(harness.viewModel.uiState.value.alarmData.mission).isEqualTo(MissionType.RANDOM)
 		assertThat(harness.viewModel.uiState.value.isMissionSelectionCompleted).isFalse()
+	}
+
+	@Test
+	fun `resetting custom alarm volume to system default is always free`() {
+		val harness = createViewModel(isCustomAlarmVolumePremium = true)
+		harness.premium.value = true
+		harness.viewModel.updateAlarmVolume(0f)
+		assertThat(harness.viewModel.uiState.value.alarmData.alarmVolume).isEqualTo(0f)
+
+		harness.premium.value = false
+		harness.viewModel.updateAlarmVolume(null)
+		assertThat(harness.viewModel.uiState.value.alarmData.alarmVolume).isNull()
+		assertThat(harness.viewModel.uiState.value.paywallTriggerType).isNull()
 	}
 
 	@Test
