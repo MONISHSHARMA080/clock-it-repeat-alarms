@@ -27,9 +27,7 @@ import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -70,10 +68,8 @@ fun AlarmVolumeRow(
 		activeTickColor = sliderAccentColor,
 	)
 	val sliderState = rememberSliderState(value = displayedVolume)
-	var lastSyncedVolume by remember { mutableFloatStateOf(displayedVolume) }
 	SideEffect {
-		if (displayedVolume != lastSyncedVolume) {
-			lastSyncedVolume = displayedVolume
+		if (sliderState.value != displayedVolume) {
 			sliderState.value = displayedVolume
 		}
 	}

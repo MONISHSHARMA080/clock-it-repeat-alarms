@@ -209,7 +209,7 @@ class AlarmPickerViewModel(
 		}
 
 		stopPreview()
-		playAlarm.play(soundToPlay.soundUri)
+		playAlarm.play(soundToPlay.soundUri, _uiState.value.alarmData.alarmVolume)
 		_previewingSound.value = soundToPlay
 		_previewingRandom.value = (sound == null)
 	}

@@ -71,12 +71,12 @@ class PlayAlarm @Inject constructor(
 				analytics.captureEvent("audio focus changed", mapOf("focus_change" to focusChange))
 				when (focusChange) {
 					AudioManager.AUDIOFOCUS_GAIN -> {
-						hasAudioFocus = true
 						val player = mediaPlayer ?: return@launch
+						hasAudioFocus = true
 						val error = resumePlaybackAfterFocusGain(player)
 						if (error != null) {
 							analytics.captureEvent("play alarm delayed start failed", mapOf("message" to error))
-							_playbackState.value = PlaybackState.Failed(error)
+							handlePlaybackFailure(player, error)
 						} else {
 							currentSoundUri?.let { uri ->
 								_playbackState.value = PlaybackState.Playing(soundUri = uri, hasAudioFocus = true)
@@ -87,6 +87,9 @@ class PlayAlarm @Inject constructor(
 					AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
 					AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
 						hasAudioFocus = false
+						(_playbackState.value as? PlaybackState.Playing)?.let { playing ->
+							_playbackState.value = playing.copy(hasAudioFocus = false)
+						}
 					}
 				}
 			}
@@ -124,7 +127,7 @@ class PlayAlarm @Inject constructor(
 			mediaPlayer = player
 			currentSoundUri = soundUri
 			if (alarmVolume != null) {
-				applyAlarmVolume(alarmVolume)
+				originalAlarmVolume = applyAlarmVolume(audioManager, player, alarmVolume)
 			}
 
 			val (focusResult, retriesAttempted) = requestAudioFocusWithRetry(player, currentJob)
@@ -219,10 +222,10 @@ class PlayAlarm @Inject constructor(
 			}
 		}
 		if (hasAttemptedStart) {
-			_playbackState.value = if (playbackError == null) {
-				PlaybackState.Playing(soundUri = soundUri, hasAudioFocus = hasAudioFocus)
+			if (playbackError == null) {
+				_playbackState.value = PlaybackState.Playing(soundUri = soundUri, hasAudioFocus = hasAudioFocus)
 			} else {
-				PlaybackState.Failed(playbackError)
+				handlePlaybackFailure(player, playbackError)
 			}
 		}
 	}
@@ -258,16 +261,11 @@ class PlayAlarm @Inject constructor(
 	private fun onMediaPlayerError(mp: MediaPlayer, what: Int, extra: Int, ownerJob: Job?): Boolean {
 		mainScope.launch {
 			analytics.captureEvent("play alarm error", mapOf("what" to what, "extra" to extra))
-			releasePlayerSafely(mp)
-			if (mediaPlayer === mp) {
-				mediaPlayer = null
-				currentSoundUri = null
-				_playbackState.value = PlaybackState.Failed("MediaPlayer error what=$what extra=$extra")
-				if (playJob === ownerJob) {
-					restoreAlarmVolume()
-					abandonFocusIfNeeded()
-				}
-			}
+			handlePlaybackFailure(
+				player = mp,
+				reason = "MediaPlayer error what=$what extra=$extra",
+				restoreSystemAudio = playJob === ownerJob,
+			)
 		}
 		return true
 	}
@@ -292,15 +290,20 @@ class PlayAlarm @Inject constructor(
 		return focusResult to retriesAttempted
 	}
 
-	private fun applyAlarmVolume(alarmVolume: Float) {
-		try {
-			originalAlarmVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-			val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-			val targetVolume = (alarmVolume.coerceIn(0f, 1f) * maxVolume).roundToInt()
-			audioManager.setStreamVolume(AudioManager.STREAM_ALARM, targetVolume, 0)
-		} catch (e: SecurityException) {
-			Log.w(PLAY_ALARM_LOG_TAG, "Failed to set stream volume", e)
-			originalAlarmVolume = null
+	private fun handlePlaybackFailure(
+		player: MediaPlayer,
+		reason: String,
+		restoreSystemAudio: Boolean = true,
+	) {
+		releasePlayerSafely(player)
+		if (mediaPlayer === player) {
+			mediaPlayer = null
+			currentSoundUri = null
+			_playbackState.value = PlaybackState.Failed(reason)
+			if (restoreSystemAudio) {
+				restoreAlarmVolume()
+				abandonFocusIfNeeded()
+			}
 		}
 	}
 
@@ -425,4 +428,34 @@ private fun resumePlaybackAfterFocusGain(player: MediaPlayer): String? {
 		true
 	}
 	return if (!isCurrentlyPlaying) startPlayerSafely(player) else null
+}
+
+private fun applyAlarmVolume(
+	audioManager: AudioManager,
+	player: MediaPlayer,
+	alarmVolume: Float,
+): Int? {
+	if (!alarmVolume.isFinite()) return null
+	val clampedVolume = alarmVolume.coerceIn(0f, 1f)
+	if (clampedVolume <= 0f) {
+		player.setVolume(0f, 0f)
+		return null
+	}
+	val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+	if (maxVolume <= 0) return null
+	val targetVolume = (clampedVolume * maxVolume).roundToInt()
+	val previousVolume = try {
+		val current = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+		audioManager.setStreamVolume(AudioManager.STREAM_ALARM, targetVolume, 0)
+		current
+	} catch (e: SecurityException) {
+		Log.w(PLAY_ALARM_LOG_TAG, "Failed to set stream volume", e)
+		null
+	}
+	val actualVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+	if (actualVolume > targetVolume && actualVolume > 0) {
+		val playerGain = (clampedVolume * maxVolume / actualVolume).coerceIn(0f, 1f)
+		player.setVolume(playerGain, playerGain)
+	}
+	return previousVolume
 }
