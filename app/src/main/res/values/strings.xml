@@ -63,10 +63,34 @@
     <string name="settings_premium_go_pro">Go Pro</string>
     <string name="settings_premium_manage_subscription">Manage your subscription</string>
     <string name="settings_premium_unlock_features">Unlock all features and remove ads</string>
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_subtitle">Manage reminders, updates, and system alerts</string>
     <string name="settings_section_feedback">Feedback</string>
     <string name="settings_feedback_improve_app">Help improve the app</string>
     <string name="settings_feedback_send">Send</string>
     <string name="settings_version_format">v%1$s (%2$d)</string>
+
+    <!-- Notifications Screen -->
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_disabled_title">Notifications are turned off</string>
+    <string name="notifications_disabled_subtitle">Alarms and reminders cannot alert you until notifications are enabled in Android settings.</string>
+    <string name="notifications_disabled_action">Enable in settings</string>
+    <string name="notifications_section_essential">Essential</string>
+    <string name="notifications_alarm_title">Alarm notifications</string>
+    <string name="notifications_alarm_subtitle">Required for your repeating alarms to ring and show controls</string>
+    <string name="notifications_alarm_always_on">Always on</string>
+    <string name="notifications_alarm_muted_subtitle">The Alarms channel is turned off in Android settings. Your alarms may fail to alert you.</string>
+    <string name="notifications_alarm_muted_action">Turn on in settings</string>
+    <string name="notifications_section_reminders">Reminders &amp; updates</string>
+    <string name="notifications_push_title">Push notifications</string>
+    <string name="notifications_push_subtitle">Helpful wake-up check-ins and product updates</string>
+    <string name="notifications_trial_title">Trial ending reminders</string>
+    <string name="notifications_trial_subtitle">Heads-up before your free trial renews</string>
+    <string name="notifications_channel_muted_action">Muted in Android settings · Open</string>
+    <string name="notifications_section_system">System</string>
+    <string name="notifications_system_title">Android notification settings</string>
+    <string name="notifications_system_subtitle">Customize sounds, vibration, and channel importance</string>
 
     <!-- Permission Steps -->
     <string name="perm_notifications_title">Notifications</string>
@@ -212,10 +236,6 @@
     <string name="paywall_period_year">year</string>
     <string name="paywall_period_years">years</string>
     <string name="paywall_period_unknown">period</string>
-
-    <!-- Trial Reminder -->
-    <string name="trial_reminder_title">Trial reminder</string>
-    <string name="trial_reminder_message">Your trial will end soon</string>
 
     <!-- Alarm Activity -->
     <string name="stop_button">Stop</string>

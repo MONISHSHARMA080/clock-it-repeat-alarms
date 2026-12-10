@@ -33,6 +33,7 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 					.build(),
 			)
 		}
+		appGraph.analytics.initialize()
 		appGraph.entitlementManager.attachToPurchases()
 		appGraph.notificationHandler.createNotificationChannels()
 		appGraph.mobileAdsInitializer.initialize()
