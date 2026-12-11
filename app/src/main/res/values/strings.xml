@@ -106,7 +106,7 @@
     <string name="perm_fsi_rationale">Required to show the alarm clock on your lock screen.</string>
 
     <string name="perm_camera_title">Camera</string>
-    <string name="perm_camera_rationale">Required for the Item hunt mission. Scanning runs privately on your device.</string>
+    <string name="perm_camera_rationale">Required for camera missions like Item hunt and Push-ups. Processing runs privately on your device.</string>
 
 
     <!-- Feedback Card -->
@@ -151,7 +151,7 @@
     <string name="mission_item_hunt_title">Item hunt</string>
     <string name="mission_item_hunt_desc">Point your camera at a household item to dismiss</string>
     <string name="mission_push_ups_title">Push-ups</string>
-    <string name="mission_push_ups_desc">Place phone flat on the floor and do push-ups to stop</string>
+    <string name="mission_push_ups_desc">Do push-ups in front of your camera to stop the alarm</string>
 
     <!-- About & Rate App -->
     <string name="about_section_title">About</string>
@@ -261,9 +261,12 @@
         <item>Time to get up</item>
         <item>Good morning world</item>
     </string-array>
-    <string name="mission_push_up_cue_place_flat">Place phone flat on the floor</string>
-    <string name="mission_push_up_cue_lower">Lower your chest toward the screen</string>
-    <string name="mission_push_up_cue_push_up">Now push back up</string>
+    <string name="mission_push_up_counter">%1$d / %2$d</string>
+    <string name="mission_push_up_cue_position_body">Step back so your body is in view</string>
+    <string name="mission_push_up_cue_lower">Lower down into a push-up</string>
+    <string name="mission_push_up_cue_push_up">Push back up!</string>
+    <string name="mission_push_up_camera_permission_body">Allow camera access to track your push-ups. Pose detection runs privately on your device.</string>
+    <string name="mission_push_up_flip_camera_desc">Switch camera</string>
     <plurals name="mission_push_up_remaining_desc">
         <item quantity="one">%1$d push-up remaining</item>
         <item quantity="other">%1$d push-ups remaining</item>

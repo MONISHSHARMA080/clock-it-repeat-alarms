@@ -2,6 +2,7 @@ package com.coolApps.MultipleAlarmClock.presentation.trigger
 
 import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_ITEM_HUNT_RESHUFFLES
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
+import com.coolApps.MultipleAlarmClock.domain.mission.PoseFrame
 import com.coolApps.MultipleAlarmClock.domain.mission.PushUpPhase
 
 sealed interface AlarmRingingUiState {
@@ -36,7 +37,8 @@ sealed interface AlarmRingingUiState {
 		val message: String,
 		val currentReps: Int,
 		val targetReps: Int,
-		val phase: PushUpPhase = PushUpPhase.PLACE_FLAT,
+		val phase: PushUpPhase = PushUpPhase.POSITION_BODY,
+		val poseFrame: PoseFrame? = null,
 		val repTick: Int = 0,
 	) : AlarmRingingUiState
 	data class ItemHuntMission(

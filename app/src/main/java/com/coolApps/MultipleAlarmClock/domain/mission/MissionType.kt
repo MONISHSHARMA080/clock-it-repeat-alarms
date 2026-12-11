@@ -19,6 +19,9 @@ enum class MissionType {
 	PUSH_UPS,
 }
 
+fun MissionType?.requiresCamera(): Boolean =
+	this == MissionType.ITEM_HUNT || this == MissionType.PUSH_UPS
+
 fun MissionType.resolveForRing(
 	random: Random = Random.Default,
 	exclude: Set<ActiveMission> = emptySet(),

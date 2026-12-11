@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntEnvironment
 import com.coolApps.MultipleAlarmClock.data.mission.TypingPhraseProvider
-import com.coolApps.MultipleAlarmClock.data.sensor.PushUpSensorSource
 import com.coolApps.MultipleAlarmClock.data.sensor.ShakeSensorSource
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.receiver.AlarmSessionManager
@@ -31,7 +30,6 @@ internal const val MAX_MATH_INPUT_LENGTH = 6
 class AlarmRingingViewModel(
 	private val alarmRepository: AlarmRepository,
 	shakeSensorSource: ShakeSensorSource,
-	pushUpSensorSource: PushUpSensorSource,
 	typingPhraseProvider: TypingPhraseProvider,
 	itemHuntEnvironment: ItemHuntEnvironment,
 	private val alarmSessionManager: AlarmSessionManager,
@@ -53,7 +51,6 @@ class AlarmRingingViewModel(
 		scope = viewModelScope,
 		uiState = _uiState,
 		shakeSensorSource = shakeSensorSource,
-		pushUpSensorSource = pushUpSensorSource,
 		typingPhraseProvider = typingPhraseProvider,
 		itemHuntEnvironment = itemHuntEnvironment,
 		onMissionCompleted = ::completeCurrentAlarm,
@@ -132,6 +129,8 @@ class AlarmRingingViewModel(
 	fun onTypingInputChanged(text: String) = missionRunner.onTypingInputChanged(text)
 
 	fun onItemHuntEvent(event: ItemHuntEvent) = missionRunner.onItemHuntEvent(event)
+
+	fun onPushUpEvent(event: PushUpEvent) = missionRunner.onPushUpEvent(event)
 
 	private fun completeCurrentAlarm() {
 		loadJob?.cancel()

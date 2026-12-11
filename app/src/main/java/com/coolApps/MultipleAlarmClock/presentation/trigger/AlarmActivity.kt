@@ -149,6 +149,7 @@ class AlarmActivity(
 						onMathSubmit = viewModel::onMathSubmit,
 						onTypingInputChange = viewModel::onTypingInputChanged,
 						onItemHuntEvent = viewModel::onItemHuntEvent,
+						onPushUpEvent = viewModel::onPushUpEvent,
 						onAdLoaded = { analytics.captureEvent("ad_banner_loaded", ALARM_BANNER_AD_PROPS) },
 						onAdImpression = { analytics.captureEvent("ad_banner_impression", ALARM_BANNER_AD_PROPS) },
 						onAdFailedToLoad = { error ->
@@ -206,6 +207,7 @@ class AlarmActivity(
 		val onMathSubmit: () -> Unit,
 		val onTypingInputChange: (String) -> Unit,
 		val onItemHuntEvent: (ItemHuntEvent) -> Unit,
+		val onPushUpEvent: (PushUpEvent) -> Unit,
 		val onAdLoaded: () -> Unit = {},
 		val onAdImpression: () -> Unit = {},
 		val onAdFailedToLoad: (LoadAdError) -> Unit = {},
@@ -262,7 +264,10 @@ private fun AlarmRingingContent(
 				state = state,
 				onInputChange = actions.onTypingInputChange,
 			)
-			is AlarmRingingUiState.PushUpMission -> PushUpMissionScreen(state = state)
+			is AlarmRingingUiState.PushUpMission -> PushUpMissionScreen(
+				state = state,
+				onEvent = actions.onPushUpEvent,
+			)
 			is AlarmRingingUiState.ItemHuntMission -> ItemHuntMissionScreen(
 				state = state,
 				onEvent = actions.onItemHuntEvent,

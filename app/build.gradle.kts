@@ -319,6 +319,7 @@ dependencies {
 	implementation(libs.androidx.camera.lifecycle)
 	implementation(libs.androidx.camera.compose)
 	implementation(libs.play.services.mlkit.image.labeling)
+	implementation(libs.mlkit.pose.detection)
 
 	"baselineProfile"(project(":baselineprofile"))
 

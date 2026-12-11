@@ -3,7 +3,6 @@ package com.coolApps.MultipleAlarmClock.presentation.trigger
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntEnvironment
 import com.coolApps.MultipleAlarmClock.data.mission.TypingPhraseProvider
-import com.coolApps.MultipleAlarmClock.data.sensor.PushUpSensorSource
 import com.coolApps.MultipleAlarmClock.data.sensor.ShakeSensorSource
 import com.coolApps.MultipleAlarmClock.domain.mission.AccelSample
 import com.coolApps.MultipleAlarmClock.domain.mission.ActiveMission
@@ -49,14 +48,12 @@ class AlarmRingingViewModelTest {
 	private fun createViewModel(
 		repo: AlarmRepository,
 		shakeSensorSource: ShakeSensorSource = ShakeSensorSource { null },
-		pushUpSensorSource: PushUpSensorSource = PushUpSensorSource { null },
 		typingPhraseProvider: TypingPhraseProvider = TypingPhraseProvider { emptyList() },
 		itemHuntEnvironment: ItemHuntEnvironment = unavailableItemHunt,
 		sessionManager: AlarmSessionManager = AlarmSessionManager(),
 	) = AlarmRingingViewModel(
 		alarmRepository = repo,
 		shakeSensorSource = shakeSensorSource,
-		pushUpSensorSource = pushUpSensorSource,
 		typingPhraseProvider = typingPhraseProvider,
 		itemHuntEnvironment = itemHuntEnvironment,
 		alarmSessionManager = sessionManager,

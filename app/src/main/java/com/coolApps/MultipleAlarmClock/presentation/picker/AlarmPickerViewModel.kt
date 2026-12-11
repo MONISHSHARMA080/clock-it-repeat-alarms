@@ -20,6 +20,7 @@ import com.coolApps.MultipleAlarmClock.data.repository.AlarmSoundRepository
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
+import com.coolApps.MultipleAlarmClock.domain.mission.requiresCamera
 import com.coolApps.MultipleAlarmClock.domain.mission.forMission
 import com.coolApps.MultipleAlarmClock.domain.usecase.DeleteAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
@@ -87,7 +88,7 @@ class AlarmPickerViewModel(
 			initialAlarm = (mode as? AlarmEditorMode.Edit)?.alarm,
 			areAllPermissionsGranted = PermissionUtils.allRequiredPermissionsGranted(
 				context = context,
-				includeCamera = initialAlarmData.mission == MissionType.ITEM_HUNT,
+				includeCamera = initialAlarmData.mission.requiresCamera(),
 			),
 		),
 	)
@@ -150,7 +151,7 @@ class AlarmPickerViewModel(
 			captureUiStateAndSendAnalytics(_uiState.value)
 			return
 		}
-		val isCameraRequired = alarmToUse.mission == MissionType.ITEM_HUNT
+		val isCameraRequired = alarmToUse.mission.requiresCamera()
 		if (!PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired)) {
 			val missing = PermissionUtils.getRequiredPermissionSteps(context, includeCamera = isCameraRequired)
 			_uiState.update { it.copy(showPermissionDialog = true, missingSteps = missing) }
@@ -322,7 +323,7 @@ class AlarmPickerViewModel(
 	}
 
 	fun checkPermissions() {
-		val isCameraRequired = _uiState.value.alarmData.mission == MissionType.ITEM_HUNT
+		val isCameraRequired = _uiState.value.alarmData.mission.requiresCamera()
 		val isAllGranted = PermissionUtils.allRequiredPermissionsGranted(context, includeCamera = isCameraRequired)
 		_uiState.update { it.copy(areAllPermissionsGranted = isAllGranted) }
 		captureUiStateAndSendAnalytics(_uiState.value)
@@ -419,7 +420,7 @@ class AlarmPickerViewModel(
 				isMissionSelectionCompleted = true,
 				areAllPermissionsGranted = PermissionUtils.allRequiredPermissionsGranted(
 					context = context,
-					includeCamera = mission == MissionType.ITEM_HUNT,
+					includeCamera = mission.requiresCamera(),
 				),
 			)
 		}
@@ -563,7 +564,7 @@ class AlarmPickerViewModel(
 					isMissionSelectionCompleted = true,
 					areAllPermissionsGranted = PermissionUtils.allRequiredPermissionsGranted(
 						context = context,
-						includeCamera = corrected.mission == MissionType.ITEM_HUNT,
+						includeCamera = corrected.mission.requiresCamera(),
 					),
 				)
 			}
