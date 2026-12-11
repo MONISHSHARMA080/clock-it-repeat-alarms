@@ -4,9 +4,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Slider
@@ -40,7 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 
-private const val VOLUME_ANIMATION_DURATION_MS = 250
 private const val INACTIVE_VOLUME_ALPHA = 0.5f
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -62,7 +61,7 @@ fun AlarmVolumeRow(
 		} else {
 			colorScheme.secondary.copy(alpha = INACTIVE_VOLUME_ALPHA)
 		},
-		animationSpec = tween(durationMillis = VOLUME_ANIMATION_DURATION_MS),
+		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
 		label = "volumeSliderAccentColor",
 	)
 	val sliderColors = SliderDefaults.colors(
@@ -70,12 +69,19 @@ fun AlarmVolumeRow(
 		activeTrackColor = sliderAccentColor,
 		activeTickColor = sliderAccentColor,
 	)
-	val interactionSource = remember { MutableInteractionSource() }
-	val isDragging by interactionSource.collectIsDraggedAsState()
 	val sliderState = rememberSliderState(value = displayedVolume)
+	val animatedVolume by animateFloatAsState(
+		targetValue = displayedVolume,
+		animationSpec = if (sliderState.isDragging) {
+			snap()
+		} else {
+			MaterialTheme.motionScheme.fastSpatialSpec()
+		},
+		label = "alarmVolume",
+	)
 	SideEffect {
-		if (!isDragging && sliderState.value != displayedVolume) {
-			sliderState.value = displayedVolume
+		if (sliderState.value != animatedVolume) {
+			sliderState.value = animatedVolume
 		}
 	}
 
@@ -85,7 +91,6 @@ fun AlarmVolumeRow(
 			Slider(
 				state = sliderState,
 				onValueChange = onVolumeChange,
-				interactionSource = interactionSource,
 				colors = sliderColors,
 				track = { state ->
 					SliderDefaults.Track(sliderState = state, colors = sliderColors, drawStopIndicator = null)
