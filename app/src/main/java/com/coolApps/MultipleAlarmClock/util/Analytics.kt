@@ -1,11 +1,13 @@
 package com.coolApps.MultipleAlarmClock.util
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
+import com.google.firebase.FirebaseApp
 import com.posthog.PersonProfiles
 import com.posthog.PostHog
 import com.posthog.PostHogFeatureFlagsCallback
@@ -14,6 +16,7 @@ import com.posthog.android.PostHogAndroidConfig
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +55,8 @@ class Analytics(
 		!BuildConfig.SKIP_POSTHOG &&
 		BuildConfig.POSTHOG_API_KEY.isNotBlank() &&
 		!isRunningOnEmulator()
+
+	private val postHogIdentified = CompletableDeferred<Unit>()
 
 	private val _featureFlagsData = MutableStateFlow<FeatureFlagsData?>(null)
 	val featureFlagsData: StateFlow<FeatureFlagsData?> = _featureFlagsData.asStateFlow()
@@ -100,27 +105,59 @@ class Analytics(
 	private fun loadFeatureFlagsFromPostHog() {
 		val flags = featureFlagLoader.loadFeatureFlags(
 			isEnabled = isEnabled,
-			captureEvent = ::captureEvent,
+			captureEvent = { event, properties -> captureEvent(event, properties) },
 		) ?: return
 		logD("loading feature flags from PostHog: $flags")
 		_featureFlagsData.value = flags
 	}
 
-	fun captureEvent(event: String, properties: Map<String, Any>) {
-		if (!isEnabled) return
-		PostHog.capture(
-			event = event,
-			properties = properties,
-		)
+	suspend fun awaitIdentified(): Boolean {
+		if (!isEnabled) return false
+		postHogIdentified.await()
+		return true
 	}
 
-	fun setFcmToken(fid: String) {
+	private fun runAfterIdentify(block: () -> Unit) {
 		if (!isEnabled) return
+		if (postHogIdentified.isCompleted) {
+			block()
+		} else {
+			coroutineScope.launch(ioDispatcher) {
+				postHogIdentified.await()
+				block()
+			}
+		}
+	}
+
+	fun captureEvent(
+		event: String,
+		properties: Map<String, Any> = emptyMap(),
+		userProperties: Map<String, Any>? = null,
+	) = runAfterIdentify {
+		PostHog.capture(event = event, properties = properties, userProperties = userProperties)
+	}
+
+	fun syncUserProperties(
+		userProperties: Map<String, Any>,
+		unsetProperties: List<String> = emptyList(),
+	) = runAfterIdentify {
+		val props = if (unsetProperties.isEmpty()) null else mapOf("\$unset" to unsetProperties)
+		PostHog.capture(event = "\$set", properties = props, userProperties = userProperties)
+	}
+
+	fun setFcmToken(fid: String) = runAfterIdentify {
+		FirebaseApp.getInstance().options.projectId
+			?.takeIf { it.isNotBlank() }
+			?.let { projectId -> PostHog.registerPushNotificationToken(deviceToken = fid, appId = projectId) }
 		PostHog.capture(
 			event = "fcm_token_updated",
 			properties = mapOf("fcm_token" to fid),
 			userProperties = mapOf("fcm_token" to fid),
 		)
+	}
+
+	fun capturePushNotificationOpened(intent: Intent) = runAfterIdentify {
+		PostHogAndroid.capturePushNotificationOpened(intent)
 	}
 
 	fun screen(screenName: String, properties: Map<String, Any>? = null) {
@@ -133,6 +170,6 @@ class Analytics(
 
 	fun identifyAnonymousUser() {
 		if (!isEnabled) return
-		anonymousUserIdentifier.identify()
+		anonymousUserIdentifier.identify { postHogIdentified.complete(Unit) }
 	}
 }

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ButtonDefaults
@@ -65,20 +66,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
+import com.coolApps.MultipleAlarmClock.domain.model.isAlarmDeliveryBlocked
+import com.coolApps.MultipleAlarmClock.domain.model.readNotificationOsSnapshot
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import androidx.compose.ui.platform.LocalLocale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -86,6 +91,7 @@ fun SettingsScreen(
 	onNavigateBack: () -> Unit,
 	onShowPaywall: (PaywallTriggerType) -> Unit,
 	onNavigateToCustomerCenter: () -> Unit,
+	onNavigateToNotifications: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	var feedbackText by rememberSaveable { mutableStateOf("") }
@@ -95,6 +101,15 @@ fun SettingsScreen(
 	val context = LocalContext.current
 	val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 	val view = LocalView.current
+
+	var notificationOsSnapshot by remember(context) {
+		mutableStateOf(readNotificationOsSnapshot(context))
+	}
+	LifecycleResumeEffect(Unit) {
+		notificationOsSnapshot = readNotificationOsSnapshot(context)
+		onPauseOrDispose {}
+	}
+	val isAlarmDeliveryBlocked = notificationOsSnapshot.isAlarmDeliveryBlocked()
 
 	Scaffold(
 		modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -191,6 +206,50 @@ fun SettingsScreen(
 								}
 							},
 							emphasized = !isPro,
+							topCorner = 24.dp,
+							bottomCorner = 24.dp,
+						)
+					}
+				}
+
+				item {
+					SettingsSection(
+						title = stringResource(R.string.settings_section_notifications),
+					) {
+						SettingsListItem(
+							icon = Icons.Outlined.Notifications,
+							title = stringResource(R.string.settings_notifications_title),
+							subtitle = if (isAlarmDeliveryBlocked) {
+								stringResource(R.string.settings_notifications_alarm_blocked_subtitle)
+							} else {
+								stringResource(R.string.settings_notifications_subtitle)
+							},
+							onClick = onNavigateToNotifications,
+							trailing = {
+								Surface(
+									shape = RoundedCornerShape(10.dp),
+									color = MaterialTheme.colorScheme.surfaceContainerHighest,
+									modifier = Modifier.size(32.dp),
+								) {
+									Box(contentAlignment = Alignment.Center) {
+										Icon(
+											imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+											contentDescription = null,
+											modifier = Modifier.size(20.dp),
+										)
+									}
+								}
+							},
+							iconContainerColor = if (isAlarmDeliveryBlocked) {
+								MaterialTheme.colorScheme.errorContainer
+							} else {
+								null
+							},
+							iconTintColor = if (isAlarmDeliveryBlocked) {
+								MaterialTheme.colorScheme.onErrorContainer
+							} else {
+								null
+							},
 							topCorner = 24.dp,
 							bottomCorner = 24.dp,
 						)
@@ -400,6 +459,8 @@ private fun SettingsListItem(
 	onClick: (() -> Unit)?,
 	trailing: @Composable (() -> Unit)? = null,
 	emphasized: Boolean = false,
+	iconContainerColor: Color? = null,
+	iconTintColor: Color? = null,
 	topCorner: Dp = 24.dp,
 	bottomCorner: Dp = 24.dp,
 ) {
@@ -443,11 +504,22 @@ private fun SettingsListItem(
 	)
 
 	val shape = RoundedCornerShape(
-		topStart = animatedTopCorner,
-		topEnd = animatedTopCorner,
-		bottomStart = animatedBottomCorner,
-		bottomEnd = animatedBottomCorner,
+		topStart = animatedTopCorner.coerceAtLeast(0.dp),
+		topEnd = animatedTopCorner.coerceAtLeast(0.dp),
+		bottomStart = animatedBottomCorner.coerceAtLeast(0.dp),
+		bottomEnd = animatedBottomCorner.coerceAtLeast(0.dp),
 	)
+
+	val resolvedIconContainer = iconContainerColor ?: if (emphasized) {
+		MaterialTheme.colorScheme.primary
+	} else {
+		MaterialTheme.colorScheme.secondaryContainer
+	}
+	val resolvedIconTint = iconTintColor ?: if (emphasized) {
+		MaterialTheme.colorScheme.onPrimary
+	} else {
+		MaterialTheme.colorScheme.onSecondaryContainer
+	}
 
 	Surface(
 		modifier = Modifier
@@ -488,23 +560,13 @@ private fun SettingsListItem(
 				modifier = Modifier
 					.size(46.dp)
 					.clip(RoundedCornerShape(14.dp))
-					.background(
-						if (emphasized) {
-							MaterialTheme.colorScheme.primary
-						} else {
-							MaterialTheme.colorScheme.secondaryContainer
-						},
-					),
+					.background(resolvedIconContainer),
 				contentAlignment = Alignment.Center,
 			) {
 				Icon(
 					imageVector = icon,
 					contentDescription = null,
-					tint = if (emphasized) {
-						MaterialTheme.colorScheme.onPrimary
-					} else {
-						MaterialTheme.colorScheme.onSecondaryContainer
-					},
+					tint = resolvedIconTint,
 					modifier = Modifier.size(24.dp),
 				)
 			}

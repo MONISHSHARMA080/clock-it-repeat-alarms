@@ -19,6 +19,9 @@ message Settings {
   int64 last_review_attempted_at = 8;
   int64 last_feedback_prompt_attempted_at = 9;
   OnboardingFlow onboarding_flow = 10;
+  bool push_notifications_opted_out = 11;
+  bool trial_reminders_opted_out = 12;
+  int64 last_reported_trial_expiration_ms = 13;
 
   reserved 2, 3, 4, 5, 6;
   reserved "all_permissions_granted", "first_alarm_set", "first_alarm_notification_received", "should_we_show_feedback_card", "should_we_show_in_app_review";

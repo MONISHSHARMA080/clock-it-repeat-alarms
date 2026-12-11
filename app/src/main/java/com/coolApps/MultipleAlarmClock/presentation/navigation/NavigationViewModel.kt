@@ -1,5 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.navigation
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
@@ -93,6 +94,10 @@ class NavigationViewModel(
 
 	fun captureEvent(eventName: String, properties: Map<String, Any>) {
 		analytics.captureEvent(eventName, properties)
+	}
+
+	fun capturePushNotificationOpened(intent: Intent) {
+		analytics.capturePushNotificationOpened(intent)
 	}
 
 	fun onPaywallEvent(event: PaywallEvent) {

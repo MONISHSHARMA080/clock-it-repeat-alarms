@@ -2,7 +2,6 @@ package com.coolApps.MultipleAlarmClock.presentation
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,13 +11,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationStack
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationViewModel
 import com.coolApps.MultipleAlarmClock.presentation.navigation.Screen
-import com.coolApps.MultipleAlarmClock.presentation.onboarding.v4.OnboardingStartVariant
 import com.coolApps.MultipleAlarmClock.util.logD
+import com.coolApps.MultipleAlarmClock.util.parseAlarmAppDeepLink
+import com.coolApps.MultipleAlarmClock.util.parseAlarmAppTargetScreen
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -45,6 +46,9 @@ class MainActivity(
 			isFirstLaunch == null ||
 				(isFirstLaunch && navViewModel.onboardingFlow.value == OnboardingFlow.ONBOARDING_FLOW_UNSPECIFIED)
 		}
+		if (savedInstanceState == null) {
+			intent?.let(navViewModel::capturePushNotificationOpened)
+		}
 		deepLinkScreen = parseDeepLinkIntent(intent)
 
 		enableEdgeToEdge()
@@ -64,23 +68,28 @@ class MainActivity(
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
 		setIntent(intent)
+		navViewModel.capturePushNotificationOpened(intent)
 		parseDeepLinkIntent(intent)?.let { deepLinkScreen = it }
 	}
 
 	fun parseDeepLinkIntent(intent: Intent?): Screen? {
-		if (intent == null || intent.action != Intent.ACTION_VIEW) return null
-		val data: Uri = intent.data ?: return null
-		if (data.scheme != "alarmapp") return null
-		logD("Deep link data=$data")
-		return when (data.host) {
-			"home" -> Screen.AlarmContainer
-			"settings" -> Screen.SettingsScreen
-			"create" -> Screen.AlarmCreateRoute
-			"customercenter" -> Screen.CustomerCenter
-			"onboarding" -> Screen.Onboarding(OnboardingStartVariant.ClassicProblem)
-			"onboarding3" -> Screen.Onboarding(OnboardingStartVariant.RepeatingAlarmProblem)
-			"onboarding4" -> Screen.Onboarding(OnboardingStartVariant.Direct)
-			else -> null
+		if (intent == null) return null
+		val viewScreen = if (intent.action == Intent.ACTION_VIEW) {
+			parseAlarmAppDeepLink(intent.data)
+		} else {
+			null
 		}
+		val screen = viewScreen
+			?: parseAlarmAppDeepLink(intent.getStringExtra(EXTRA_LINK)?.toUri())
+			?: parseAlarmAppTargetScreen(intent.getStringExtra(EXTRA_TARGET_SCREEN))
+		if (screen != null) {
+			logD("Deep link resolved=$screen data=${intent.data}")
+		}
+		return screen
+	}
+
+	private companion object {
+		const val EXTRA_LINK = "link"
+		const val EXTRA_TARGET_SCREEN = "target_screen"
 	}
 }
