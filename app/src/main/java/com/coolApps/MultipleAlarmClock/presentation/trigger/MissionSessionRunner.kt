@@ -2,8 +2,8 @@ package com.coolApps.MultipleAlarmClock.presentation.trigger
 
 import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntEnvironment
 import com.coolApps.MultipleAlarmClock.data.mission.TypingPhraseProvider
-import com.coolApps.MultipleAlarmClock.data.sensor.PushUpSensorSource
 import com.coolApps.MultipleAlarmClock.data.sensor.ShakeSensorSource
+import com.coolApps.MultipleAlarmClock.domain.mission.AccelSample
 import com.coolApps.MultipleAlarmClock.domain.mission.ActiveMission
 import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_ITEM_HUNT_RESHUFFLES
 import com.coolApps.MultipleAlarmClock.domain.mission.DEFAULT_MATH_PROBLEMS
@@ -14,7 +14,9 @@ import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.ItemHuntMatcher
 import com.coolApps.MultipleAlarmClock.domain.mission.MathProblem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
+import com.coolApps.MultipleAlarmClock.domain.mission.PoseFrame
 import com.coolApps.MultipleAlarmClock.domain.mission.PushUpDetector
+import com.coolApps.MultipleAlarmClock.domain.mission.PushUpPhase
 import com.coolApps.MultipleAlarmClock.domain.mission.ShakeDetector
 import com.coolApps.MultipleAlarmClock.domain.mission.forMission
 import com.coolApps.MultipleAlarmClock.domain.mission.generateMathProblems
@@ -37,7 +39,6 @@ internal class MissionSessionRunner(
 	private val scope: CoroutineScope,
 	private val uiState: MutableStateFlow<AlarmRingingUiState>,
 	private val shakeSensorSource: ShakeSensorSource,
-	private val pushUpSensorSource: PushUpSensorSource,
 	private val typingPhraseProvider: TypingPhraseProvider,
 	private val itemHuntEnvironment: ItemHuntEnvironment,
 	private val onMissionCompleted: () -> Unit,
@@ -50,6 +51,7 @@ internal class MissionSessionRunner(
 	private var mathProblems: List<MathProblem> = emptyList()
 	private var typingPhrases: List<String> = emptyList()
 	private var itemHuntMatcher: ItemHuntMatcher? = null
+	private var pushUpDetector: PushUpDetector? = null
 	private var activeItemHuntTarget: HuntItem? = null
 	private val seenHuntItems: MutableSet<HuntItem> = mutableSetOf()
 
@@ -65,10 +67,11 @@ internal class MissionSessionRunner(
 		activeMessage = message
 		activeItemHuntTarget = itemHuntTarget.forMission(mission)
 		unavailableMissions.clear()
-		val isItemHuntReady = itemHuntEnvironment.isCameraHardwareAvailable() &&
+		val isCameraReady = itemHuntEnvironment.isCameraHardwareAvailable() &&
 			itemHuntEnvironment.isCameraPermissionGranted()
-		if (isRandomMode && !isItemHuntReady) {
+		if (isRandomMode && !isCameraReady) {
 			unavailableMissions.add(ActiveMission.ITEM_HUNT)
+			unavailableMissions.add(ActiveMission.PUSH_UPS)
 		}
 		startConcrete(mission.resolveForRing(random = random, exclude = unavailableMissions))
 	}
@@ -77,6 +80,7 @@ internal class MissionSessionRunner(
 		activeMissionJob?.cancel()
 		activeMissionJob = null
 		itemHuntMatcher = null
+		pushUpDetector = null
 		activeItemHuntTarget = null
 		seenHuntItems.clear()
 	}
@@ -167,6 +171,33 @@ internal class MissionSessionRunner(
 		}
 	}
 
+	fun onPushUpEvent(event: PushUpEvent) {
+		when (event) {
+			is PushUpEvent.PoseDetected -> {
+				val detector = pushUpDetector ?: return
+				if (uiState.value !is AlarmRingingUiState.PushUpMission) return
+				val update = detector.onFrame(event.frame)
+				if (uiState.applyPushUpUpdate(update = update, poseFrame = event.frame)) {
+					onMissionCompleted()
+				}
+			}
+			PushUpEvent.CameraSwitched -> {
+				pushUpDetector?.reset()
+				uiState.update { current ->
+					val pushUp = current as? AlarmRingingUiState.PushUpMission ?: return@update current
+					pushUp.copy(phase = PushUpPhase.POSITION_BODY, poseFrame = null)
+				}
+			}
+			PushUpEvent.FallbackRequested -> {
+				if (uiState.value !is AlarmRingingUiState.PushUpMission) return
+				handleUnavailableMission(
+					failedMission = ActiveMission.PUSH_UPS,
+					fallbackWhenDirect = ActiveMission.MATH,
+				)
+			}
+		}
+	}
+
 	private fun handleItemHuntLabels(event: ItemHuntEvent.LabelsDetected) {
 		val currentHunt = uiState.value as? AlarmRingingUiState.ItemHuntMission ?: return
 		if (currentHunt.isMatched) return
@@ -197,40 +228,39 @@ internal class MissionSessionRunner(
 	private fun startConcrete(mission: ActiveMission) {
 		activeMissionJob?.cancel()
 		activeMissionJob = null
+		val isCameraMission = mission == ActiveMission.PUSH_UPS || mission == ActiveMission.ITEM_HUNT
+		if (isCameraMission && !itemHuntEnvironment.isCameraHardwareAvailable()) {
+			handleUnavailableMission(mission, fallbackWhenDirect = ActiveMission.MATH)
+			return
+		}
 		when (mission) {
 			ActiveMission.SHAKE -> {
-				val detector = ShakeDetector()
-				launchSensorMission(
-					mission = ActiveMission.SHAKE,
-					samples = shakeSensorSource.accelerometerSamples(),
-					initialState = AlarmRingingUiState.ShakeMission(activeMessage, currentShakes = 0, targetShakes = DEFAULT_SHAKES),
-					isStillActive = { it is AlarmRingingUiState.ShakeMission },
-					onSample = { sample -> detector.onSample(sample) && uiState.incrementShakeCount() },
+				val samples = shakeSensorSource.accelerometerSamples() ?: return handleUnavailableMission(ActiveMission.SHAKE)
+				uiState.updateIfActive(
+					AlarmRingingUiState.ShakeMission(activeMessage, currentShakes = 0, targetShakes = DEFAULT_SHAKES),
+				)
+				activeMissionJob = scope.launchShakeMission(
+					samples = samples,
+					uiState = uiState,
+					onCompleted = onMissionCompleted,
+					onStreamEnded = {
+						activeMissionJob = null
+						handleUnavailableMission(ActiveMission.SHAKE)
+					},
 				)
 			}
 			ActiveMission.PUSH_UPS -> {
-				val detector = PushUpDetector()
-				launchSensorMission(
-					mission = ActiveMission.PUSH_UPS,
-					samples = pushUpSensorSource.pushUpSamples(),
-					initialState = AlarmRingingUiState.PushUpMission(activeMessage, currentReps = 0, targetReps = DEFAULT_PUSH_UPS),
-					isStillActive = { it is AlarmRingingUiState.PushUpMission },
-					onSample = { sample -> uiState.applyPushUpUpdate(detector.onSample(sample)) },
+				pushUpDetector = PushUpDetector()
+				uiState.updateIfActive(
+					AlarmRingingUiState.PushUpMission(activeMessage, currentReps = 0, targetReps = DEFAULT_PUSH_UPS),
 				)
 			}
 			ActiveMission.ITEM_HUNT -> {
-				if (!itemHuntEnvironment.isCameraHardwareAvailable()) {
-					handleUnavailableMission(ActiveMission.ITEM_HUNT, fallbackWhenDirect = ActiveMission.MATH)
-				} else {
-					seenHuntItems.clear()
-					val pinnedTarget = activeItemHuntTarget
-					val target = (pinnedTarget ?: HuntItem.pickRandom(random = activeRandom)).also(seenHuntItems::add)
-					val reshuffles = if (pinnedTarget != null) 0 else DEFAULT_ITEM_HUNT_RESHUFFLES
-					itemHuntMatcher = ItemHuntMatcher(target)
-					uiState.updateIfActive(
-						AlarmRingingUiState.ItemHuntMission(activeMessage, target, reshufflesRemaining = reshuffles),
-					)
-				}
+				seenHuntItems.clear()
+				val target = (activeItemHuntTarget ?: HuntItem.pickRandom(random = activeRandom)).also(seenHuntItems::add)
+				val reshuffles = if (activeItemHuntTarget != null) 0 else DEFAULT_ITEM_HUNT_RESHUFFLES
+				itemHuntMatcher = ItemHuntMatcher(target)
+				uiState.updateIfActive(AlarmRingingUiState.ItemHuntMission(activeMessage, target, reshufflesRemaining = reshuffles))
 			}
 			ActiveMission.MATH -> {
 				mathProblems = generateMathProblems(DEFAULT_MATH_PROBLEMS)
@@ -240,35 +270,7 @@ internal class MissionSessionRunner(
 			}
 			ActiveMission.TYPING -> {
 				typingPhrases = typingPhraseProvider.phrases().shuffled(activeRandom).take(DEFAULT_TYPING_PHRASES)
-				val next = typingPhrases.firstOrNull()?.let { phrase ->
-					AlarmRingingUiState.TypingMission(activeMessage, currentPhraseIndex = 0, typingPhrases.size, targetPhrase = phrase)
-				} ?: AlarmRingingUiState.NormalRinging(activeMessage)
-				uiState.updateIfActive(next)
-			}
-		}
-	}
-
-	private fun <T> launchSensorMission(
-		mission: ActiveMission,
-		samples: Flow<T>?,
-		initialState: AlarmRingingUiState,
-		isStillActive: (AlarmRingingUiState) -> Boolean,
-		onSample: (T) -> Boolean,
-	) {
-		if (samples == null) {
-			handleUnavailableMission(mission)
-			return
-		}
-		uiState.updateIfActive(initialState)
-		activeMissionJob = scope.launch {
-			samples.collect { sample ->
-				if (onSample(sample)) {
-					onMissionCompleted()
-				}
-			}
-			if (isStillActive(uiState.value)) {
-				activeMissionJob = null
-				handleUnavailableMission(mission)
+				uiState.updateIfActive(buildTypingInitialState(activeMessage, typingPhrases))
 			}
 		}
 	}
@@ -278,6 +280,10 @@ internal class MissionSessionRunner(
 		fallbackWhenDirect: ActiveMission? = null,
 	) {
 		unavailableMissions.add(failedMission)
+		if (failedMission == ActiveMission.PUSH_UPS || failedMission == ActiveMission.ITEM_HUNT) {
+			unavailableMissions.add(ActiveMission.PUSH_UPS)
+			unavailableMissions.add(ActiveMission.ITEM_HUNT)
+		}
 		when {
 			isRandomMode && unavailableMissions.size < ActiveMission.entries.size -> {
 				startConcrete(MissionType.RANDOM.resolveForRing(random = activeRandom, exclude = unavailableMissions))
@@ -307,6 +313,7 @@ private fun MutableStateFlow<AlarmRingingUiState>.incrementShakeCount(): Boolean
 
 private fun MutableStateFlow<AlarmRingingUiState>.applyPushUpUpdate(
 	update: PushUpDetector.Update,
+	poseFrame: PoseFrame,
 ): Boolean {
 	var isCompleted = false
 	update { current ->
@@ -319,9 +326,41 @@ private fun MutableStateFlow<AlarmRingingUiState>.applyPushUpUpdate(
 			pushUp.copy(
 				currentReps = nextReps,
 				phase = update.phase,
+				poseFrame = poseFrame,
 				repTick = pushUp.repTick + if (update.isRepCounted) 1 else 0,
 			)
 		}
 	}
 	return isCompleted
 }
+
+private fun CoroutineScope.launchShakeMission(
+	samples: Flow<AccelSample>,
+	uiState: MutableStateFlow<AlarmRingingUiState>,
+	onCompleted: () -> Unit,
+	onStreamEnded: () -> Unit,
+): Job {
+	val detector = ShakeDetector()
+	return launch {
+		samples.collect { sample ->
+			if (detector.onSample(sample) && uiState.incrementShakeCount()) {
+				onCompleted()
+			}
+		}
+		if (uiState.value is AlarmRingingUiState.ShakeMission) {
+			onStreamEnded()
+		}
+	}
+}
+
+private fun buildTypingInitialState(
+	message: String,
+	phrases: List<String>,
+): AlarmRingingUiState = phrases.firstOrNull()?.let { phrase ->
+	AlarmRingingUiState.TypingMission(
+		message = message,
+		currentPhraseIndex = 0,
+		totalPhrases = phrases.size,
+		targetPhrase = phrase,
+	)
+} ?: AlarmRingingUiState.NormalRinging(message)

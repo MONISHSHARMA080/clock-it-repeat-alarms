@@ -1,7 +1,5 @@
 package com.coolApps.MultipleAlarmClock.presentation.trigger
 
-import android.Manifest
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,19 +21,16 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +38,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,23 +49,17 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.mission.ItemHuntFrameAnalyzer
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.mission.titleRes
-import com.coolApps.MultipleAlarmClock.presentation.util.Permissions.openPermissionSettings
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
-import com.google.accompanist.permissions.shouldShowRationale
 
 private val RETICLE_SIZE = 240.dp
 private val RETICLE_STROKE = 4.dp
@@ -77,9 +67,6 @@ private val RETICLE_CORNER_LEN = 38.dp
 private val HUD_PADDING_H = 20.dp
 private val HUD_PADDING_V = 16.dp
 private val PROMPT_CHIP_RADIUS = 24.dp
-private val PERMISSION_ICON_BOX = 72.dp
-private val PERMISSION_ICON_SIZE = 34.dp
-private val PERMISSION_CARD_MAX_WIDTH = 420.dp
 private val TORCH_BUTTON_SIZE = 52.dp
 private const val TOP_SCRIM_ALPHA = 0.62f
 private const val BOTTOM_SCRIM_ALPHA = 0.72f
@@ -87,18 +74,15 @@ private const val DETECTED_CHIP_ALPHA = 0.78f
 private const val MATCHED_RETICLE_SCALE = 1.06f
 private const val CONFIDENCE_BOOST_THRESHOLD = 0.35f
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun ItemHuntMissionScreen(
 	state: AlarmRingingUiState.ItemHuntMission,
 	onEvent: (ItemHuntEvent) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	val context = LocalContext.current
-	val cameraPermissionState = rememberPermissionState(Manifest.permission.CAMERA)
 	val view = LocalView.current
+	val latestOnEvent by rememberUpdatedState(onEvent)
 	var hasTriggeredMatchHaptic by rememberSaveable { mutableStateOf(state.isMatched) }
-	var isCameraRequested by rememberSaveable { mutableStateOf(false) }
 
 	SideEffect {
 		if (state.isMatched && !hasTriggeredMatchHaptic) {
@@ -107,46 +91,35 @@ fun ItemHuntMissionScreen(
 		hasTriggeredMatchHaptic = state.isMatched
 	}
 
-	if (!cameraPermissionState.status.isGranted) {
-		val isPermanentlyDenied = isCameraRequested && !cameraPermissionState.status.shouldShowRationale
-		ItemHuntPermissionGate(
-			isPermanentlyDenied = isPermanentlyDenied,
-			onGrantCamera = {
-				if (isPermanentlyDenied) {
-					openPermissionSettings(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-				} else {
-					isCameraRequested = true
-					cameraPermissionState.launchPermissionRequest()
-				}
-			},
-			onSwitchMission = { onEvent(ItemHuntEvent.FallbackRequested) },
-			modifier = modifier,
-		)
-		return
-	}
+	CameraPermissionGate(
+		bodyRes = R.string.mission_item_hunt_camera_permission_body,
+		onSwitchMission = { latestOnEvent(ItemHuntEvent.FallbackRequested) },
+		modifier = modifier,
+	) {
+		var isTorchEnabled by remember { mutableStateOf(false) }
+		var hasFlashUnit by remember { mutableStateOf(false) }
 
-	var isTorchEnabled by remember { mutableStateOf(false) }
-	var hasFlashUnit by remember { mutableStateOf(false) }
-
-	Box(modifier = modifier.fillMaxSize()) {
-		ItemHuntCameraFeed(
-			isTorchEnabled = isTorchEnabled,
-			onHasFlashUnitChange = { available -> hasFlashUnit = available },
-			onLabelsDetect = { labels -> onEvent(ItemHuntEvent.LabelsDetected(labels)) },
-			onCameraFailure = { onEvent(ItemHuntEvent.FallbackRequested) },
-			modifier = Modifier.fillMaxSize(),
-		)
-		ItemHuntHudOverlay(
-			state = state,
-			hasFlashUnit = hasFlashUnit,
-			isTorchEnabled = isTorchEnabled,
-			onTorchToggle = { enabled -> isTorchEnabled = enabled },
-			onReshuffle = {
-				view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-				onEvent(ItemHuntEvent.Reshuffle)
-			},
-			modifier = Modifier.fillMaxSize(),
-		)
+		Box(modifier = Modifier.fillMaxSize()) {
+			MissionCameraFeed(
+				isFrontCamera = false,
+				createAnalyzer = { _ -> createItemHuntAnalyzer(onEvent = { latestOnEvent(it) }) },
+				onCameraFailure = { latestOnEvent(ItemHuntEvent.FallbackRequested) },
+				isTorchEnabled = isTorchEnabled,
+				onHasFlashUnitChange = { available -> hasFlashUnit = available },
+				modifier = Modifier.fillMaxSize(),
+			)
+			ItemHuntHudOverlay(
+				state = state,
+				hasFlashUnit = hasFlashUnit,
+				isTorchEnabled = isTorchEnabled,
+				onTorchToggle = { enabled -> isTorchEnabled = enabled },
+				onReshuffle = {
+					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+					latestOnEvent(ItemHuntEvent.Reshuffle)
+				},
+				modifier = Modifier.fillMaxSize(),
+			)
+		}
 	}
 }
 
@@ -379,77 +352,6 @@ private fun ItemHuntTorchButton(
 	}
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ItemHuntPermissionGate(
-	isPermanentlyDenied: Boolean,
-	onGrantCamera: () -> Unit,
-	onSwitchMission: () -> Unit,
-	modifier: Modifier = Modifier,
-) {
-	MissionScaffold(
-		maxContentWidth = PERMISSION_CARD_MAX_WIDTH,
-		verticalArrangement = Arrangement.Center,
-		modifier = modifier,
-	) {
-		PermissionGateBadge()
-		Spacer(modifier = Modifier.height(20.dp))
-		Text(
-			text = stringResource(R.string.mission_item_hunt_camera_permission_title),
-			style = MaterialTheme.typography.headlineSmall,
-			fontWeight = FontWeight.Bold,
-			textAlign = TextAlign.Center,
-		)
-		Spacer(modifier = Modifier.height(8.dp))
-		Text(
-			text = stringResource(R.string.mission_item_hunt_camera_permission_body),
-			style = MaterialTheme.typography.bodyMedium,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
-			textAlign = TextAlign.Center,
-		)
-		Spacer(modifier = Modifier.height(24.dp))
-		val buttonHeight = ButtonDefaults.MediumContainerHeight
-		val primaryLabelRes = if (isPermanentlyDenied) {
-			R.string.permission_dialog_btn_open_settings
-		} else {
-			R.string.mission_item_hunt_grant_camera
-		}
-		Button(
-			onClick = onGrantCamera,
-			shapes = ButtonDefaults.shapesFor(buttonHeight),
-			modifier = Modifier.fillMaxWidth().height(buttonHeight),
-		) {
-			Text(text = stringResource(primaryLabelRes), style = MaterialTheme.typography.titleMediumEmphasized)
-		}
-		Spacer(modifier = Modifier.height(12.dp))
-		OutlinedButton(
-			onClick = onSwitchMission,
-			shapes = ButtonDefaults.shapesFor(buttonHeight),
-			modifier = Modifier.fillMaxWidth().height(buttonHeight),
-		) {
-			Text(text = stringResource(R.string.mission_item_hunt_switch_mission), style = MaterialTheme.typography.titleMedium)
-		}
-	}
-}
-
-@Composable
-private fun PermissionGateBadge() {
-	Surface(
-		shape = RoundedCornerShape(24.dp),
-		color = MaterialTheme.colorScheme.primaryContainer,
-		modifier = Modifier.size(PERMISSION_ICON_BOX),
-	) {
-		Box(contentAlignment = Alignment.Center) {
-			Icon(
-				imageVector = Icons.Rounded.CameraAlt,
-				contentDescription = null,
-				tint = MaterialTheme.colorScheme.onPrimaryContainer,
-				modifier = Modifier.size(PERMISSION_ICON_SIZE),
-			)
-		}
-	}
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun ItemHuntHudOverlayPreview() {
@@ -469,4 +371,14 @@ private fun ItemHuntHudOverlayPreview() {
 			)
 		}
 	}
+}
+
+private fun createItemHuntAnalyzer(
+	onEvent: (ItemHuntEvent) -> Unit,
+): CameraAnalyzerSession {
+	val analyzer = ItemHuntFrameAnalyzer(
+		onLabelsDetected = { labels -> onEvent(ItemHuntEvent.LabelsDetected(labels)) },
+		onLabelerFailure = { onEvent(ItemHuntEvent.FallbackRequested) },
+	)
+	return CameraAnalyzerSession(analyzer = analyzer, release = analyzer::release)
 }
