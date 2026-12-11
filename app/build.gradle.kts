@@ -295,7 +295,7 @@ dependencies {
 	implementation(libs.androidx.material3.adaptive.navigation3)
 
 	implementation(libs.metrox.android)
-	implementation(libs.metrox.viewmodel-compose)
+	implementation(libs.metrox.viewmodel.compose)
 	implementation(libs.kotlinx.coroutines.android)
 	implementation(libs.kotlinx.serialization.core)
 
