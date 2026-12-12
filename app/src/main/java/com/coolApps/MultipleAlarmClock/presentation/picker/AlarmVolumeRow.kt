@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
@@ -19,11 +22,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Label
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
@@ -37,10 +44,14 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import kotlin.math.roundToInt
 
 private const val INACTIVE_VOLUME_ALPHA = 0.5f
+private const val PERCENT_MAX = 100
+private val VolumeLabelMinWidth = 24.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,6 +80,36 @@ fun AlarmVolumeRow(
 		activeTrackColor = sliderAccentColor,
 		activeTickColor = sliderAccentColor,
 	)
+	val sliderState = rememberSyncedSliderState(displayedVolume = displayedVolume)
+	val interactionSource = remember { MutableInteractionSource() }
+
+	SegmentedSettingRow(shape = shape, modifier = modifier) {
+		Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 2.dp)) {
+			AlarmVolumeHeader(isCustomVolume = isCustomVolume, onUseSystemVolume = onUseSystemVolume)
+			Slider(
+				state = sliderState,
+				onValueChange = onVolumeChange,
+				interactionSource = interactionSource,
+				colors = sliderColors,
+				thumb = { state ->
+					AlarmVolumeThumb(
+						sliderState = state,
+						interactionSource = interactionSource,
+						colors = sliderColors,
+					)
+				},
+				track = { state ->
+					SliderDefaults.Track(sliderState = state, colors = sliderColors, drawStopIndicator = null)
+				},
+				modifier = Modifier.fillMaxWidth(),
+			)
+		}
+	}
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun rememberSyncedSliderState(displayedVolume: Float): SliderState {
 	val sliderState = rememberSliderState(value = displayedVolume)
 	val resetMotionSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 	if (sliderState.isDragging) {
@@ -90,20 +131,38 @@ fun AlarmVolumeRow(
 			}
 		}
 	}
+	return sliderState
+}
 
-	SegmentedSettingRow(shape = shape, modifier = modifier) {
-		Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 2.dp)) {
-			AlarmVolumeHeader(isCustomVolume = isCustomVolume, onUseSystemVolume = onUseSystemVolume)
-			Slider(
-				state = sliderState,
-				onValueChange = onVolumeChange,
-				colors = sliderColors,
-				track = { state ->
-					SliderDefaults.Track(sliderState = state, colors = sliderColors, drawStopIndicator = null)
-				},
-				modifier = Modifier.fillMaxWidth(),
-			)
-		}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlarmVolumeThumb(
+	sliderState: SliderState,
+	interactionSource: MutableInteractionSource,
+	colors: SliderColors,
+	modifier: Modifier = Modifier,
+) {
+	Label(
+		label = {
+			PlainTooltip(shape = CircleShape) {
+				val volumePercent = (sliderState.value * PERCENT_MAX).roundToInt()
+				Text(
+					text = stringResource(R.string.alarm_picker_volume_percent, volumePercent),
+					style = typography.labelLarge,
+					textAlign = TextAlign.Center,
+					maxLines = 1,
+					softWrap = false,
+					modifier = Modifier.widthIn(min = VolumeLabelMinWidth),
+				)
+			}
+		},
+		interactionSource = interactionSource,
+		modifier = modifier,
+	) {
+		SliderDefaults.Thumb(
+			interactionSource = interactionSource,
+			colors = colors,
+		)
 	}
 }
 
