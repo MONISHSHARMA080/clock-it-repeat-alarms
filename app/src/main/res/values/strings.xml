@@ -39,6 +39,7 @@
     <string name="alarm_picker_missions_none">None</string>
     <string name="alarm_picker_alarm_volume">Alarm volume</string>
     <string name="alarm_picker_reset_volume_desc">Reset to system volume</string>
+    <string name="alarm_picker_volume_percent">%1$d%%</string>
     <string name="alarm_picker_message">Message</string>
     <string name="alarm_picker_message_placeholder">Add message</string>
     <string name="alarm_picker_ok">Select</string>
