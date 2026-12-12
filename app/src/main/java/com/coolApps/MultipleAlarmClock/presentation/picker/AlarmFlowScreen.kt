@@ -82,10 +82,7 @@ fun AlarmFlowScreen(
 	NavDisplay(
 		backStack = flowBackStack,
 		modifier = modifier,
-		onBack = {
-			val top = flowBackStack.lastOrNull() as? AlarmFlowRoute
-			if (top == AlarmFlowRoute.AlarmPicker) onCloseFlow() else top?.let(popFlow)
-		},
+		onBack = { flowBackStack.handleBack(onCloseFlow) },
 		entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
 		transitionSpec = { flowForwardTransition(config.shouldUseOnboardingTransitions) },
 		popTransitionSpec = { flowPopTransition(config.shouldUseOnboardingTransitions) },
@@ -102,11 +99,7 @@ fun AlarmFlowScreen(
 				DisposableEffect(Unit) { onDispose { viewModel.stopPreview() } }
 				ListAlarmSoundScreen(
 					state = AlarmSoundListState(sounds = sounds, selectedSound = selected, previewingUri = previewing?.soundUri, isPreviewingRandom = isPreviewingRandom, isSelectionCompleted = uiState.soundSelectionCompletedGoBack),
-					onPreviewSound = viewModel::previewSound,
-					onConsumeSelectionComplete = viewModel::consumeSoundSelectionCompleted,
-					onBack = { popFlow(AlarmFlowRoute.AlarmSoundListScreen) },
-					onProceed = { sound -> flowBackStack.ifTop(AlarmFlowRoute.AlarmSoundListScreen) { viewModel.onAlarmSoundSelected(sound) } },
-					showTopBar = config.shouldShowTopBar,
+					onPreviewSound = viewModel::previewSound, onConsumeSelectionComplete = viewModel::consumeSoundSelectionCompleted, onBack = { popFlow(AlarmFlowRoute.AlarmSoundListScreen) }, onProceed = { sound -> flowBackStack.ifTop(AlarmFlowRoute.AlarmSoundListScreen) { viewModel.onAlarmSoundSelected(sound) } }, showTopBar = config.shouldShowTopBar,
 				)
 			}
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
@@ -134,6 +127,11 @@ private fun NavBackStack<NavKey>.popIfTop(route: AlarmFlowRoute) {
 
 private fun NavBackStack<NavKey>.ifTop(route: AlarmFlowRoute, action: () -> Unit) {
 	if (lastOrNull() == route) action()
+}
+
+private fun NavBackStack<NavKey>.handleBack(onCloseFlow: () -> Unit) {
+	val top = lastOrNull() as? AlarmFlowRoute ?: return
+	if (top == AlarmFlowRoute.AlarmPicker) onCloseFlow() else popIfTop(top)
 }
 
 @Composable
