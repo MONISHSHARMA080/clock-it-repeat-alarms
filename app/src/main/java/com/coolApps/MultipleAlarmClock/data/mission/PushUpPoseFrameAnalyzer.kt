@@ -10,6 +10,7 @@ import androidx.camera.core.ImageProxy
 import com.coolApps.MultipleAlarmClock.domain.mission.PoseFrame
 import com.coolApps.MultipleAlarmClock.domain.mission.PoseJoint
 import com.coolApps.MultipleAlarmClock.domain.mission.PosePoint
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
@@ -50,6 +51,7 @@ class PushUpPoseFrameAnalyzer(
 	private val detector: PoseDetector = PoseDetection.getClient(
 		PoseDetectorOptions.Builder()
 			.setDetectorMode(PoseDetectorOptions.STREAM_MODE)
+			.setPreferredHardwareConfigs(PoseDetectorOptions.CPU)
 			.build(),
 	)
 	private val lock = Any()
@@ -69,6 +71,13 @@ class PushUpPoseFrameAnalyzer(
 			isHandedToDetector = processFrame(mediaImage = mediaImage, imageProxy = imageProxy)
 		} catch (e: IllegalStateException) {
 			Log.w(POSE_LOG_TAG, "PoseDetector rejected frame during analysis", e)
+			handlePoseFailure()
+		} catch (e: IllegalArgumentException) {
+			Log.w(POSE_LOG_TAG, "PoseDetector received invalid image frame", e)
+			handlePoseFailure()
+		} catch (e: MlKitException) {
+			Log.w(POSE_LOG_TAG, "PoseDetector failed during frame analysis", e)
+			handlePoseFailure()
 		} finally {
 			if (!isHandedToDetector) {
 				imageProxy.close()
@@ -105,7 +114,10 @@ class PushUpPoseFrameAnalyzer(
 					timestampMs = nowMs,
 				)
 			}
-			.addOnFailureListener { handlePoseFailure() }
+			.addOnFailureListener { error ->
+				Log.w(POSE_LOG_TAG, "PoseDetector failed to process frame", error)
+				handlePoseFailure()
+			}
 			.addOnCompleteListener { imageProxy.close() }
 		return true
 	}

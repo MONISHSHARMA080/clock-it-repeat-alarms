@@ -14,6 +14,19 @@
 
 -dontwarn com.google.android.gms.common.annotation.NoNullnessRewrite
 
-
-
-
+-keep class com.google.android.gms.internal.mlkit_vision_mediapipe.** {
+    <fields>;
+    <methods>;
+}
+-keep class com.google.mlkit.vision.mediapipe.** {
+    <fields>;
+    <methods>;
+}
+-keep class com.google.mlkit.vision.pose.** {
+    <fields>;
+    <methods>;
+}
+-keep class com.google.mediapipe.** {
+    <fields>;
+    <methods>;
+}

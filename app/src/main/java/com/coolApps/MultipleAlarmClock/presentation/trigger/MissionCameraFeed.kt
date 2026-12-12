@@ -31,8 +31,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.coolApps.MultipleAlarmClock.util.logD
+import com.google.mlkit.common.MlKitException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -108,6 +112,7 @@ private suspend fun runCameraSession(
 	lifecycleOwner: LifecycleOwner,
 	isFrontCamera: Boolean,
 	callbacks: CameraSessionCallbacks,
+	analyzerDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
 	val analysisExecutor = Executors.newSingleThreadExecutor()
 	var provider: ProcessCameraProvider? = null
@@ -116,26 +121,16 @@ private suspend fun runCameraSession(
 	try {
 		val cameraProvider = ProcessCameraProvider.awaitInstance(context)
 		provider = cameraProvider
-		val hasFront = cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
-		val hasBack = cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
-		val isActualFront = resolveFrontCamera(
-			preferFront = isFrontCamera,
-			hasFront = hasFront,
-			hasBack = hasBack,
-		)
-		val analyzerSession = callbacks.createAnalyzer(isActualFront)
-		session = analyzerSession
-		val selector = if (isActualFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-		val boundUseCases = bindCameraUseCases(
+		val started = startCameraSession(
 			cameraProvider = cameraProvider,
 			lifecycleOwner = lifecycleOwner,
-			selector = selector,
-			analyzer = analyzerSession.analyzer,
-			executor = analysisExecutor,
-			onSurfaceRequest = callbacks.onSurfaceRequest,
+			isFrontCamera = isFrontCamera,
+			callbacks = callbacks,
+			analysisExecutor = analysisExecutor,
+			analyzerDispatcher = analyzerDispatcher,
 		)
-		bound = boundUseCases
-		callbacks.onCameraBound(boundUseCases.first, hasFront && hasBack)
+		session = started.first
+		bound = started.second
 		awaitCancellation()
 	} catch (e: CancellationException) {
 		throw e
@@ -151,19 +146,65 @@ private suspend fun runCameraSession(
 		reportCameraFailure(e, callbacks.onFailed)
 	} catch (e: IllegalArgumentException) {
 		reportCameraFailure(e, callbacks.onFailed)
+	} catch (e: MlKitException) {
+		reportCameraFailure(e, callbacks.onFailed)
+	} catch (e: UnsatisfiedLinkError) {
+		reportCameraFailure(e, callbacks.onFailed)
 	} finally {
-		callbacks.onCameraBound(null, false)
-		callbacks.onSurfaceRequest(null)
-		bound?.let { (_, preview, imageAnalysis) ->
-			imageAnalysis.clearAnalyzer()
-			provider?.unbind(preview, imageAnalysis)
-		}
-		val activeSession = session
-		if (activeSession != null) {
-			analysisExecutor.execute(activeSession.release)
-		}
-		analysisExecutor.shutdown()
+		cleanupCameraSession(
+			callbacks = callbacks,
+			provider = provider,
+			bound = bound,
+			session = session,
+			analysisExecutor = analysisExecutor,
+		)
 	}
+}
+
+private suspend fun startCameraSession(
+	cameraProvider: ProcessCameraProvider,
+	lifecycleOwner: LifecycleOwner,
+	isFrontCamera: Boolean,
+	callbacks: CameraSessionCallbacks,
+	analysisExecutor: ExecutorService,
+	analyzerDispatcher: CoroutineDispatcher,
+): Pair<CameraAnalyzerSession, Triple<Camera, Preview, ImageAnalysis>> {
+	val hasFront = cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
+	val hasBack = cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+	val isActualFront = resolveFrontCamera(preferFront = isFrontCamera, hasFront = hasFront, hasBack = hasBack)
+	val analyzerSession = withContext(analyzerDispatcher) {
+		callbacks.createAnalyzer(isActualFront)
+	}
+	val boundUseCases = bindCameraUseCases(
+		cameraProvider = cameraProvider,
+		lifecycleOwner = lifecycleOwner,
+		selector = cameraSelectorFor(isFrontCamera = isActualFront),
+		analyzer = analyzerSession.analyzer,
+		executor = analysisExecutor,
+		onSurfaceRequest = callbacks.onSurfaceRequest,
+	)
+	callbacks.onCameraBound(boundUseCases.first, hasFront && hasBack)
+	return analyzerSession to boundUseCases
+}
+
+private fun cleanupCameraSession(
+	callbacks: CameraSessionCallbacks,
+	provider: ProcessCameraProvider?,
+	bound: Triple<Camera, Preview, ImageAnalysis>?,
+	session: CameraAnalyzerSession?,
+	analysisExecutor: ExecutorService,
+) {
+	callbacks.onCameraBound(null, false)
+	callbacks.onSurfaceRequest(null)
+	bound?.let { (_, preview, imageAnalysis) ->
+		preview.setSurfaceProvider(null)
+		imageAnalysis.clearAnalyzer()
+	}
+	provider?.unbindAll()
+	if (session != null) {
+		analysisExecutor.execute(session.release)
+	}
+	analysisExecutor.shutdown()
 }
 
 private fun resolveFrontCamera(
@@ -177,6 +218,9 @@ private fun resolveFrontCamera(
 	hasBack -> false
 	else -> throw IllegalArgumentException("No camera available on this device")
 }
+
+private fun cameraSelectorFor(isFrontCamera: Boolean): CameraSelector =
+	if (isFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
 
 private fun reportCameraFailure(
 	error: Throwable,

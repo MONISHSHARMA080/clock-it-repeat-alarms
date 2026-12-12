@@ -19,14 +19,13 @@ import com.coolApps.MultipleAlarmClock.domain.mission.PosePoint
 import com.coolApps.MultipleAlarmClock.domain.mission.PushUpPhase
 
 private const val SKELETON_MIN_LIKELIHOOD = 0.5f
-private const val POSITIONING_LINE_ALPHA = 0.65f
-private const val HALO_ALPHA = 0.45f
-private val BONE_STROKE_WIDTH = 5.dp
-private val BONE_HALO_WIDTH = 9.dp
-private val JOINT_OUTER_RADIUS = 7.dp
-private val JOINT_INNER_RADIUS = 4.dp
-private val ELBOW_OUTER_RADIUS = 10.dp
-private val ELBOW_INNER_RADIUS = 5.5.dp
+private const val POSITIONING_LINE_ALPHA = 0.62f
+private const val CONTRAST_LINE_ALPHA = 0.28f
+private val BONE_STROKE_WIDTH = 3.5.dp
+private val BONE_CONTRAST_WIDTH = 5.5.dp
+private val JOINT_RADIUS = 4.5.dp
+private val ELBOW_OUTER_RADIUS = 6.5.dp
+private val ELBOW_INNER_RADIUS = 3.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -44,11 +43,15 @@ internal fun PushUpSkeletonOverlay(
 		animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
 		label = "pushUpSkeletonColor",
 	)
-	val jointAccentColor = when (phase) {
-		PushUpPhase.DOWN -> MaterialTheme.colorScheme.primaryContainer
-		PushUpPhase.READY -> MaterialTheme.colorScheme.tertiaryContainer
-		PushUpPhase.POSITION_BODY -> Color.White
-	}
+	val jointCoreColor by animateColorAsState(
+		targetValue = when (phase) {
+			PushUpPhase.DOWN -> MaterialTheme.colorScheme.onPrimary
+			PushUpPhase.READY -> MaterialTheme.colorScheme.onTertiary
+			PushUpPhase.POSITION_BODY -> Color.White
+		},
+		animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+		label = "pushUpSkeletonJointCoreColor",
+	)
 
 	Canvas(modifier = modifier) {
 		val frame = poseFrame ?: return@Canvas
@@ -72,7 +75,7 @@ internal fun PushUpSkeletonOverlay(
 		drawSkeletonJoints(
 			joints = frame.joints,
 			boneColor = boneColor,
-			jointAccentColor = jointAccentColor,
+			jointCoreColor = jointCoreColor,
 			toOffset = PosePoint::toCanvasOffset,
 		)
 	}
@@ -84,8 +87,8 @@ private fun DrawScope.drawSkeletonBones(
 	toOffset: PosePoint.() -> Offset,
 ) {
 	val strokePx = BONE_STROKE_WIDTH.toPx()
-	val haloPx = BONE_HALO_WIDTH.toPx()
-	val haloColor = Color.Black.copy(alpha = HALO_ALPHA)
+	val contrastPx = BONE_CONTRAST_WIDTH.toPx()
+	val contrastColor = Color.Black.copy(alpha = CONTRAST_LINE_ALPHA)
 
 	for ((startJoint, endJoint) in POSE_SKELETON_BONES) {
 		val start = joints[startJoint]
@@ -98,10 +101,10 @@ private fun DrawScope.drawSkeletonBones(
 			val startOffset = start.toOffset()
 			val endOffset = end.toOffset()
 			drawLine(
-				color = haloColor,
+				color = contrastColor,
 				start = startOffset,
 				end = endOffset,
-				strokeWidth = haloPx,
+				strokeWidth = contrastPx,
 				cap = StrokeCap.Round,
 			)
 			drawLine(
@@ -118,11 +121,10 @@ private fun DrawScope.drawSkeletonBones(
 private fun DrawScope.drawSkeletonJoints(
 	joints: Map<PoseJoint, PosePoint>,
 	boneColor: Color,
-	jointAccentColor: Color,
+	jointCoreColor: Color,
 	toOffset: PosePoint.() -> Offset,
 ) {
-	val outerRadiusPx = JOINT_OUTER_RADIUS.toPx()
-	val innerRadiusPx = JOINT_INNER_RADIUS.toPx()
+	val jointRadiusPx = JOINT_RADIUS.toPx()
 	val elbowOuterPx = ELBOW_OUTER_RADIUS.toPx()
 	val elbowInnerPx = ELBOW_INNER_RADIUS.toPx()
 
@@ -132,13 +134,15 @@ private fun DrawScope.drawSkeletonJoints(
 		val isElbow = joint == PoseJoint.LEFT_ELBOW || joint == PoseJoint.RIGHT_ELBOW
 		drawCircle(
 			color = boneColor,
-			radius = if (isElbow) elbowOuterPx else outerRadiusPx,
+			radius = if (isElbow) elbowOuterPx else jointRadiusPx,
 			center = center,
 		)
-		drawCircle(
-			color = jointAccentColor,
-			radius = if (isElbow) elbowInnerPx else innerRadiusPx,
-			center = center,
-		)
+		if (isElbow) {
+			drawCircle(
+				color = jointCoreColor,
+				radius = elbowInnerPx,
+				center = center,
+			)
+		}
 	}
 }
