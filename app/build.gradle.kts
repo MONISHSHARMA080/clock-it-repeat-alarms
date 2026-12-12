@@ -291,7 +291,7 @@ dependencies {
 
 	implementation(libs.androidx.navigation3.runtime)
 	implementation(libs.androidx.navigation3.ui)
-	implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+	implementation(libs.androidx.lifecycle.viewmodel-navigation3)
 	implementation(libs.androidx.material3.adaptive.navigation3)
 
 	implementation(libs.metrox.android)
@@ -307,6 +307,7 @@ dependencies {
 	implementation(libs.firebase.messaging)
 	implementation(libs.play.services.appset)
 	implementation(libs.ads.mobile.sdk)
+	implementation(libs.mediation.applovin)
 	implementation(libs.purchases)
 	implementation(libs.purchases.ui)
 	implementation(libs.purchases.admob.next.gen)
