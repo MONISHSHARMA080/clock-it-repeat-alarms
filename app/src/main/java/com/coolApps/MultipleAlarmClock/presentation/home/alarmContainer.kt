@@ -95,6 +95,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
+private const val MILLIS_PER_MINUTE = 60_000L
+
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AlarmContainer(
@@ -124,8 +126,10 @@ fun AlarmContainer(
 	val layoutDirection = LocalLayoutDirection.current
 
 	var todayStartMs by remember { mutableLongStateOf(currentDayStartMillis()) }
+	var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 	LifecycleResumeEffect(Unit) {
 		todayStartMs = currentDayStartMillis()
+		nowMs = System.currentTimeMillis()
 		onPauseOrDispose {}
 	}
 	LaunchedEffect(todayStartMs) {
@@ -135,6 +139,16 @@ fun AlarmContainer(
 		delay(delayMs)
 		todayStartMs = currentDayStartMillis()
 	}
+	LaunchedEffect(Unit) {
+		while (true) {
+			val current = System.currentTimeMillis()
+			nowMs = current
+			val millisUntilNextMinute = MILLIS_PER_MINUTE - (current % MILLIS_PER_MINUTE)
+			delay(millisUntilNextMinute.coerceAtLeast(1_000L))
+		}
+	}
+
+	val nextAlarm = remember(items, nowMs) { findNextUpcomingAlarm(items = items, nowMs = nowMs) }
 
 	InAppReviewEffect(
 		shouldShowReview = uiState.showReviewUi,
@@ -209,6 +223,27 @@ fun AlarmContainer(
 				verticalArrangement = Arrangement.spacedBy(4.dp),
 			) {
 				items?.let { list ->
+					if (list.isNotEmpty()) {
+						item(
+							key = "next_alarm_hero",
+							span = { GridItemSpan(maxLineSpan) },
+							contentType = "next_alarm_hero",
+						) {
+							NextAlarmHeroCard(
+								nextAlarm = nextAlarm,
+								nowMs = nowMs,
+								onOpenAlarm = onNavigateToEdit,
+								modifier = Modifier
+									.animateItem(
+										fadeInSpec = itemFadeSpec,
+										fadeOutSpec = itemFadeSpec,
+										placementSpec = itemPlacementSpec,
+									)
+									.padding(bottom = 6.dp),
+							)
+						}
+					}
+
 					items(
 						items = list,
 						key = { it.key },
@@ -301,10 +336,17 @@ private fun HomeTopBar(
 		modifier = modifier
 			.fillMaxWidth()
 			.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-			.padding(end = 10.dp, top = 8.dp, bottom = 8.dp),
-		horizontalArrangement = Arrangement.End,
+			.padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+		horizontalArrangement = Arrangement.SpaceBetween,
 		verticalAlignment = Alignment.CenterVertically,
 	) {
+		Text(
+			text = stringResource(R.string.app_name),
+			style = MaterialTheme.typography.headlineMediumEmphasized,
+			color = colorScheme.onSurface,
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis,
+		)
 		FilledTonalButton(
 			onClick = onNavigateToSettings,
 			shapes = ButtonDefaults.shapesFor(48.dp),

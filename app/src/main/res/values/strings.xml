@@ -13,6 +13,20 @@
     <string name="date_label_yesterday">Yesterday</string>
     <string name="date_label_tomorrow">Tomorrow</string>
 
+    <!-- Home Hero Countdown & Alarm Card Metadata -->
+    <string name="home_next_alarm_eyebrow">Next alarm</string>
+    <string name="home_all_alarms_paused_eyebrow">All alarms paused</string>
+    <string name="home_no_active_alarms">No active alarms</string>
+    <string name="home_no_active_alarms_hint">Toggle an alarm on to see your countdown</string>
+    <string name="home_next_alarm_edit_action">Edit next alarm</string>
+    <string name="home_rings_in_days_hours">Rings in <xliff:g id="days">%1$d</xliff:g>d <xliff:g id="hours">%2$d</xliff:g>h</string>
+    <string name="home_rings_in_hours_minutes">Rings in <xliff:g id="hours">%1$d</xliff:g>h <xliff:g id="minutes">%2$d</xliff:g>m</string>
+    <string name="home_rings_in_hours">Rings in <xliff:g id="hours">%1$d</xliff:g>h</string>
+    <string name="home_rings_in_minutes">Rings in <xliff:g id="minutes">%1$d</xliff:g>m</string>
+    <string name="home_rings_in_less_than_minute">Rings in &lt; 1m</string>
+    <string name="home_card_every_minutes">Every <xliff:g id="minutes">%1$d</xliff:g> min</string>
+    <string name="home_repeat_days_desc">Repeats on <xliff:g id="days">%1$s</xliff:g></string>
+
 
     <!-- Alarm Validation Errors -->
     <string name="alarm_error_fix_alarm_time">Choose an end time after <xliff:g id="start_time">%1$s</xliff:g></string>
