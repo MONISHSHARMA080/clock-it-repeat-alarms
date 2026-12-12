@@ -153,6 +153,10 @@
     <string name="mission_item_hunt_desc">Point your camera at a household item to dismiss</string>
     <string name="mission_push_ups_title">Push-ups</string>
     <string name="mission_push_ups_desc">Do push-ups in front of your camera to stop the alarm</string>
+    <string name="mission_coming_soon_badge">Coming soon</string>
+    <string name="mission_coming_soon_title">%1$s is coming soon</string>
+    <string name="mission_coming_soon_body">We\'re still polishing this wake-up mission so it works reliably on every device. Thanks for your interest — it\'ll be ready in an upcoming update.</string>
+    <string name="mission_coming_soon_cta">Got it</string>
 
     <!-- About & Rate App -->
     <string name="about_section_title">About</string>

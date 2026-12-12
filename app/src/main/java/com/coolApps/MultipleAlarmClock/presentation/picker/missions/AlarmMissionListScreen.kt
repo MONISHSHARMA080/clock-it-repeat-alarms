@@ -93,6 +93,7 @@ import com.coolApps.MultipleAlarmClock.presentation.mission.icon
 
 private val DEFAULT_CHECK_BADGE_SIZE = 30.dp
 private val DEFAULT_CHECK_ICON_SIZE = 16.dp
+private const val COMING_SOON_STAGE_ALPHA = 0.62f
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -103,10 +104,11 @@ fun AlarmMissionListScreen(
 	onConfirmMission: (MissionType?, HuntItem?) -> Unit = { _, _ -> },
 ) {
 	val view = LocalView.current
-	val initialAlarmMission = remember(config.initialMission) { config.initialMission?.let(AlarmMission::fromType) }
+	val initialAlarmMission = remember(config.initialMission) { AlarmMission.fromSelectableType(config.initialMission) }
 	var selectedMission by rememberSaveable(initialAlarmMission) { mutableStateOf(initialAlarmMission) }
 	var selectedHuntItem by rememberSaveable(config.initialItemHuntTarget) { mutableStateOf(config.initialItemHuntTarget) }
 	var isTargetSheetVisible by rememberSaveable { mutableStateOf(false) }
+	var comingSoonMission by rememberSaveable { mutableStateOf<AlarmMission?>(null) }
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
 	fun confirmSelection(mission: AlarmMission?, huntItem: HuntItem? = null) {
@@ -132,26 +134,32 @@ fun AlarmMissionListScreen(
 		)
 	}
 
+	comingSoonMission?.let { mission ->
+		MissionComingSoonDialog(
+			mission = mission,
+			onDismiss = { comingSoonMission = null },
+		)
+	}
+
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,
 		contentWindowInsets = if (config.shouldShowTopBar) WindowInsets.safeDrawing else WindowInsets(0),
 		modifier = Modifier.missionTopBarNestedScroll(config.shouldShowTopBar, scrollBehavior),
 		topBar = {
-			if (config.shouldShowTopBar) {
-				MissionListTopBar(
-					scrollBehavior = scrollBehavior,
-					onBack = {
-						view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-						onBack()
-					},
-				)
-			}
+			MissionListTopBar(
+				shouldShowTopBar = config.shouldShowTopBar,
+				scrollBehavior = scrollBehavior,
+				onBack = {
+					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+					onBack()
+				},
+			)
 		},
 		bottomBar = {
 			MissionSelectBottomBar(
 				selectedMission = selectedMission,
 				selectedHuntItem = selectedHuntItem,
-				isSelectedLocked = selectedMission?.missionType in config.premiumMissions,
+				premiumMissions = config.premiumMissions,
 				hasInitialMission = config.initialMission != null,
 				onEditHuntTarget = {
 					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -176,6 +184,10 @@ fun AlarmMissionListScreen(
 			onMissionClick = { mission ->
 				view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 				when {
+					mission.isComingSoon -> {
+						onTrackEvent("mission_coming_soon_clicked", missionSelectEventProps(mission, huntItem = null))
+						comingSoonMission = mission
+					}
 					selectedMission == mission -> selectedMission = null
 					mission == AlarmMission.ITEM_HUNT -> isTargetSheetVisible = true
 					else -> selectedMission = mission
@@ -227,8 +239,8 @@ private fun MissionGridContent(
 			items(items = AlarmMission.entries, key = { it.id }) { mission ->
 				MissionCard(
 					mission = mission,
-					isSelected = selectedMission == mission,
-					isPremiumLocked = mission.missionType in premiumMissions,
+					isSelected = !mission.isComingSoon && selectedMission == mission,
+					isPremiumLocked = !mission.isComingSoon && mission.missionType in premiumMissions,
 					onClick = { onMissionClick(mission) },
 				)
 			}
@@ -239,9 +251,11 @@ private fun MissionGridContent(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MissionListTopBar(
+	shouldShowTopBar: Boolean,
 	scrollBehavior: TopAppBarScrollBehavior,
 	onBack: () -> Unit,
 ) {
+	if (!shouldShowTopBar) return
 	LargeFlexibleTopAppBar(
 		title = { Text(text = stringResource(R.string.alarm_missions_title), fontWeight = FontWeight.ExtraBold) },
 		subtitle = {
@@ -272,7 +286,7 @@ private fun MissionListTopBar(
 private fun MissionSelectBottomBar(
 	selectedMission: AlarmMission?,
 	selectedHuntItem: HuntItem?,
-	isSelectedLocked: Boolean,
+	premiumMissions: Set<MissionType>,
 	hasInitialMission: Boolean,
 	onEditHuntTarget: () -> Unit,
 	onConfirmClick: () -> Unit,
@@ -305,7 +319,7 @@ private fun MissionSelectBottomBar(
 			val ctaLabel = resolveMissionCtaLabel(
 				selectedMission = selectedMission,
 				selectedHuntItem = selectedHuntItem,
-				isSelectedLocked = isSelectedLocked,
+				isSelectedLocked = selectedMission?.missionType in premiumMissions,
 				hasInitialMission = hasInitialMission,
 			)
 			AnimatedContent(
@@ -479,7 +493,7 @@ private fun MissionCard(
 			.fillMaxWidth()
 			.semantics {
 				selected = isSelected
-				role = Role.RadioButton
+				role = if (mission.isComingSoon) Role.Button else Role.RadioButton
 			}
 			.graphicsLayer {
 				scaleX = scale
@@ -499,6 +513,7 @@ private fun MissionCard(
 					.background(stageColor),
 				contentAlignment = Alignment.Center
 			) {
+				val stageAlpha = if (mission.isComingSoon) COMING_SOON_STAGE_ALPHA else 1f
 				Box(
 					modifier = Modifier
 						.size(92.dp)
@@ -506,6 +521,7 @@ private fun MissionCard(
 							scaleX = backdropScale
 							scaleY = backdropScale
 							rotationZ = backdropRotation
+							alpha = stageAlpha
 						}
 						.background(accentBackdropColor, accentShape)
 				)
@@ -513,7 +529,11 @@ private fun MissionCard(
 				MissionIllustration(
 					mission = mission,
 					isSelected = isSelected,
-					modifier = Modifier.fillMaxSize()
+					modifier = Modifier
+						.fillMaxSize()
+						.graphicsLayer {
+							alpha = stageAlpha
+						},
 				)
 
 				if (isPremiumLocked) {
@@ -534,6 +554,14 @@ private fun MissionCard(
 							)
 						}
 					}
+				}
+
+				if (mission.isComingSoon) {
+					MissionComingSoonBadge(
+						modifier = Modifier
+							.align(Alignment.TopEnd)
+							.padding(8.dp),
+					)
 				}
 
 				SelectionCheckBadge(
