@@ -4,8 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +27,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -70,18 +70,24 @@ fun AlarmVolumeRow(
 		activeTickColor = sliderAccentColor,
 	)
 	val sliderState = rememberSliderState(value = displayedVolume)
-	val animatedVolume by animateFloatAsState(
-		targetValue = displayedVolume,
-		animationSpec = if (sliderState.isDragging) {
-			snap()
-		} else {
-			MaterialTheme.motionScheme.fastSpatialSpec()
-		},
-		label = "alarmVolume",
-	)
-	SideEffect {
-		if (sliderState.value != animatedVolume) {
-			sliderState.value = animatedVolume
+	val resetMotionSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+	if (sliderState.isDragging) {
+		SideEffect {
+			if (sliderState.value != displayedVolume) {
+				sliderState.value = displayedVolume
+			}
+		}
+	} else {
+		LaunchedEffect(displayedVolume) {
+			if (sliderState.value != displayedVolume) {
+				animate(
+					initialValue = sliderState.value,
+					targetValue = displayedVolume,
+					animationSpec = resetMotionSpec,
+				) { value, _ ->
+					sliderState.value = value
+				}
+			}
 		}
 	}
 
