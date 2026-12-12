@@ -262,7 +262,10 @@
         <item>Time to get up</item>
         <item>Good morning world</item>
     </string-array>
-    <string name="mission_push_up_counter">%1$d / %2$d</string>
+    <string name="mission_push_up_target_suffix">/%1$d</string>
+    <string name="mission_push_up_phase_positioning">Positioning</string>
+    <string name="mission_push_up_phase_ready">Ready</string>
+    <string name="mission_push_up_phase_down">Down</string>
     <string name="mission_push_up_cue_position_body">Step back so your body is in view</string>
     <string name="mission_push_up_cue_lower">Lower down into a push-up</string>
     <string name="mission_push_up_cue_push_up">Push back up!</string>
