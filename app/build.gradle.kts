@@ -307,6 +307,7 @@ dependencies {
 	implementation(libs.firebase.messaging)
 	implementation(libs.play.services.appset)
 	implementation(libs.ads.mobile.sdk)
+	implementation(libs.mediation.applovin)
 	implementation(libs.purchases)
 	implementation(libs.purchases.ui)
 	implementation(libs.purchases.admob.next.gen)
