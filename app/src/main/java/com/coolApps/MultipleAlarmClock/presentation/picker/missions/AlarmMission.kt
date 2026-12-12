@@ -65,5 +65,8 @@ enum class AlarmMission(
 			MissionType.ITEM_HUNT -> ITEM_HUNT
 			MissionType.PUSH_UPS -> PUSH_UPS
 		}
+
+		fun fromSelectableType(type: MissionType?): AlarmMission? =
+			type?.let(::fromType)?.takeUnless { it.isComingSoon }
 	}
 }
