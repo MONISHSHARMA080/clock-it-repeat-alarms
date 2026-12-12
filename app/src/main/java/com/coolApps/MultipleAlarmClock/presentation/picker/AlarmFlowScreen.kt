@@ -70,8 +70,7 @@ fun AlarmFlowScreen(
 	AlarmFlowPaywallEffect(uiState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
 
 	val flowBackStack = rememberNavBackStack(AlarmFlowRoute.AlarmPicker)
-	val isOnTop: (AlarmFlowRoute) -> Boolean = { route -> flowBackStack.lastOrNull() == route }
-	val popFlow: (AlarmFlowRoute) -> Unit = { route -> if (flowBackStack.size > 1 && isOnTop(route)) flowBackStack.removeLastOrNull() }
+	val popFlow: (AlarmFlowRoute) -> Unit = { route -> flowBackStack.popIfTop(route) }
 	AlarmFlowSideEffects(flowBackStack.lastOrNull() as? AlarmFlowRoute, config.shouldShowTopBar, viewModel::screen, popFlow, onBackOverrideChange)
 
 	val isEditMode = mode is AlarmEditorMode.Edit
@@ -83,7 +82,10 @@ fun AlarmFlowScreen(
 	NavDisplay(
 		backStack = flowBackStack,
 		modifier = modifier,
-		onBack = { (flowBackStack.lastOrNull() as? AlarmFlowRoute)?.let { top -> if (top == AlarmFlowRoute.AlarmPicker) onCloseFlow() else popFlow(top) } },
+		onBack = {
+			val top = flowBackStack.lastOrNull() as? AlarmFlowRoute
+			if (top == AlarmFlowRoute.AlarmPicker) onCloseFlow() else top?.let(popFlow)
+		},
 		entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
 		transitionSpec = { flowForwardTransition(config.shouldUseOnboardingTransitions) },
 		popTransitionSpec = { flowPopTransition(config.shouldUseOnboardingTransitions) },
@@ -100,7 +102,11 @@ fun AlarmFlowScreen(
 				DisposableEffect(Unit) { onDispose { viewModel.stopPreview() } }
 				ListAlarmSoundScreen(
 					state = AlarmSoundListState(sounds = sounds, selectedSound = selected, previewingUri = previewing?.soundUri, isPreviewingRandom = isPreviewingRandom, isSelectionCompleted = uiState.soundSelectionCompletedGoBack),
-					onPreviewSound = viewModel::previewSound, onConsumeSelectionComplete = viewModel::consumeSoundSelectionCompleted, onBack = { popFlow(AlarmFlowRoute.AlarmSoundListScreen) }, onProceed = { sound -> if (isOnTop(AlarmFlowRoute.AlarmSoundListScreen)) viewModel.onAlarmSoundSelected(sound) }, showTopBar = config.shouldShowTopBar,
+					onPreviewSound = viewModel::previewSound,
+					onConsumeSelectionComplete = viewModel::consumeSoundSelectionCompleted,
+					onBack = { popFlow(AlarmFlowRoute.AlarmSoundListScreen) },
+					onProceed = { sound -> flowBackStack.ifTop(AlarmFlowRoute.AlarmSoundListScreen) { viewModel.onAlarmSoundSelected(sound) } },
+					showTopBar = config.shouldShowTopBar,
 				)
 			}
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
@@ -115,11 +121,19 @@ fun AlarmFlowScreen(
 						shouldShowTopBar = config.shouldShowTopBar,
 						premiumMissions = lockedMissions,
 					),
-					onConfirmMission = { mission, target -> if (isOnTop(AlarmFlowRoute.AlarmMissionListScreen)) viewModel.onMissionSelected(mission, target) },
+					onConfirmMission = { mission, target -> flowBackStack.ifTop(AlarmFlowRoute.AlarmMissionListScreen) { viewModel.onMissionSelected(mission, target) } },
 				)
 			}
 		},
 	)
+}
+
+private fun NavBackStack<NavKey>.popIfTop(route: AlarmFlowRoute) {
+	if (size > 1 && lastOrNull() == route) removeLastOrNull()
+}
+
+private fun NavBackStack<NavKey>.ifTop(route: AlarmFlowRoute, action: () -> Unit) {
+	if (lastOrNull() == route) action()
 }
 
 @Composable
@@ -134,9 +148,14 @@ private fun AlarmFlowSideEffects(
 	LaunchedEffect(currentScreen, shouldShowTopBar) {
 		if (shouldShowTopBar) currentScreen?.let { latestOnTrackScreen(it.screenName) }
 	}
+	val latestPopFlow by rememberUpdatedState(popFlow)
 	val latestOnBackOverrideChange by rememberUpdatedState(onBackOverrideChange)
 	LaunchedEffect(currentScreen) {
-		val override = if (currentScreen != null && currentScreen != AlarmFlowRoute.AlarmPicker) ({ popFlow(currentScreen) }) else null
+		val override = if (currentScreen != null && currentScreen != AlarmFlowRoute.AlarmPicker) {
+			{ latestPopFlow(currentScreen) }
+		} else {
+			null
+		}
 		latestOnBackOverrideChange(override)
 	}
 	DisposableEffect(Unit) { onDispose { latestOnBackOverrideChange(null) } }
