@@ -134,14 +134,16 @@ fun AlarmMissionListScreen(
 		)
 	}
 
-	MissionComingSoonDialog(
-		mission = comingSoonMission,
-		onDismiss = { comingSoonMission = null },
-		onConfirm = {
-			view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-			comingSoonMission = null
-		},
-	)
+	comingSoonMission?.let { mission ->
+		MissionComingSoonDialog(
+			mission = mission,
+			onDismiss = { comingSoonMission = null },
+			onConfirm = {
+				view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+				comingSoonMission = null
+			},
+		)
+	}
 
 	Scaffold(
 		containerColor = MaterialTheme.colorScheme.surface,

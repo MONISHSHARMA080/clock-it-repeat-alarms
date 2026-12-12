@@ -2,6 +2,7 @@ package com.coolApps.MultipleAlarmClock.presentation.picker.missions
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -32,11 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,15 +67,14 @@ internal fun MissionComingSoonBadge(modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MissionComingSoonDialog(
-	mission: AlarmMission?,
+	mission: AlarmMission,
 	onDismiss: () -> Unit,
 	onConfirm: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	if (mission == null) return
-
-	var showDialog by remember { mutableStateOf(false) }
-	LaunchedEffect(mission) { showDialog = true }
+	val visibleState = remember(mission) {
+		MutableTransitionState(false).apply { targetState = true }
+	}
 
 	Dialog(
 		onDismissRequest = onDismiss,
@@ -97,7 +93,7 @@ internal fun MissionComingSoonDialog(
 		) {
 			val dialogMaxWidth = if (maxWidth < 600.dp) 420.dp else 460.dp
 			AnimatedVisibility(
-				visible = showDialog,
+				visibleState = visibleState,
 				enter = scaleIn(
 					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
 					initialScale = 0.88f,
