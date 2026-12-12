@@ -96,6 +96,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 private const val MILLIS_PER_MINUTE = 60_000L
+private const val MIN_TICK_DELAY_MS = 1_000L
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -135,7 +136,7 @@ fun AlarmContainer(
 	LaunchedEffect(todayStartMs) {
 		val now = ZonedDateTime.now()
 		val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
-		val delayMs = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
+		val delayMs = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(MIN_TICK_DELAY_MS)
 		delay(delayMs)
 		todayStartMs = currentDayStartMillis()
 	}
@@ -144,7 +145,7 @@ fun AlarmContainer(
 			val current = System.currentTimeMillis()
 			nowMs = current
 			val millisUntilNextMinute = MILLIS_PER_MINUTE - (current % MILLIS_PER_MINUTE)
-			delay(millisUntilNextMinute.coerceAtLeast(1_000L))
+			delay(millisUntilNextMinute.coerceAtLeast(MIN_TICK_DELAY_MS))
 		}
 	}
 

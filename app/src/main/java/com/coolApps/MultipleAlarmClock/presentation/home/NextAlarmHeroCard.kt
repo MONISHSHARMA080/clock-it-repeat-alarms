@@ -31,10 +31,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -56,6 +58,12 @@ import java.time.format.DateTimeFormatter
 
 private const val MINUTES_PER_HOUR = 60L
 private const val HOURS_PER_DAY = 24L
+private const val HERO_ACTIVE_SUPPORTING_ALPHA = 0.86f
+private const val PREVIEW_NOW_MS = 1_765_530_000_000L
+private const val PREVIEW_HOURS_AHEAD = 6L
+private const val PREVIEW_MINUTES_AHEAD = 42L
+private const val PREVIEW_WINDOW_MINUTES = 30L
+private const val PREVIEW_FREQ_MINUTES = 5L
 private val HERO_ACTIVE_CORNER = 28.dp
 private val HERO_PAUSED_CORNER = 20.dp
 private val HERO_BADGE_SIZE = 54.dp
@@ -68,20 +76,17 @@ data class NextAlarmSummary(
 internal fun findNextUpcomingAlarm(
 	items: List<AlarmListItem>?,
 	nowMs: Long,
-): NextAlarmSummary? {
-	if (items.isNullOrEmpty()) return null
-	var earliest: NextAlarmSummary? = null
-	for (item in items) {
-		val alarm = (item as? AlarmListItem.Alarm)?.alarmData ?: continue
-		if (!alarm.isReadyToUse) continue
-		val nextTrigger = alarm.rollOverIfTimeIntervalPassed(nowEpochMillis = nowMs)
-			.getNextAlarmTriggerTime(nowEpochMillis = nowMs) ?: continue
-		if (earliest == null || nextTrigger < earliest.triggerTimeMs) {
-			earliest = NextAlarmSummary(alarm = alarm, triggerTimeMs = nextTrigger)
-		}
+): NextAlarmSummary? = items
+	?.asSequence()
+	?.filterIsInstance<AlarmListItem.Alarm>()
+	?.map { it.alarmData }
+	?.filter { it.isReadyToUse }
+	?.mapNotNull { alarm ->
+		alarm.rollOverIfTimeIntervalPassed(nowEpochMillis = nowMs)
+			.getNextAlarmTriggerTime(nowEpochMillis = nowMs)
+			?.let { triggerMs -> NextAlarmSummary(alarm = alarm, triggerTimeMs = triggerMs) }
 	}
-	return earliest
-}
+	?.minByOrNull { it.triggerTimeMs }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -112,7 +117,7 @@ internal fun NextAlarmHeroCard(
 	)
 	val supportingColor by animateColorAsState(
 		targetValue = if (hasActiveAlarm) {
-			MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.86f)
+			MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = HERO_ACTIVE_SUPPORTING_ALPHA)
 		} else {
 			MaterialTheme.colorScheme.onSurfaceVariant
 		},
@@ -132,11 +137,7 @@ internal fun NextAlarmHeroCard(
 		shape = RoundedCornerShape(cornerRadius),
 		color = containerColor,
 		contentColor = headlineColor,
-		border = if (hasActiveAlarm) {
-			null
-		} else {
-			BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-		},
+		border = if (hasActiveAlarm) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
 		modifier = modifier
 			.fillMaxWidth()
 			.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -146,70 +147,80 @@ internal fun NextAlarmHeroCard(
 				}
 			},
 	) {
-		Row(
-			modifier = Modifier
-				.fillMaxWidth()
-				.padding(horizontal = 20.dp, vertical = 18.dp),
-			verticalAlignment = Alignment.CenterVertically,
-			horizontalArrangement = Arrangement.spacedBy(16.dp),
-		) {
-			NextAlarmHeroBadge(hasActiveAlarm = hasActiveAlarm)
+		NextAlarmHeroContent(
+			nextAlarm = nextAlarm,
+			nowMs = nowMs,
+			headlineColor = headlineColor,
+			supportingColor = supportingColor,
+		)
+	}
+}
 
-			Column(modifier = Modifier.weight(1f)) {
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NextAlarmHeroContent(
+	nextAlarm: NextAlarmSummary?,
+	nowMs: Long,
+	headlineColor: Color,
+	supportingColor: Color,
+	modifier: Modifier = Modifier,
+) {
+	val hasActiveAlarm = nextAlarm != null
+	val eyebrowRes = if (hasActiveAlarm) R.string.home_next_alarm_eyebrow else R.string.home_all_alarms_paused_eyebrow
+	val headlineText = nextAlarm?.let {
+		formatCountdownLabel(remainingMs = (it.triggerTimeMs - nowMs).coerceAtLeast(0L))
+	} ?: stringResource(R.string.home_no_active_alarms)
+	val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+
+	Row(
+		modifier = modifier
+			.fillMaxWidth()
+			.padding(horizontal = 20.dp, vertical = 18.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(16.dp),
+	) {
+		NextAlarmHeroBadge(hasActiveAlarm = hasActiveAlarm)
+
+		Column(modifier = Modifier.weight(1f)) {
+			Text(
+				text = stringResource(eyebrowRes),
+				style = MaterialTheme.typography.labelMediumEmphasized,
+				color = supportingColor,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+			)
+			Spacer(modifier = Modifier.height(2.dp))
+			AnimatedContent(
+				targetState = headlineText,
+				transitionSpec = { fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) },
+				label = "heroCountdownText",
+			) { label ->
 				Text(
-					text = stringResource(
-						if (hasActiveAlarm) R.string.home_next_alarm_eyebrow else R.string.home_all_alarms_paused_eyebrow,
-					),
-					style = MaterialTheme.typography.labelMediumEmphasized,
-					color = supportingColor,
-					maxLines = 1,
-					overflow = TextOverflow.Ellipsis,
-				)
-
-				Spacer(modifier = Modifier.height(2.dp))
-
-				val headlineText = if (nextAlarm != null) {
-					formatCountdownLabel(remainingMs = (nextAlarm.triggerTimeMs - nowMs).coerceAtLeast(0L))
-				} else {
-					stringResource(R.string.home_no_active_alarms)
-				}
-				val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-				AnimatedContent(
-					targetState = headlineText,
-					transitionSpec = { fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) },
-					label = "heroCountdownText",
-				) { label ->
-					Text(
-						text = label,
-						style = MaterialTheme.typography.headlineSmallEmphasized.copy(
-							fontFeatureSettings = "tnum",
-						),
-						color = headlineColor,
-						maxLines = 2,
-						overflow = TextOverflow.Ellipsis,
-					)
-				}
-
-				Spacer(modifier = Modifier.height(4.dp))
-
-				Text(
-					text = buildHeroSubtext(nextAlarm = nextAlarm),
-					style = MaterialTheme.typography.bodySmall,
-					fontWeight = FontWeight.Medium,
-					color = supportingColor,
+					text = label,
+					style = MaterialTheme.typography.headlineSmallEmphasized.copy(fontFeatureSettings = "tnum"),
+					color = headlineColor,
 					maxLines = 2,
 					overflow = TextOverflow.Ellipsis,
 				)
 			}
+			Spacer(modifier = Modifier.height(4.dp))
+			Text(
+				text = buildHeroSubtext(nextAlarm = nextAlarm),
+				style = MaterialTheme.typography.bodySmall,
+				fontWeight = FontWeight.Medium,
+				color = supportingColor,
+				maxLines = 2,
+				overflow = TextOverflow.Ellipsis,
+			)
+		}
 
-			if (hasActiveAlarm) {
-				Icon(
-					imageVector = Icons.Rounded.ChevronRight,
-					contentDescription = null,
-					tint = supportingColor,
-					modifier = Modifier.size(20.dp),
-				)
-			}
+		if (hasActiveAlarm) {
+			Icon(
+				imageVector = Icons.Rounded.ChevronRight,
+				contentDescription = null,
+				tint = supportingColor,
+				modifier = Modifier.size(20.dp),
+			)
 		}
 	}
 }
@@ -260,6 +271,7 @@ private fun NextAlarmHeroBadge(
 }
 
 @Composable
+@ReadOnlyComposable
 private fun formatCountdownLabel(remainingMs: Long): String {
 	val totalMinutes = Duration.ofMillis(remainingMs).toMinutes()
 	val days = totalMinutes / (HOURS_PER_DAY * MINUTES_PER_HOUR)
@@ -305,23 +317,22 @@ private fun buildHeroSubtext(nextAlarm: NextAlarmSummary?): String {
 @PreviewFontScale
 @Composable
 private fun NextAlarmHeroCardActivePreview() {
-	val nowMs = 1_765_530_000_000L
-	val triggerMs = nowMs + Duration.ofHours(6).plusMinutes(42).toMillis()
+	val triggerMs = PREVIEW_NOW_MS + Duration.ofHours(PREVIEW_HOURS_AHEAD).plusMinutes(PREVIEW_MINUTES_AHEAD).toMillis()
 	ExpressiveAlarmTheme(darkTheme = false) {
 		NextAlarmHeroCard(
 			nextAlarm = NextAlarmSummary(
 				alarm = AlarmData(
 					id = 1,
 					startTime = triggerMs,
-					endTime = triggerMs + Duration.ofMinutes(30).toMillis(),
+					endTime = triggerMs + Duration.ofMinutes(PREVIEW_WINDOW_MINUTES).toMillis(),
 					message = "Morning workout",
-					frequencyInMin = 5L,
+					frequencyInMin = PREVIEW_FREQ_MINUTES,
 					sound = null,
 					isReadyToUse = true,
 				),
 				triggerTimeMs = triggerMs,
 			),
-			nowMs = nowMs,
+			nowMs = PREVIEW_NOW_MS,
 			onOpenAlarm = {},
 		)
 	}
@@ -333,7 +344,7 @@ private fun NextAlarmHeroCardPausedPreview() {
 	ExpressiveAlarmTheme(darkTheme = true) {
 		NextAlarmHeroCard(
 			nextAlarm = null,
-			nowMs = 1_765_530_000_000L,
+			nowMs = PREVIEW_NOW_MS,
 			onOpenAlarm = {},
 		)
 	}
