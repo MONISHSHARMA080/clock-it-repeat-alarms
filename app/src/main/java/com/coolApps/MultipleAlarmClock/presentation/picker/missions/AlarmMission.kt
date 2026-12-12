@@ -10,6 +10,7 @@ enum class AlarmMission(
 	@param:StringRes val titleRes: Int,
 	@param:StringRes val descriptionRes: Int,
 	val missionType: MissionType,
+	val isComingSoon: Boolean = false,
 ) {
 	RANDOM(
 		id = "random",
@@ -52,6 +53,7 @@ enum class AlarmMission(
 		titleRes = R.string.mission_push_ups_title,
 		descriptionRes = R.string.mission_push_ups_desc,
 		missionType = MissionType.PUSH_UPS,
+		isComingSoon = true,
 	);
 
 	companion object {
