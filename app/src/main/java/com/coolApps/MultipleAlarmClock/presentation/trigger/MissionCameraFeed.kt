@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.coolApps.MultipleAlarmClock.util.Result
 import com.coolApps.MultipleAlarmClock.util.logD
 import com.google.mlkit.common.MlKitException
 import kotlinx.coroutines.CancellationException
@@ -105,6 +106,11 @@ private class CameraSession(
 	private val onSurfaceRequest: (SurfaceRequest?) -> Unit,
 	private val onFailed: () -> Unit,
 ) {
+	private data class BoundCamera(
+		val camera: Camera,
+		val canSwitchCamera: Boolean,
+	)
+
 	private var provider: ProcessCameraProvider? = null
 	private var analyzerSession: CameraAnalyzerSession? = null
 	private var preview: Preview? = null
@@ -118,42 +124,84 @@ private class CameraSession(
 	) {
 		val analysisExecutor = Executors.newSingleThreadExecutor()
 		try {
-			val cameraProvider = ProcessCameraProvider.awaitInstance(context)
-			provider = cameraProvider
-			val hasFront = cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
-			val hasBack = cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
-			val isActualFront = resolveFrontCamera(preferFront = isFrontCamera, hasFront = hasFront, hasBack = hasBack)
-			val createdAnalyzer = withContext(analyzerDispatcher) { createAnalyzer(isActualFront) }
-			analyzerSession = createdAnalyzer
-			val camera = bindUseCases(
-				cameraProvider = cameraProvider,
+			val startResult = startCameraSession(
+				context = context,
 				lifecycleOwner = lifecycleOwner,
-				isFrontCamera = isActualFront,
-				analyzer = createdAnalyzer.analyzer,
-				executor = analysisExecutor,
+				isFrontCamera = isFrontCamera,
+				analyzerDispatcher = analyzerDispatcher,
+				analysisExecutor = analysisExecutor,
 			)
-			onCameraBound(camera, hasFront && hasBack)
-			awaitCancellation()
-		} catch (e: CancellationException) {
-			throw e
-		} catch (e: SecurityException) {
-			reportFailure(e)
-		} catch (e: CameraUnavailableException) {
-			reportFailure(e)
-		} catch (e: InitializationException) {
-			reportFailure(e)
-		} catch (e: ExecutionException) {
-			reportFailure(e)
-		} catch (e: IllegalStateException) {
-			reportFailure(e)
-		} catch (e: IllegalArgumentException) {
-			reportFailure(e)
-		} catch (e: MlKitException) {
-			reportFailure(e)
-		} catch (e: UnsatisfiedLinkError) {
-			reportFailure(e)
+			when (startResult) {
+				is Result.Success -> {
+					onCameraBound(startResult.value.camera, startResult.value.canSwitchCamera)
+					awaitCancellation()
+				}
+				is Result.Failure -> reportFailure(startResult.errorClass)
+			}
 		} finally {
 			cleanup(analysisExecutor)
+		}
+	}
+
+	private suspend fun startCameraSession(
+		context: Context,
+		lifecycleOwner: LifecycleOwner,
+		isFrontCamera: Boolean,
+		analyzerDispatcher: CoroutineDispatcher,
+		analysisExecutor: ExecutorService,
+	): Result<BoundCamera, CameraSessionError> = try {
+		bindResolvedCamera(
+			context = context,
+			lifecycleOwner = lifecycleOwner,
+			isFrontCamera = isFrontCamera,
+			analyzerDispatcher = analyzerDispatcher,
+			analysisExecutor = analysisExecutor,
+		)
+	} catch (e: CancellationException) {
+		throw e
+	} catch (e: SecurityException) {
+		Result.Failure(CameraSessionError.PermissionDenied(e))
+	} catch (e: CameraUnavailableException) {
+		Result.Failure(CameraSessionError.CameraUnavailable(e))
+	} catch (e: InitializationException) {
+		Result.Failure(CameraSessionError.InitializationFailed(e))
+	} catch (e: ExecutionException) {
+		Result.Failure(CameraSessionError.ExecutionFailed(e))
+	} catch (e: IllegalStateException) {
+		Result.Failure(CameraSessionError.InvalidState(e))
+	} catch (e: IllegalArgumentException) {
+		Result.Failure(CameraSessionError.InvalidArgument(e))
+	} catch (e: MlKitException) {
+		Result.Failure(CameraSessionError.MlKitFailed(e))
+	} catch (e: UnsatisfiedLinkError) {
+		Result.Failure(CameraSessionError.NativeLibraryMissing(e))
+	}
+
+	private suspend fun bindResolvedCamera(
+		context: Context,
+		lifecycleOwner: LifecycleOwner,
+		isFrontCamera: Boolean,
+		analyzerDispatcher: CoroutineDispatcher,
+		analysisExecutor: ExecutorService,
+	): Result<BoundCamera, CameraSessionError> {
+		val cameraProvider = ProcessCameraProvider.awaitInstance(context)
+		provider = cameraProvider
+		val hasFront = cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
+		val hasBack = cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+		return when (val resolved = resolveFrontCamera(preferFront = isFrontCamera, hasFront = hasFront, hasBack = hasBack)) {
+			is Result.Failure -> resolved
+			is Result.Success -> {
+				val createdAnalyzer = withContext(analyzerDispatcher) { createAnalyzer(resolved.value) }
+				analyzerSession = createdAnalyzer
+				val camera = bindUseCases(
+					cameraProvider = cameraProvider,
+					lifecycleOwner = lifecycleOwner,
+					isFrontCamera = resolved.value,
+					analyzer = createdAnalyzer.analyzer,
+					executor = analysisExecutor,
+				)
+				Result.Success(BoundCamera(camera = camera, canSwitchCamera = hasFront && hasBack))
+			}
 		}
 	}
 
@@ -197,8 +245,10 @@ private class CameraSession(
 		analysisExecutor.shutdown()
 	}
 
-	private fun reportFailure(error: Throwable) {
-		logD("[MissionCameraFeed] Camera failure (${error.javaClass.simpleName}): ${error.message.orEmpty()}")
+	private fun reportFailure(error: CameraSessionError) {
+		val detail = error.cause?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
+			?: error.javaClass.simpleName
+		logD("[MissionCameraFeed] Camera failure ($detail)")
 		onFailed()
 	}
 }
@@ -207,10 +257,10 @@ private fun resolveFrontCamera(
 	preferFront: Boolean,
 	hasFront: Boolean,
 	hasBack: Boolean,
-): Boolean = when {
-	preferFront && hasFront -> true
-	!preferFront && hasBack -> false
-	hasFront -> true
-	hasBack -> false
-	else -> throw IllegalArgumentException("No camera available on this device")
+): Result<Boolean, CameraSessionError> = when {
+	preferFront && hasFront -> Result.Success(true)
+	!preferFront && hasBack -> Result.Success(false)
+	hasFront -> Result.Success(true)
+	hasBack -> Result.Success(false)
+	else -> Result.Failure(CameraSessionError.NoCameraAvailable)
 }

@@ -9,17 +9,12 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import com.coolApps.MultipleAlarmClock.util.Analytics
+import com.coolApps.MultipleAlarmClock.util.Result
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import java.io.IOException
 
 internal const val PLAY_ALARM_LOG_TAG = "PlayAlarm"
-
-internal sealed interface PrepareResult {
-	data class Ready(val player: MediaPlayer) : PrepareResult
-	data class Failed(val message: String) : PrepareResult
-	data object Cancelled : PrepareResult
-}
 
 internal suspend fun prepareAlarmMediaPlayer(
 	player: MediaPlayer,
@@ -27,8 +22,8 @@ internal suspend fun prepareAlarmMediaPlayer(
 	soundUri: Uri,
 	errorListener: MediaPlayer.OnErrorListener,
 	analytics: Analytics,
-): PrepareResult {
-	val failure = try {
+): Result<MediaPlayer, AudioPrepareError> {
+	val prepareError = try {
 		player.apply {
 			setAudioAttributes(
 				AudioAttributes.Builder()
@@ -43,26 +38,25 @@ internal suspend fun prepareAlarmMediaPlayer(
 		}
 		null
 	} catch (e: IOException) {
-		e
+		AudioPrepareError.IoFailure(message = e.audioErrorMessage(), cause = e)
 	} catch (e: IllegalStateException) {
-		e
+		AudioPrepareError.InvalidState(message = e.audioErrorMessage(), cause = e)
 	} catch (e: IllegalArgumentException) {
-		e
+		AudioPrepareError.InvalidArgument(message = e.audioErrorMessage(), cause = e)
 	} catch (e: SecurityException) {
-		e
+		AudioPrepareError.SecurityDenied(message = e.audioErrorMessage(), cause = e)
 	}
 	return when {
-		failure != null -> {
+		prepareError != null -> {
 			releasePlayerSafely(player)
-			val msg = failure.message ?: "unknown"
-			analytics.captureEvent("play alarm create failed", mapOf("message" to msg))
-			PrepareResult.Failed(msg)
+			analytics.captureEvent("play alarm create failed", mapOf("message" to prepareError.failureMessage()))
+			Result.Failure(prepareError)
 		}
 		!currentCoroutineContext().isActive -> {
 			releasePlayerSafely(player)
-			PrepareResult.Cancelled
+			Result.Failure(AudioPrepareError.Cancelled)
 		}
-		else -> PrepareResult.Ready(player)
+		else -> Result.Success(player)
 	}
 }
 
@@ -131,12 +125,13 @@ internal fun releasePlayerSafely(player: MediaPlayer) {
 	}
 }
 
-internal fun startPlayerSafely(player: MediaPlayer): String? = try {
+internal fun startPlayerSafely(player: MediaPlayer): Result<Unit, AudioStartError> = try {
 	player.start()
-	null
+	Result.Success(Unit)
 } catch (e: IllegalStateException) {
 	Log.w(PLAY_ALARM_LOG_TAG, "Failed to start MediaPlayer", e)
-	e.message.orEmpty().ifBlank { e.javaClass.simpleName }
+	val message = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
+	Result.Failure(AudioStartError.IllegalState(message = message, cause = e))
 }
 
 internal fun pausePlayerSafely(player: MediaPlayer) {
@@ -158,12 +153,12 @@ internal fun setPlayerVolumeSafely(player: MediaPlayer, gain: Float) {
 	}
 }
 
-internal fun resumePlaybackAfterFocusGain(player: MediaPlayer): String? {
+internal fun resumePlaybackAfterFocusGain(player: MediaPlayer): Result<Unit, AudioStartError> {
 	val isCurrentlyPlaying = try {
 		player.isPlaying
 	} catch (e: IllegalStateException) {
 		Log.w(PLAY_ALARM_LOG_TAG, "Failed to query MediaPlayer state", e)
 		true
 	}
-	return if (!isCurrentlyPlaying) startPlayerSafely(player) else null
+	return if (!isCurrentlyPlaying) startPlayerSafely(player) else Result.Success(Unit)
 }

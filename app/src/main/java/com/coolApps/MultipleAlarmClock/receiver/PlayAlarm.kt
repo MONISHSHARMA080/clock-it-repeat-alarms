@@ -9,6 +9,9 @@ import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
 import com.coolApps.MultipleAlarmClock.di.MainDispatcher
 import com.coolApps.MultipleAlarmClock.util.Analytics
+import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.errorOrNull
+import com.coolApps.MultipleAlarmClock.util.onSuccess
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -142,17 +145,18 @@ class PlayAlarm(
 			)
 		}
 		if (activeSession !== session) {
-			if (prepareResult is PrepareResult.Ready) releasePlayerSafely(prepareResult.player)
+			prepareResult.onSuccess(::releasePlayerSafely)
 			return
 		}
 		val player = when (prepareResult) {
-			is PrepareResult.Ready -> prepareResult.player
-			is PrepareResult.Failed -> {
-				activeSession = null
-				_playbackState.value = PlaybackState.Failed(prepareResult.message)
+			is Result.Success -> prepareResult.value
+			is Result.Failure -> {
+				if (prepareResult.errorClass !is AudioPrepareError.Cancelled) {
+					activeSession = null
+					_playbackState.value = PlaybackState.Failed(prepareResult.errorClass.failureMessage())
+				}
 				return
 			}
-			PrepareResult.Cancelled -> return
 		}
 
 		session.player = player
@@ -212,7 +216,7 @@ class PlayAlarm(
 			}
 			is FocusOutcome.Failed -> {
 				session.hasAudioFocus = false
-				val fallbackError = startPlayerWithVolume(session, player)
+				val fallbackError = startPlayerWithVolume(session, player).errorOrNull()?.message
 				val properties = buildFocusFailureProperties(
 					focusResult = outcome.primaryResult,
 					fallbackFocusResult = outcome.fallbackResult,
@@ -238,15 +242,17 @@ class PlayAlarm(
 				session.hasAudioFocus = true
 				applySessionVolume(session, player)
 				setPlayerVolumeSafely(player, session.basePlayerGain)
-				val error = resumePlaybackAfterFocusGain(player)
-				if (error != null) {
-					analytics.captureEvent("play alarm delayed start failed", mapOf("message" to error))
-					activeSession = null
-					session.teardown(audioManager)
-					_playbackState.value = PlaybackState.Failed(error)
-				} else {
-					_playbackState.value = PlaybackState.Playing(soundUri = session.soundUri, hasAudioFocus = true)
-				}
+				resumePlaybackAfterFocusGain(player).fold(
+					onSuccess = {
+						_playbackState.value = PlaybackState.Playing(soundUri = session.soundUri, hasAudioFocus = true)
+					},
+					onError = { error ->
+						analytics.captureEvent("play alarm delayed start failed", mapOf("message" to error.message))
+						activeSession = null
+						session.teardown(audioManager)
+						_playbackState.value = PlaybackState.Failed(error.message)
+					},
+				)
 			}
 			AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
 				session.hasAudioFocus = false
@@ -262,32 +268,40 @@ class PlayAlarm(
 				session.hasAudioFocus = false
 				applySessionVolume(session, player)
 				setPlayerVolumeSafely(player, session.basePlayerGain)
-				val error = resumePlaybackAfterFocusGain(player)
-				if (error != null) {
-					activeSession = null
-					session.teardown(audioManager)
-					_playbackState.value = PlaybackState.Failed(error)
-				} else {
-					_playbackState.value = PlaybackState.Playing(soundUri = session.soundUri, hasAudioFocus = false)
-				}
+				resumePlaybackAfterFocusGain(player).fold(
+					onSuccess = {
+						_playbackState.value = PlaybackState.Playing(soundUri = session.soundUri, hasAudioFocus = false)
+					},
+					onError = { error ->
+						activeSession = null
+						session.teardown(audioManager)
+						_playbackState.value = PlaybackState.Failed(error.message)
+					},
+				)
 			}
 		}
 	}
 
-	private fun startPlayerWithVolume(session: PlaybackSession, player: MediaPlayer): String? {
+	private fun startPlayerWithVolume(
+		session: PlaybackSession,
+		player: MediaPlayer,
+	): Result<Unit, AudioStartError> {
 		applySessionVolume(session, player)
-		val error = startPlayerSafely(player)
-		if (error == null) {
-			_playbackState.value = PlaybackState.Playing(
-				soundUri = session.soundUri,
-				hasAudioFocus = session.hasAudioFocus,
+		return startPlayerSafely(player).also { result ->
+			result.fold(
+				onSuccess = {
+					_playbackState.value = PlaybackState.Playing(
+						soundUri = session.soundUri,
+						hasAudioFocus = session.hasAudioFocus,
+					)
+				},
+				onError = { error ->
+					activeSession = null
+					session.teardown(audioManager)
+					_playbackState.value = PlaybackState.Failed(error.message)
+				},
 			)
-		} else {
-			activeSession = null
-			session.teardown(audioManager)
-			_playbackState.value = PlaybackState.Failed(error)
 		}
-		return error
 	}
 
 	private fun applySessionVolume(session: PlaybackSession, player: MediaPlayer) {
