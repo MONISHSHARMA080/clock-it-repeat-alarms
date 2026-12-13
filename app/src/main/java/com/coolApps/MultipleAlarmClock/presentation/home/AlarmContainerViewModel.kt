@@ -21,20 +21,20 @@ import com.coolApps.MultipleAlarmClock.domain.usecase.InAppReviewEligibilityChec
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.FeatureFlagsData
+import com.coolApps.MultipleAlarmClock.util.InAppReviewError
 import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.errorOrNull
 import com.coolApps.MultipleAlarmClock.util.getFirstInstallTimeMs
+import com.coolApps.MultipleAlarmClock.util.getOrElse
 import com.coolApps.MultipleAlarmClock.util.logD
-import com.google.android.play.core.ktx.requestReview
-import com.google.android.play.core.review.ReviewException
+import com.coolApps.MultipleAlarmClock.util.requestReviewResult
 import com.google.android.play.core.review.ReviewInfo
 import com.google.android.play.core.review.ReviewManager
 import com.google.android.play.core.review.ReviewManagerFactory
-import com.google.android.play.core.review.model.ReviewErrorCode
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +65,7 @@ class AlarmContainerViewModel(
 	@ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-	private val firstInstallTimeMs: Long by lazy { getFirstInstallTimeMs(context) }
+	private val firstInstallTimeMs: Long by lazy { getFirstInstallTimeMs(context).getOrElse { 0L } }
 	val reviewManager: ReviewManager by lazy { ReviewManagerFactory.create(context) }
 	private var prefetchedReviewInfo: ReviewInfo? = null
 	private var prefetchedReviewAtMs: Long = 0L
@@ -103,14 +103,15 @@ class AlarmContainerViewModel(
 			val alarmList = alarmRepository.getAlarmsStream().first()
 			val nowMs = System.currentTimeMillis()
 			if (isReviewEligible(alarmList, settingsData, featureFlags, nowMs)) {
-				try {
-					prefetchedReviewInfo = reviewManager.requestReview()
-					prefetchedReviewAtMs = SystemClock.elapsedRealtime()
-				} catch (e: CancellationException) {
-					throw e
-				} catch (e: Exception) {
-					logD("review prefetch failed: ${e.message}")
-				}
+				reviewManager.requestReviewResult().fold(
+					onSuccess = { reviewInfo ->
+						prefetchedReviewInfo = reviewInfo
+						prefetchedReviewAtMs = SystemClock.elapsedRealtime()
+					},
+					onError = { error ->
+						logD("review prefetch failed: ${error.message}")
+					},
+				)
 			}
 		}
 	}
@@ -210,23 +211,22 @@ class AlarmContainerViewModel(
 		_showReviewUi.value = false
 	}
 
-	fun setInAppReviewConsumed(isSuccessful: Boolean, exception: Exception?) {
+	fun setInAppReviewConsumed(result: Result<Unit, InAppReviewError>) {
 		_showReviewUi.value = false
-		val reviewException = exception as? ReviewException
-		val errorCode = reviewException?.errorCode
-		val isTransientFailure = !isSuccessful && errorCode == ReviewErrorCode.INTERNAL_ERROR
+		val error = result.errorOrNull()
+		val isTransientFailure = error is InAppReviewError.Transient
 
 		analytics.captureEvent(
 			"in_app_review_shown",
 			mapOf(
-				"success" to isSuccessful,
-				"error_code" to errorCode?.toString().orEmpty(),
-				"error_message" to exception?.message.orEmpty(),
+				"success" to result.isOk(),
+				"error_code" to error?.errorCode?.toString().orEmpty(),
+				"error_message" to error?.message.orEmpty(),
 				"left_state_unchanged" to isTransientFailure,
-				"status_code" to reviewException?.statusCode?.toString().orEmpty(),
-				"stack_trace" to exception?.stackTraceToString()?.take(MAX_STACK_TRACE_LENGTH).orEmpty(),
-				"cause" to exception?.cause?.toString().orEmpty(),
-				"status" to reviewException?.status?.toString().orEmpty(),
+				"status_code" to error?.statusCode?.toString().orEmpty(),
+				"stack_trace" to error?.cause?.stackTraceToString()?.take(MAX_STACK_TRACE_LENGTH).orEmpty(),
+				"cause" to error?.cause?.cause?.toString().orEmpty(),
+				"status" to error?.status.orEmpty(),
 			),
 		)
 		if (!isTransientFailure) {

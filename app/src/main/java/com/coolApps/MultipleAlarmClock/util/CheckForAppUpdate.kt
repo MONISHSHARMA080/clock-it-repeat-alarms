@@ -23,38 +23,46 @@ class AppUpdateChecker(context: Context) {
 	val updateState: Flow<AppUpdateResult> =
 		appUpdateManager.requestUpdateFlow().catch { emit(AppUpdateResult.NotAvailable) }
 
-	fun startFlexibleUpdate(info: AppUpdateInfo, launcher: ActivityResultLauncher<IntentSenderRequest>): Boolean =
-		startUpdate(info, launcher, AppUpdateType.FLEXIBLE)
+	fun startFlexibleUpdate(
+		info: AppUpdateInfo,
+		launcher: ActivityResultLauncher<IntentSenderRequest>,
+	): Result<Unit, AppUpdateError> = startUpdate(info, launcher, AppUpdateType.FLEXIBLE)
 
-	fun startImmediateUpdate(info: AppUpdateInfo, launcher: ActivityResultLauncher<IntentSenderRequest>): Boolean =
-		startUpdate(info, launcher, AppUpdateType.IMMEDIATE)
+	fun startImmediateUpdate(
+		info: AppUpdateInfo,
+		launcher: ActivityResultLauncher<IntentSenderRequest>,
+	): Result<Unit, AppUpdateError> = startUpdate(info, launcher, AppUpdateType.IMMEDIATE)
 
-	suspend fun completeUpdate(): Boolean = try {
+	suspend fun completeUpdate(): Result<Unit, AppUpdateError> = try {
 		appUpdateManager.requestCompleteUpdate()
-		true
+		Result.Success(Unit)
 	} catch (e: CancellationException) {
 		throw e
 	} catch (e: InstallException) {
-		logD("completeUpdate failed: ${e.message.orEmpty()}")
-		false
+		val message = e.message.orEmpty()
+		logD("completeUpdate failed: $message")
+		Result.Failure(AppUpdateError.CompleteFailed(message = message, cause = e))
 	}
 
 	private fun startUpdate(
 		info: AppUpdateInfo,
 		launcher: ActivityResultLauncher<IntentSenderRequest>,
 		updateType: Int,
-	): Boolean = try {
-		appUpdateManager.startUpdateFlowForResult(
+	): Result<Unit, AppUpdateError> = try {
+		val isStarted = appUpdateManager.startUpdateFlowForResult(
 			info,
 			launcher,
 			AppUpdateOptions.newBuilder(updateType).build(),
 		)
+		if (isStarted) Result.Success(Unit) else Result.Failure(AppUpdateError.FlowNotStarted)
 	} catch (e: IntentSender.SendIntentException) {
-		logD("startUpdate failed (SendIntentException): ${e.message.orEmpty()}")
-		false
+		val message = e.message.orEmpty()
+		logD("startUpdate failed (SendIntentException): $message")
+		Result.Failure(AppUpdateError.SendIntentFailed(message = message, cause = e))
 	} catch (e: IllegalStateException) {
-		logD("startUpdate failed (IllegalStateException): ${e.message.orEmpty()}")
-		false
+		val message = e.message.orEmpty()
+		logD("startUpdate failed (IllegalStateException): $message")
+		Result.Failure(AppUpdateError.InvalidState(message = message, cause = e))
 	}
 
 	companion object {
