@@ -257,6 +257,7 @@ fun ListAlarmSoundScreen(
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 private fun SoundCard(
 	sound: AlarmSound?,
 	selected: Boolean,

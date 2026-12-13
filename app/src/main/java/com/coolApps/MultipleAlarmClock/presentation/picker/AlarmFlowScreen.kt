@@ -67,7 +67,7 @@ fun AlarmFlowScreen(
 	val shouldShowInterstitialAds by viewModel.shouldShowInterstitialAds.collectAsStateWithLifecycle()
 	val shouldShowBannerAds by viewModel.shouldShowBannerAds.collectAsStateWithLifecycle()
 	val shouldShowFlowBanners = config.shouldShowAds && shouldShowBannerAds
-	LaunchedEffect(shouldShowInterstitialAds, config.shouldShowAds) {
+	LaunchedEffect(key1 = shouldShowInterstitialAds, key2 = config.shouldShowAds) {
 		if (config.shouldShowAds && shouldShowInterstitialAds) viewModel.preloadSetAlarmAd()
 	}
 	AlarmFlowPaywallEffect(uiState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
