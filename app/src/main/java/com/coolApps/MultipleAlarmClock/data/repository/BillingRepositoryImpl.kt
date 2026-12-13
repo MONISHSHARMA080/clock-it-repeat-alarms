@@ -1,9 +1,11 @@
 package com.coolApps.MultipleAlarmClock.data.repository
 
 import android.util.Log
-import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
+import com.coolApps.MultipleAlarmClock.domain.model.BillingError
 import com.coolApps.MultipleAlarmClock.domain.repository.BillingRepository
+import com.coolApps.MultipleAlarmClock.util.Result
+import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.awaitOfferings
@@ -21,17 +23,25 @@ class BillingRepositoryImpl(
 	@IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : BillingRepository {
 
-	override suspend fun getOfferingForPlacement(placementId: String): OfferingState =
+	override suspend fun getOfferingForPlacement(placementId: String): Result<Offering?, BillingError> =
 		withContext(ioDispatcher) {
-			if (!Purchases.isConfigured) return@withContext OfferingState.Failed
+			if (!Purchases.isConfigured) {
+				return@withContext Result.Failure(BillingError.NotConfigured)
+			}
 			try {
 				val offerings = Purchases.sharedInstance.awaitOfferings()
 				val serving = offerings.getCurrentOfferingForPlacement(placementId)
 					?: offerings.current
-				OfferingState.Loaded(serving)
+				Result.Success(serving)
 			} catch (e: PurchasesException) {
 				Log.w(TAG, "Failed to fetch offerings for placement=$placementId", e)
-				OfferingState.Failed
+				Result.Failure(
+					BillingError.FetchFailed(
+						placementId = placementId,
+						message = e.message,
+						cause = e,
+					),
+				)
 			}
 		}
 

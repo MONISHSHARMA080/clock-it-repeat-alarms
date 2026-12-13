@@ -26,7 +26,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.util.AppUpdateChecker
+import com.coolApps.MultipleAlarmClock.util.InAppReviewError
+import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.launchReviewResult
 import com.coolApps.MultipleAlarmClock.util.logD
+import com.coolApps.MultipleAlarmClock.util.requestReviewResult
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.install.model.ActivityResult
 import com.google.android.play.core.install.model.InstallStatus
@@ -36,13 +40,9 @@ import com.google.android.play.core.ktx.clientVersionStalenessDays
 import com.google.android.play.core.ktx.installStatus
 import com.google.android.play.core.ktx.isFlexibleUpdateAllowed
 import com.google.android.play.core.ktx.isImmediateUpdateAllowed
-import com.google.android.play.core.ktx.launchReview
-import com.google.android.play.core.ktx.requestReview
 import com.google.android.play.core.ktx.updatePriority
-import com.google.android.play.core.review.ReviewException
 import com.google.android.play.core.review.ReviewInfo
 import com.google.android.play.core.review.ReviewManager
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
 
 private const val UNKNOWN_STALENESS_DAYS = -1
@@ -53,7 +53,7 @@ internal fun InAppReviewEffect(
 	reviewManager: ReviewManager,
 	consumePrefetchedReviewInfo: () -> ReviewInfo?,
 	onDismiss: () -> Unit,
-	onReviewComplete: (Boolean, Exception?) -> Unit,
+	onReviewComplete: (Result<Unit, InAppReviewError>) -> Unit,
 ) {
 	val activity = LocalActivity.current
 	val lifecycleOwner = LocalLifecycleOwner.current
@@ -85,35 +85,38 @@ private suspend fun runInAppReviewFlow(
 	reviewManager: ReviewManager,
 	consumePrefetched: () -> ReviewInfo?,
 	onDismiss: () -> Unit,
-	onComplete: (Boolean, Exception?) -> Unit,
+	onComplete: (Result<Unit, InAppReviewError>) -> Unit,
 ) {
 	var isResolved = false
 	var hasLaunched = false
 	try {
-		val reviewInfo = consumePrefetched() ?: reviewManager.requestReview()
+		val reviewInfoResult = consumePrefetched()?.let { Result.Success(it) }
+			?: reviewManager.requestReviewResult()
+		val reviewInfo = when (reviewInfoResult) {
+			is Result.Success -> reviewInfoResult.value
+			is Result.Failure -> {
+				logD("review unSuccessful, ${reviewInfoResult.errorClass.cause}")
+				isResolved = true
+				onComplete(reviewInfoResult)
+				return
+			}
+		}
 		if (!isActivityResumed(activity, lifecycleOwner)) {
 			isResolved = true
 			onDismiss()
 			return
 		}
 		hasLaunched = true
-		reviewManager.launchReview(activity, reviewInfo)
-		logD("review flow completed")
+		val launchResult = reviewManager.launchReviewResult(activity, reviewInfo)
+		launchResult.fold(
+			onSuccess = { logD("review flow completed") },
+			onError = { error -> logD("review unSuccessful, ${error.cause}") },
+		)
 		isResolved = true
-		onComplete(true, null)
-	} catch (e: CancellationException) {
-		throw e
-	} catch (e: ReviewException) {
-		logD("review unSuccessful, $e")
-		isResolved = true
-		onComplete(false, e)
-	} catch (e: IllegalStateException) {
-		logD("review unSuccessful, $e")
-		isResolved = true
-		onComplete(false, e)
+		onComplete(launchResult)
 	} finally {
 		if (!isResolved) {
-			if (hasLaunched) onComplete(true, null) else onDismiss()
+			if (hasLaunched) onComplete(Result.Success(Unit)) else onDismiss()
 		}
 	}
 }
@@ -169,11 +172,12 @@ private fun launchAvailableUpdate(
 	onEvent: (String, Map<String, Any>) -> Unit,
 ): Boolean {
 	val isImmediate = available.shouldPromptImmediate
-	val isStarted = if (isImmediate) {
+	val startResult = if (isImmediate) {
 		appUpdateChecker.startImmediateUpdate(available.info, updateLauncher)
 	} else {
 		appUpdateChecker.startFlexibleUpdate(available.info, updateLauncher)
 	}
+	val isStarted = startResult.isOk()
 	onEvent(
 		"app_update_prompt_started",
 		updateEventProps(available) + mapOf(
@@ -212,7 +216,7 @@ private fun AppUpdateReadySnackbarEffect(
 			duration = SnackbarDuration.Indefinite,
 		)
 		if (snackBarResult == SnackbarResult.ActionPerformed) {
-			val isCompleted = appUpdateChecker.completeUpdate()
+			val isCompleted = appUpdateChecker.completeUpdate().isOk()
 			latestOnEvent("app_update_completed", mapOf("success" to isCompleted))
 		}
 	}

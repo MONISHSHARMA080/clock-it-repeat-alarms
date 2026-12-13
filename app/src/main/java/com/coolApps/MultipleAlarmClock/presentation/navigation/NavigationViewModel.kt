@@ -85,7 +85,10 @@ class NavigationViewModel(
 		}
 		_offeringsByPlacement.update { it + (trigger.placementId to OfferingState.Loading) }
 		viewModelScope.launch {
-			val state = billingRepository.getOfferingForPlacement(trigger.placementId)
+			val state = billingRepository.getOfferingForPlacement(trigger.placementId).fold(
+				onSuccess = { OfferingState.Loaded(it) },
+				onError = { OfferingState.Failed },
+			)
 			_offeringsByPlacement.update { it + (trigger.placementId to state) }
 		}
 	}

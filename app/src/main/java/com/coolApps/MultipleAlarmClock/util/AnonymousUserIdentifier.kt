@@ -76,7 +76,11 @@ class AnonymousUserIdentifier(
 
 	private fun resolveInstalledAtIso(settings: Settings): String {
 		val storedInstallMs = settings.installEpochTimeMs
-		val installEpochMs = if (storedInstallMs > 0L) storedInstallMs else getFirstInstallTimeMs(context)
+		val installEpochMs = if (storedInstallMs > 0L) {
+			storedInstallMs
+		} else {
+			getFirstInstallTimeMs(context).getOrElse { 0L }
+		}
 		return if (installEpochMs > 0L) {
 			Instant.ofEpochMilli(installEpochMs).toString()
 		} else {
