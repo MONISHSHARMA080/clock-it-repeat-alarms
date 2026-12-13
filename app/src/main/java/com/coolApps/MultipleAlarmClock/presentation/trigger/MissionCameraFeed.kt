@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.coolApps.MultipleAlarmClock.util.logD
-import com.google.mlkit.common.MlKitException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -40,13 +39,6 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-
-private data class CameraSessionCallbacks(
-	val createAnalyzer: (isFrontCamera: Boolean) -> CameraAnalyzerSession,
-	val onCameraBound: (Camera?, Boolean) -> Unit,
-	val onSurfaceRequest: (SurfaceRequest?) -> Unit,
-	val onFailed: () -> Unit,
-)
 
 @Composable
 internal fun MissionCameraFeed(
@@ -77,22 +69,21 @@ internal fun MissionCameraFeed(
 	}
 
 	LaunchedEffect(key1 = context, key2 = lifecycleOwner, key3 = isFrontCamera) {
-		runCameraSession(
+		CameraSession(
+			createAnalyzer = { isActualFront -> latestCreateAnalyzer(isActualFront) },
+			onCameraBound = { camera, canSwitch ->
+				boundCamera = camera
+				if (camera != null) {
+					latestOnHasFlashUnit(camera.cameraInfo.hasFlashUnit())
+					latestOnCanSwitchCamera(canSwitch)
+				}
+			},
+			onSurfaceRequest = { request -> surfaceRequest = request },
+			onFailed = { latestOnFailed() },
+		).run(
 			context = context,
 			lifecycleOwner = lifecycleOwner,
 			isFrontCamera = isFrontCamera,
-			callbacks = CameraSessionCallbacks(
-				createAnalyzer = { isActualFront -> latestCreateAnalyzer(isActualFront) },
-				onCameraBound = { camera, canSwitch ->
-					boundCamera = camera
-					if (camera != null) {
-						latestOnHasFlashUnit(camera.cameraInfo.hasFlashUnit())
-						latestOnCanSwitchCamera(canSwitch)
-					}
-				},
-				onSurfaceRequest = { request -> surfaceRequest = request },
-				onFailed = { latestOnFailed() },
-			),
 		)
 	}
 
@@ -107,104 +98,106 @@ internal fun MissionCameraFeed(
 	}
 }
 
-private suspend fun runCameraSession(
-	context: Context,
-	lifecycleOwner: LifecycleOwner,
-	isFrontCamera: Boolean,
-	callbacks: CameraSessionCallbacks,
-	analyzerDispatcher: CoroutineDispatcher = Dispatchers.Default,
+private class CameraSession(
+	private val createAnalyzer: (isFrontCamera: Boolean) -> CameraAnalyzerSession,
+	private val onCameraBound: (Camera?, Boolean) -> Unit,
+	private val onSurfaceRequest: (SurfaceRequest?) -> Unit,
+	private val onFailed: () -> Unit,
 ) {
-	val analysisExecutor = Executors.newSingleThreadExecutor()
-	var provider: ProcessCameraProvider? = null
-	var session: CameraAnalyzerSession? = null
-	var bound: Triple<Camera, Preview, ImageAnalysis>? = null
-	try {
-		val cameraProvider = ProcessCameraProvider.awaitInstance(context)
-		provider = cameraProvider
-		val started = startCameraSession(
-			cameraProvider = cameraProvider,
-			lifecycleOwner = lifecycleOwner,
-			isFrontCamera = isFrontCamera,
-			callbacks = callbacks,
-			analysisExecutor = analysisExecutor,
-			analyzerDispatcher = analyzerDispatcher,
-		)
-		session = started.first
-		bound = started.second
-		awaitCancellation()
-	} catch (e: CancellationException) {
-		throw e
-	} catch (e: SecurityException) {
-		reportCameraFailure(e, callbacks.onFailed)
-	} catch (e: CameraUnavailableException) {
-		reportCameraFailure(e, callbacks.onFailed)
-	} catch (e: InitializationException) {
-		reportCameraFailure(e, callbacks.onFailed)
-	} catch (e: ExecutionException) {
-		reportCameraFailure(e, callbacks.onFailed)
-	} catch (e: IllegalStateException) {
-		reportCameraFailure(e, callbacks.onFailed)
-	} catch (e: IllegalArgumentException) {
-		reportCameraFailure(e, callbacks.onFailed)
-	} catch (e: MlKitException) {
-		reportCameraFailure(e, callbacks.onFailed)
-	} catch (e: UnsatisfiedLinkError) {
-		reportCameraFailure(e, callbacks.onFailed)
-	} finally {
-		cleanupCameraSession(
-			callbacks = callbacks,
-			provider = provider,
-			bound = bound,
-			session = session,
-			analysisExecutor = analysisExecutor,
-		)
-	}
-}
+	private var provider: ProcessCameraProvider? = null
+	private var analyzerSession: CameraAnalyzerSession? = null
+	private var preview: Preview? = null
+	private var imageAnalysis: ImageAnalysis? = null
 
-private suspend fun startCameraSession(
-	cameraProvider: ProcessCameraProvider,
-	lifecycleOwner: LifecycleOwner,
-	isFrontCamera: Boolean,
-	callbacks: CameraSessionCallbacks,
-	analysisExecutor: ExecutorService,
-	analyzerDispatcher: CoroutineDispatcher,
-): Pair<CameraAnalyzerSession, Triple<Camera, Preview, ImageAnalysis>> {
-	val hasFront = cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
-	val hasBack = cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
-	val isActualFront = resolveFrontCamera(preferFront = isFrontCamera, hasFront = hasFront, hasBack = hasBack)
-	val analyzerSession = withContext(analyzerDispatcher) {
-		callbacks.createAnalyzer(isActualFront)
+	suspend fun run(
+		context: Context,
+		lifecycleOwner: LifecycleOwner,
+		isFrontCamera: Boolean,
+		analyzerDispatcher: CoroutineDispatcher = Dispatchers.Default,
+	) {
+		val analysisExecutor = Executors.newSingleThreadExecutor()
+		try {
+			val cameraProvider = ProcessCameraProvider.awaitInstance(context)
+			provider = cameraProvider
+			val hasFront = cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
+			val hasBack = cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+			val isActualFront = resolveFrontCamera(preferFront = isFrontCamera, hasFront = hasFront, hasBack = hasBack)
+			val createdAnalyzer = withContext(analyzerDispatcher) { createAnalyzer(isActualFront) }
+			analyzerSession = createdAnalyzer
+			val camera = bindUseCases(
+				cameraProvider = cameraProvider,
+				lifecycleOwner = lifecycleOwner,
+				isFrontCamera = isActualFront,
+				analyzer = createdAnalyzer.analyzer,
+				executor = analysisExecutor,
+			)
+			onCameraBound(camera, hasFront && hasBack)
+			awaitCancellation()
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: SecurityException) {
+			reportFailure(e)
+		} catch (e: CameraUnavailableException) {
+			reportFailure(e)
+		} catch (e: InitializationException) {
+			reportFailure(e)
+		} catch (e: ExecutionException) {
+			reportFailure(e)
+		} catch (e: IllegalStateException) {
+			reportFailure(e)
+		} catch (e: IllegalArgumentException) {
+			reportFailure(e)
+		} catch (e: UnsatisfiedLinkError) {
+			reportFailure(e)
+		} finally {
+			cleanup(analysisExecutor)
+		}
 	}
-	val boundUseCases = bindCameraUseCases(
-		cameraProvider = cameraProvider,
-		lifecycleOwner = lifecycleOwner,
-		selector = cameraSelectorFor(isFrontCamera = isActualFront),
-		analyzer = analyzerSession.analyzer,
-		executor = analysisExecutor,
-		onSurfaceRequest = callbacks.onSurfaceRequest,
-	)
-	callbacks.onCameraBound(boundUseCases.first, hasFront && hasBack)
-	return analyzerSession to boundUseCases
-}
 
-private fun cleanupCameraSession(
-	callbacks: CameraSessionCallbacks,
-	provider: ProcessCameraProvider?,
-	bound: Triple<Camera, Preview, ImageAnalysis>?,
-	session: CameraAnalyzerSession?,
-	analysisExecutor: ExecutorService,
-) {
-	callbacks.onCameraBound(null, false)
-	callbacks.onSurfaceRequest(null)
-	bound?.let { (_, preview, imageAnalysis) ->
-		preview.setSurfaceProvider(null)
-		imageAnalysis.clearAnalyzer()
+	private fun bindUseCases(
+		cameraProvider: ProcessCameraProvider,
+		lifecycleOwner: LifecycleOwner,
+		isFrontCamera: Boolean,
+		analyzer: ImageAnalysis.Analyzer,
+		executor: ExecutorService,
+	): Camera {
+		val selector = if (isFrontCamera) {
+			CameraSelector.DEFAULT_FRONT_CAMERA
+		} else {
+			CameraSelector.DEFAULT_BACK_CAMERA
+		}
+		val resolutionSelector = ResolutionSelector.Builder()
+			.setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+			.build()
+		val previewUseCase = Preview.Builder()
+			.setResolutionSelector(resolutionSelector)
+			.build()
+			.apply { setSurfaceProvider { request -> onSurfaceRequest(request) } }
+		preview = previewUseCase
+		val analysisUseCase = ImageAnalysis.Builder()
+			.setResolutionSelector(resolutionSelector)
+			.setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+			.build()
+			.apply { setAnalyzer(executor, analyzer) }
+		imageAnalysis = analysisUseCase
+		cameraProvider.unbindAll()
+		return cameraProvider.bindToLifecycle(lifecycleOwner, selector, previewUseCase, analysisUseCase)
 	}
-	provider?.unbindAll()
-	if (session != null) {
-		analysisExecutor.execute(session.release)
+
+	private fun cleanup(analysisExecutor: ExecutorService) {
+		onCameraBound(null, false)
+		onSurfaceRequest(null)
+		preview?.setSurfaceProvider(null)
+		imageAnalysis?.clearAnalyzer()
+		provider?.unbindAll()
+		analyzerSession?.let { activeSession -> analysisExecutor.execute(activeSession.release) }
+		analysisExecutor.shutdown()
 	}
-	analysisExecutor.shutdown()
+
+	private fun reportFailure(error: Throwable) {
+		logD("[MissionCameraFeed] Camera failure (${error.javaClass.simpleName}): ${error.message.orEmpty()}")
+		onFailed()
+	}
 }
 
 private fun resolveFrontCamera(
@@ -217,42 +210,4 @@ private fun resolveFrontCamera(
 	hasFront -> true
 	hasBack -> false
 	else -> throw IllegalArgumentException("No camera available on this device")
-}
-
-private fun cameraSelectorFor(isFrontCamera: Boolean): CameraSelector =
-	if (isFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-
-private fun reportCameraFailure(
-	error: Throwable,
-	onFailed: () -> Unit,
-) {
-	logD("[MissionCameraFeed] Camera failure (${error.javaClass.simpleName}): ${error.message.orEmpty()}")
-	onFailed()
-}
-
-private fun bindCameraUseCases(
-	cameraProvider: ProcessCameraProvider,
-	lifecycleOwner: LifecycleOwner,
-	selector: CameraSelector,
-	analyzer: ImageAnalysis.Analyzer,
-	executor: ExecutorService,
-	onSurfaceRequest: (SurfaceRequest) -> Unit,
-): Triple<Camera, Preview, ImageAnalysis> {
-	val resolutionSelector = ResolutionSelector.Builder()
-		.setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-		.build()
-	val preview = Preview.Builder()
-		.setResolutionSelector(resolutionSelector)
-		.build()
-		.apply {
-			setSurfaceProvider { request -> onSurfaceRequest(request) }
-		}
-	val imageAnalysis = ImageAnalysis.Builder()
-		.setResolutionSelector(resolutionSelector)
-		.setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-		.build()
-		.apply { setAnalyzer(executor, analyzer) }
-	cameraProvider.unbindAll()
-	val camera = cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, imageAnalysis)
-	return Triple(camera, preview, imageAnalysis)
 }

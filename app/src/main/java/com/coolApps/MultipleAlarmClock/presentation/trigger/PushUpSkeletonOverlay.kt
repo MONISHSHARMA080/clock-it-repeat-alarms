@@ -27,6 +27,11 @@ private val JOINT_RADIUS = 4.5.dp
 private val ELBOW_OUTER_RADIUS = 6.5.dp
 private val ELBOW_INNER_RADIUS = 3.dp
 
+private data class SkeletonPalette(
+	val bone: Color,
+	val jointCore: Color,
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PushUpSkeletonOverlay(
@@ -34,22 +39,24 @@ internal fun PushUpSkeletonOverlay(
 	phase: PushUpPhase,
 	modifier: Modifier = Modifier,
 ) {
+	val colors = MaterialTheme.colorScheme
+	val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+	val palette = when (phase) {
+		PushUpPhase.DOWN -> SkeletonPalette(bone = colors.primary, jointCore = colors.onPrimary)
+		PushUpPhase.READY -> SkeletonPalette(bone = colors.tertiary, jointCore = colors.onTertiary)
+		PushUpPhase.POSITION_BODY -> SkeletonPalette(
+			bone = Color.White.copy(alpha = POSITIONING_LINE_ALPHA),
+			jointCore = Color.White,
+		)
+	}
 	val boneColor by animateColorAsState(
-		targetValue = when (phase) {
-			PushUpPhase.DOWN -> MaterialTheme.colorScheme.primary
-			PushUpPhase.READY -> MaterialTheme.colorScheme.tertiary
-			PushUpPhase.POSITION_BODY -> Color.White.copy(alpha = POSITIONING_LINE_ALPHA)
-		},
-		animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+		targetValue = palette.bone,
+		animationSpec = colorSpec,
 		label = "pushUpSkeletonColor",
 	)
 	val jointCoreColor by animateColorAsState(
-		targetValue = when (phase) {
-			PushUpPhase.DOWN -> MaterialTheme.colorScheme.onPrimary
-			PushUpPhase.READY -> MaterialTheme.colorScheme.onTertiary
-			PushUpPhase.POSITION_BODY -> Color.White
-		},
-		animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+		targetValue = palette.jointCore,
+		animationSpec = colorSpec,
 		label = "pushUpSkeletonJointCoreColor",
 	)
 
@@ -91,30 +98,25 @@ private fun DrawScope.drawSkeletonBones(
 	val contrastColor = Color.Black.copy(alpha = CONTRAST_LINE_ALPHA)
 
 	for ((startJoint, endJoint) in POSE_SKELETON_BONES) {
-		val start = joints[startJoint]
-		val end = joints[endJoint]
-		val isBoneVisible = start != null &&
-			end != null &&
-			start.inFrameLikelihood >= SKELETON_MIN_LIKELIHOOD &&
-			end.inFrameLikelihood >= SKELETON_MIN_LIKELIHOOD
-		if (isBoneVisible) {
-			val startOffset = start.toOffset()
-			val endOffset = end.toOffset()
-			drawLine(
-				color = contrastColor,
-				start = startOffset,
-				end = endOffset,
-				strokeWidth = contrastPx,
-				cap = StrokeCap.Round,
-			)
-			drawLine(
-				color = boneColor,
-				start = startOffset,
-				end = endOffset,
-				strokeWidth = strokePx,
-				cap = StrokeCap.Round,
-			)
-		}
+		val start = joints[startJoint]?.takeIf { it.inFrameLikelihood >= SKELETON_MIN_LIKELIHOOD }
+		val end = joints[endJoint]?.takeIf { it.inFrameLikelihood >= SKELETON_MIN_LIKELIHOOD }
+		if (start == null || end == null) continue
+		val startOffset = start.toOffset()
+		val endOffset = end.toOffset()
+		drawLine(
+			color = contrastColor,
+			start = startOffset,
+			end = endOffset,
+			strokeWidth = contrastPx,
+			cap = StrokeCap.Round,
+		)
+		drawLine(
+			color = boneColor,
+			start = startOffset,
+			end = endOffset,
+			strokeWidth = strokePx,
+			cap = StrokeCap.Round,
+		)
 	}
 }
 
