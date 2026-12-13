@@ -4,7 +4,6 @@ import android.app.AlarmManager
 import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.local.RepeatDays
@@ -13,6 +12,7 @@ import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
 import com.coolApps.MultipleAlarmClock.domain.usecase.StartAlarmSeriesUseCase
 import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.logD as appLogD
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -337,7 +337,7 @@ class AlarmSeriesRepeatDaysTest {
 	}
 
 	private fun logD(str: String){
-		Log.d("AAAA", "[Test] $str")
+		appLogD("[Test] $str")
 	}
 	fun getTimeInHumanReadableFormatProtectFrom0Included(t:Long): String{
 		if (t == 0L) return "--the time here(probablyFromTheIntent) is 0--"
