@@ -7,6 +7,7 @@ import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import com.coolApps.MultipleAlarmClock.util.Result
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
@@ -44,16 +45,20 @@ internal class MlKitFrameAnalyzer<T>(
 		}
 		var isHandedToClient = false
 		try {
-			isHandedToClient = processFrame(mediaImage = mediaImage, imageProxy = imageProxy)
-		} catch (e: IllegalStateException) {
-			Log.w(logTag, "ML Kit client rejected frame during analysis", e)
-			recordFailure()
-		} catch (e: IllegalArgumentException) {
-			Log.w(logTag, "ML Kit client received invalid image frame", e)
-			recordFailure()
-		} catch (e: MlKitException) {
-			Log.w(logTag, "ML Kit client failed during frame analysis", e)
-			recordFailure()
+			submitFrame(mediaImage = mediaImage, imageProxy = imageProxy).fold(
+				onSuccess = { handed -> isHandedToClient = handed },
+				onError = { error ->
+					when (error) {
+						is MlKitFrameError.ClientRejected ->
+							Log.w(logTag, "ML Kit client rejected frame during analysis", error.cause)
+						is MlKitFrameError.InvalidImage ->
+							Log.w(logTag, "ML Kit client received invalid image frame", error.cause)
+						is MlKitFrameError.ProcessingFailed ->
+							Log.w(logTag, "ML Kit client failed during frame analysis", error.cause)
+					}
+					recordFailure()
+				},
+			)
 		} finally {
 			if (!isHandedToClient) {
 				imageProxy.close()
@@ -68,6 +73,19 @@ internal class MlKitFrameAnalyzer<T>(
 				closeClient()
 			}
 		}
+	}
+
+	private fun submitFrame(
+		mediaImage: Image,
+		imageProxy: ImageProxy,
+	): Result<Boolean, MlKitFrameError> = try {
+		Result.Success(processFrame(mediaImage = mediaImage, imageProxy = imageProxy))
+	} catch (e: IllegalStateException) {
+		Result.Failure(MlKitFrameError.ClientRejected(e))
+	} catch (e: IllegalArgumentException) {
+		Result.Failure(MlKitFrameError.InvalidImage(e))
+	} catch (e: MlKitException) {
+		Result.Failure(MlKitFrameError.ProcessingFailed(e))
 	}
 
 	private fun processFrame(

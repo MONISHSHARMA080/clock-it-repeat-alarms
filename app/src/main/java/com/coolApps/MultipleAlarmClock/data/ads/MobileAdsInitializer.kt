@@ -5,6 +5,7 @@ import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
+import com.coolApps.MultipleAlarmClock.util.Result
 import com.coolApps.MultipleAlarmClock.util.logD
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
@@ -34,22 +35,36 @@ class MobileAdsInitializer(
 		if (!started.compareAndSet(false, true)) return
 		applicationScope.launch(ioDispatcher) {
 			try {
-				if (!MobileAds.isInitialized) {
-					MobileAds.initialize(
-						context,
-						InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build(),
-					)
-				}
-				_adsInitialized.value = true
-			} catch (e: IllegalStateException) {
-				logD("MobileAds initialization failed with IllegalStateException: ${e.message.orEmpty()}")
-			} catch (e: SecurityException) {
-				logD("MobileAds initialization failed with SecurityException: ${e.message.orEmpty()}")
+				initializeSdk().fold(
+					onSuccess = { _adsInitialized.value = true },
+					onError = { error ->
+						when (error) {
+							is MobileAdsInitError.InvalidState ->
+								logD("MobileAds initialization failed with IllegalStateException: ${error.message}")
+							is MobileAdsInitError.SecurityDenied ->
+								logD("MobileAds initialization failed with SecurityException: ${error.message}")
+						}
+					},
+				)
 			} finally {
 				if (!_adsInitialized.value) {
 					started.set(false)
 				}
 			}
 		}
+	}
+
+	private fun initializeSdk(): Result<Unit, MobileAdsInitError> = try {
+		if (!MobileAds.isInitialized) {
+			MobileAds.initialize(
+				context,
+				InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build(),
+			)
+		}
+		Result.Success(Unit)
+	} catch (e: IllegalStateException) {
+		Result.Failure(MobileAdsInitError.InvalidState(message = e.message.orEmpty(), cause = e))
+	} catch (e: SecurityException) {
+		Result.Failure(MobileAdsInitError.SecurityDenied(message = e.message.orEmpty(), cause = e))
 	}
 }

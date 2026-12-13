@@ -1,19 +1,17 @@
 package com.coolApps.MultipleAlarmClock.util
 
-import com.coolApps.MultipleAlarmClock.domain.model.AlarmControllerError
-import com.coolApps.MultipleAlarmClock.domain.model.toDebugString
 import kotlinx.coroutines.CancellationException
 
-sealed class Result<out SuccessType, out ErrorType : AlarmControllerError> {
+sealed class Result<out SuccessType, out ErrorType : Any> {
 
 	data class Success<out T>(val value: T) : Result<T, Nothing>()
-	data class Failure<out E : AlarmControllerError>(val errorClass: E) : Result<Nothing, E>()
+	data class Failure<out E : Any>(val errorClass: E) : Result<Nothing, E>()
 
 	fun isOk(): Boolean = this is Success
 	fun isErr(): Boolean = this is Failure
 
 	override fun toString(): String = when (this) {
-		is Failure -> "Result_Failure: errorClass:${errorClass.toDebugString()}"
+		is Failure -> "Result_Failure: errorClass:$errorClass"
 		is Success -> "Result_Success: value:${value.toString()}"
 	}
 
@@ -26,7 +24,7 @@ sealed class Result<out SuccessType, out ErrorType : AlarmControllerError> {
 	}
 
 	companion object {
-		inline fun <SuccessType, ErrorType : AlarmControllerError> runCatching(
+		inline fun <SuccessType, ErrorType : Any> runCatching(
 			makeError: (Throwable) -> ErrorType,
 			codeBlock: () -> SuccessType,
 		): Result<SuccessType, ErrorType> {
@@ -38,6 +36,5 @@ sealed class Result<out SuccessType, out ErrorType : AlarmControllerError> {
 				Failure(makeError(e))
 			}
 		}
-
 	}
 }

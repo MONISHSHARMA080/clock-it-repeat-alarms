@@ -19,6 +19,7 @@ import com.coolApps.MultipleAlarmClock.domain.usecase.RescheduleAlarmUseCase
 import com.coolApps.MultipleAlarmClock.presentation.picker.AlarmEditorMode
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.logD
+import com.coolApps.MultipleAlarmClock.util.onFailure
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -78,6 +79,9 @@ class OnboardingViewModel4(
 			assignOnboardingFlow()
 			_onboardingOffering.value = billingRepository.getOfferingForPlacement(
 				PaywallTriggerType.OnboardingEnd.placementId,
+			).fold(
+				onSuccess = { OfferingState.Loaded(it) },
+				onError = { OfferingState.Failed },
 			)
 		}
 	}
@@ -233,7 +237,9 @@ class OnboardingViewModel4(
 
 	fun stopAlarm(alarmData: AlarmData) {
 		viewModelScope.launch {
-			cancelAlarm(alarmData)
+			cancelAlarm(alarmData).onFailure { error ->
+				logD("[OnboardingViewModel4] Failed to cancel alarm ${alarmData.id}: $error")
+			}
 		}
 	}
 
@@ -242,7 +248,9 @@ class OnboardingViewModel4(
 		val alarmToRestore = if (shouldRestoreAlarmOnFinish) displayState.value.alarmData else null
 		viewModelScope.launch {
 			if (alarmToRestore != null) {
-				rescheduleAlarm(alarmToRestore)
+				rescheduleAlarm(alarmToRestore).onFailure { error ->
+					logD("[OnboardingViewModel4] Failed to reschedule alarm ${alarmToRestore.id}: $error")
+				}
 			}
 			userPreferencesRepository.markOnboardingFinished(System.currentTimeMillis())
 		}
