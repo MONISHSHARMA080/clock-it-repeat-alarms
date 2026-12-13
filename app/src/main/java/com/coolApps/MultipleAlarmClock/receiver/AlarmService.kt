@@ -19,6 +19,8 @@ import com.coolApps.MultipleAlarmClock.di.MainDispatcher
 import com.coolApps.MultipleAlarmClock.domain.repository.AlarmRepository
 import com.coolApps.MultipleAlarmClock.presentation.trigger.AlarmActivityIntentData
 import com.coolApps.MultipleAlarmClock.util.Analytics
+import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.errorOrNull
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -149,15 +151,16 @@ class AlarmService(
 		timeoutJob?.cancel()
 		playAlarm.stop()
 		val notification = buildAlarmNotification(this, session.intentData, cachedLargeIcon)
-		val startError = startForegroundSafely(notification)
+		val startError = startForegroundSafely(notification).errorOrNull()
 		if (startError != null) {
 			sessionManager.dismiss(session.ringKey, SystemClock.elapsedRealtime())
-			val errorDetail = startError.message ?: startError.javaClass.simpleName
+			val cause = startError.cause
+			val errorDetail = cause.message ?: cause.javaClass.simpleName
 			return stopServiceWithError(
 				errorMessage = "Failed to start foreground service: $errorDetail",
 				properties = mapOf(
 					"function" to "startPlayingSession",
-					"exception" to startError.toString(),
+					"exception" to cause.toString(),
 				),
 				startId = startId,
 			)
@@ -266,7 +269,7 @@ class AlarmService(
 		return stopServiceCleanly(startId)
 	}
 
-	private fun startForegroundSafely(notification: Notification): Throwable? {
+	private fun startForegroundSafely(notification: Notification): Result<Unit, ForegroundStartError> {
 		val candidateTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
 			intArrayOf(
 				ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
@@ -275,16 +278,16 @@ class AlarmService(
 		} else {
 			intArrayOf(0)
 		}
-		var lastError: Throwable? = null
+		var lastResult: Result<Unit, ForegroundStartError> = Result.Success(Unit)
 		for (type in candidateTypes) {
-			val error = tryStartForeground(this, notification, type)
-			if (error == null) {
+			val attempt = tryStartForeground(this, notification, type)
+			if (attempt.isOk()) {
 				isInForeground = true
-				return null
+				return attempt
 			}
-			lastError = error
+			lastResult = attempt
 		}
-		return lastError
+		return lastResult
 	}
 
 	override fun onDestroy() {
@@ -315,11 +318,11 @@ private fun tryStartForeground(
 	service: Service,
 	notification: Notification,
 	foregroundServiceType: Int,
-): Throwable? = try {
+): Result<Unit, ForegroundStartError> = try {
 	ServiceCompat.startForeground(service, ALARM_FOREGROUND_NOTIFICATION_ID, notification, foregroundServiceType)
-	null
+	Result.Success(Unit)
 } catch (e: ForegroundServiceStartNotAllowedException) {
-	e
+	Result.Failure(ForegroundStartError.NotAllowed(e))
 } catch (e: SecurityException) {
-	e
+	Result.Failure(ForegroundStartError.SecurityDenied(e))
 }
