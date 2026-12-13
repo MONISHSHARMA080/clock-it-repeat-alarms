@@ -1,7 +1,6 @@
 package com.coolApps.MultipleAlarmClock.presentation.trigger
 
 import android.view.HapticFeedbackConstants
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -95,8 +94,6 @@ private const val PUSH_UP_PREVIEW_REPS = 4
 private const val PUSH_UP_PREVIEW_TARGET = 10
 
 private data class PushUpPhaseStyle(
-	@param:StringRes val labelRes: Int,
-	@param:StringRes val cueRes: Int,
 	val pillCornerRadius: Dp,
 	val dotColor: Color,
 	val pillContainerColor: Color,
@@ -162,6 +159,7 @@ private fun PushUpHudOverlay(
 	modifier: Modifier = Modifier,
 ) {
 	val pulse = remember { Animatable(0f) }
+	val phaseStyle = state.phase.toStyle(MaterialTheme.colorScheme)
 	PushUpFeedbackEffect(repTick = state.repTick, pulse = pulse)
 
 	Box(modifier = modifier.fillMaxSize()) {
@@ -187,11 +185,13 @@ private fun PushUpHudOverlay(
 		) {
 			PushUpTopChrome(
 				phase = state.phase,
+				phaseStyle = phaseStyle,
 				canSwitchCamera = canSwitchCamera,
 				onSwitchCamera = onSwitchCamera,
 			)
 			PushUpBottomDock(
 				state = state,
+				phaseStyle = phaseStyle,
 				pulse = { pulse.value },
 			)
 		}
@@ -202,6 +202,7 @@ private fun PushUpHudOverlay(
 @Composable
 private fun PushUpTopChrome(
 	phase: PushUpPhase,
+	phaseStyle: PushUpPhaseStyle,
 	canSwitchCamera: Boolean,
 	onSwitchCamera: () -> Unit,
 	modifier: Modifier = Modifier,
@@ -213,7 +214,7 @@ private fun PushUpTopChrome(
 		horizontalArrangement = Arrangement.SpaceBetween,
 		verticalAlignment = Alignment.CenterVertically,
 	) {
-		PushUpPhasePill(phase = phase)
+		PushUpPhasePill(phase = phase, style = phaseStyle)
 		if (canSwitchCamera) {
 			FilledTonalIconButton(
 				onClick = onSwitchCamera,
@@ -237,10 +238,9 @@ private fun PushUpTopChrome(
 @Composable
 private fun PushUpPhasePill(
 	phase: PushUpPhase,
+	style: PushUpPhaseStyle,
 	modifier: Modifier = Modifier,
 ) {
-	val colors = MaterialTheme.colorScheme
-	val style = phase.toStyle(colors)
 	val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
 	val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 	val pillCornerRadius by animateDpAsState(
@@ -277,7 +277,7 @@ private fun PushUpPhasePill(
 				label = "pushUpPhaseLabel",
 			) { currentPhase ->
 				Text(
-					text = stringResource(currentPhase.toStyle(colors).labelRes),
+					text = stringResource(currentPhase.labelRes),
 					style = MaterialTheme.typography.labelLargeEmphasized,
 					maxLines = 1,
 					overflow = TextOverflow.Ellipsis,
@@ -291,6 +291,7 @@ private fun PushUpPhasePill(
 @Composable
 private fun PushUpBottomDock(
 	state: AlarmRingingUiState.PushUpMission,
+	phaseStyle: PushUpPhaseStyle,
 	pulse: () -> Float,
 	modifier: Modifier = Modifier,
 ) {
@@ -305,7 +306,7 @@ private fun PushUpBottomDock(
 		label = "pushUpProgress",
 	)
 	val dockColor by animateColorAsState(
-		targetValue = state.phase.toStyle(colors).dockContainerColor,
+		targetValue = phaseStyle.dockContainerColor,
 		animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
 		label = "pushUpDockContainer",
 	)
@@ -325,7 +326,7 @@ private fun PushUpBottomDock(
 				.padding(horizontal = PUSH_UP_DOCK_PADDING_H, vertical = PUSH_UP_DOCK_PADDING_V),
 			verticalArrangement = Arrangement.spacedBy(PUSH_UP_DOCK_SPACING),
 		) {
-			PushUpHeroCounter(state = state, pulse = pulse)
+			PushUpHeroCounter(state = state, countColorTarget = phaseStyle.countColor, pulse = pulse)
 			LinearWavyProgressIndicator(
 				progress = { progress },
 				modifier = Modifier.fillMaxWidth(),
@@ -336,7 +337,7 @@ private fun PushUpBottomDock(
 				label = "pushUpGuidanceCue",
 			) { currentPhase ->
 				Text(
-					text = stringResource(currentPhase.toStyle(colors).cueRes),
+					text = stringResource(currentPhase.cueRes),
 					style = MaterialTheme.typography.bodyMedium,
 					color = colors.onSurfaceVariant,
 					maxLines = 1,
@@ -351,6 +352,7 @@ private fun PushUpBottomDock(
 @Composable
 private fun PushUpHeroCounter(
 	state: AlarmRingingUiState.PushUpMission,
+	countColorTarget: Color,
 	pulse: () -> Float,
 	modifier: Modifier = Modifier,
 ) {
@@ -361,7 +363,7 @@ private fun PushUpHeroCounter(
 		remaining,
 	)
 	val countColor by animateColorAsState(
-		targetValue = state.phase.toStyle(MaterialTheme.colorScheme).countColor,
+		targetValue = countColorTarget,
 		animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
 		label = "pushUpHeroCountColor",
 	)
@@ -450,12 +452,24 @@ private fun PushUpFeedbackEffect(
 	}
 }
 
+private val PushUpPhase.labelRes: Int
+	get() = when (this) {
+		PushUpPhase.POSITION_BODY -> R.string.mission_push_up_phase_positioning
+		PushUpPhase.READY -> R.string.mission_push_up_phase_ready
+		PushUpPhase.DOWN -> R.string.mission_push_up_phase_down
+	}
+
+private val PushUpPhase.cueRes: Int
+	get() = when (this) {
+		PushUpPhase.POSITION_BODY -> R.string.mission_push_up_cue_position_body
+		PushUpPhase.READY -> R.string.mission_push_up_cue_lower
+		PushUpPhase.DOWN -> R.string.mission_push_up_cue_push_up
+	}
+
 private fun PushUpPhase.toStyle(colors: ColorScheme): PushUpPhaseStyle {
 	val restingSurface = colors.surfaceContainerHigh.copy(alpha = PUSH_UP_SURFACE_ALPHA)
 	return when (this) {
 		PushUpPhase.POSITION_BODY -> PushUpPhaseStyle(
-			labelRes = R.string.mission_push_up_phase_positioning,
-			cueRes = R.string.mission_push_up_cue_position_body,
 			pillCornerRadius = PUSH_UP_PILL_RESTING_RADIUS,
 			dotColor = colors.error,
 			pillContainerColor = restingSurface,
@@ -464,8 +478,6 @@ private fun PushUpPhase.toStyle(colors: ColorScheme): PushUpPhaseStyle {
 			countColor = colors.onSurface,
 		)
 		PushUpPhase.READY -> PushUpPhaseStyle(
-			labelRes = R.string.mission_push_up_phase_ready,
-			cueRes = R.string.mission_push_up_cue_lower,
 			pillCornerRadius = PUSH_UP_PILL_RESTING_RADIUS,
 			dotColor = colors.tertiary,
 			pillContainerColor = restingSurface,
@@ -474,8 +486,6 @@ private fun PushUpPhase.toStyle(colors: ColorScheme): PushUpPhaseStyle {
 			countColor = colors.onSurface,
 		)
 		PushUpPhase.DOWN -> PushUpPhaseStyle(
-			labelRes = R.string.mission_push_up_phase_down,
-			cueRes = R.string.mission_push_up_cue_push_up,
 			pillCornerRadius = PUSH_UP_PILL_ACTIVE_RADIUS,
 			dotColor = colors.primary,
 			pillContainerColor = colors.primaryContainer.copy(alpha = PUSH_UP_PILL_ACTIVE_ALPHA),

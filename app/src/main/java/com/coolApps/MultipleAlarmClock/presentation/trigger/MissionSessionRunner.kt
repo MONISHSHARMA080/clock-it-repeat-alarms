@@ -70,8 +70,7 @@ internal class MissionSessionRunner(
 		val isCameraReady = itemHuntEnvironment.isCameraHardwareAvailable() &&
 			itemHuntEnvironment.isCameraPermissionGranted()
 		if (isRandomMode && !isCameraReady) {
-			unavailableMissions.add(ActiveMission.ITEM_HUNT)
-			unavailableMissions.add(ActiveMission.PUSH_UPS)
+			unavailableMissions.addAll(ActiveMission.cameraMissions)
 		}
 		startConcrete(mission.resolveForRing(random = random, exclude = unavailableMissions))
 	}
@@ -228,8 +227,7 @@ internal class MissionSessionRunner(
 	private fun startConcrete(mission: ActiveMission) {
 		activeMissionJob?.cancel()
 		activeMissionJob = null
-		val isCameraMission = mission == ActiveMission.PUSH_UPS || mission == ActiveMission.ITEM_HUNT
-		if (isCameraMission && !itemHuntEnvironment.isCameraHardwareAvailable()) {
+		if (mission.isCameraRequired && !itemHuntEnvironment.isCameraHardwareAvailable()) {
 			handleUnavailableMission(mission, fallbackWhenDirect = ActiveMission.MATH)
 			return
 		}
@@ -280,9 +278,8 @@ internal class MissionSessionRunner(
 		fallbackWhenDirect: ActiveMission? = null,
 	) {
 		unavailableMissions.add(failedMission)
-		if (failedMission == ActiveMission.PUSH_UPS || failedMission == ActiveMission.ITEM_HUNT) {
-			unavailableMissions.add(ActiveMission.PUSH_UPS)
-			unavailableMissions.add(ActiveMission.ITEM_HUNT)
+		if (failedMission.isCameraRequired) {
+			unavailableMissions.addAll(ActiveMission.cameraMissions)
 		}
 		when {
 			isRandomMode && unavailableMissions.size < ActiveMission.entries.size -> {
