@@ -41,6 +41,13 @@ class AdManager(
 		const val PLACEMENT_HOME_LIST = "home_alarm_list_banner"
 		const val PLACEMENT_SET_ALARM = "set_alarm_interstitial"
 		const val PLACEMENT_ALARM_RING = "alarm_ring_banner"
+		const val PLACEMENT_ALARM_PICKER = "alarm_picker_banner"
+		const val PLACEMENT_SOUND_LIST = "sound_list_banner"
+		const val PLACEMENT_MISSION_LIST = "mission_list_banner"
+		const val PLACEMENT_SETTINGS = "settings_banner"
+		private const val KEY_PLACEMENT = "placement"
+		private const val KEY_AD_FORMAT = "ad_format"
+		private const val AD_FORMAT_BANNER = "banner"
 		private val INTERSTITIAL_EXPIRY_MS = 55.minutes.inWholeMilliseconds
 	}
 
@@ -157,6 +164,28 @@ class AdManager(
 				},
 			)
 			ad.show(activity)
+		}
+	}
+
+	fun trackBannerEvent(placement: BannerPlacement, event: BannerAdEvent) {
+		when (event) {
+			BannerAdEvent.Loaded -> analytics.captureEvent(
+				"ad_banner_loaded",
+				mapOf(KEY_PLACEMENT to placement.placementName, KEY_AD_FORMAT to AD_FORMAT_BANNER),
+			)
+			BannerAdEvent.Impression -> analytics.captureEvent(
+				"ad_banner_impression",
+				mapOf(KEY_PLACEMENT to placement.placementName, KEY_AD_FORMAT to AD_FORMAT_BANNER),
+			)
+			is BannerAdEvent.FailedToLoad -> analytics.captureEvent(
+				"ad_banner_load_failed",
+				mapOf(
+					KEY_PLACEMENT to placement.placementName,
+					KEY_AD_FORMAT to AD_FORMAT_BANNER,
+					"error_code" to event.error.code.name,
+					"error_message" to event.error.message,
+				),
+			)
 		}
 	}
 
