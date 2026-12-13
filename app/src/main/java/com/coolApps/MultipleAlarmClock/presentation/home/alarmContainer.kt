@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AlarmAdd
 import androidx.compose.material.icons.outlined.Alarm
@@ -81,11 +82,10 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
-import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.ads.AdManager
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
-import com.coolApps.MultipleAlarmClock.presentation.ads.AlarmListBannerAdCard
+import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
 import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -236,13 +236,12 @@ fun AlarmContainer(
 								)
 							}
 							is AlarmListItem.Ad -> {
-								AlarmListBannerAdCard(
-									adUnitId = BuildConfig.ADMOB_BANNER_HOME_AD_UNIT_ID,
-									placement = AdManager.PLACEMENT_HOME_LIST,
-									onAdLoaded = alarmContainerViewModel::onBannerAdLoaded,
-									onAdImpression = alarmContainerViewModel::onBannerAdImpression,
-									onAdFailedToLoad = alarmContainerViewModel::onBannerAdFailedToLoad,
+								ExpressiveBannerAdCard(
+									placement = BannerPlacement.HOME_LIST,
+									onBannerEvent = alarmContainerViewModel::onBannerAdEvent,
 									modifier = itemModifier,
+									shape = RoundedCornerShape(28.dp),
+									outerPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
 								)
 							}
 						}

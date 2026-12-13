@@ -84,6 +84,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
+import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.domain.mission.forMission
@@ -100,6 +103,7 @@ fun AlarmMissionListScreen(
 	onBack: () -> Unit,
 	onTrackEvent: (String, Map<String, Any>) -> Unit,
 	config: MissionPickerConfig = MissionPickerConfig(),
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 	onConfirmMission: (MissionType?, HuntItem?) -> Unit = { _, _ -> },
 ) {
 	val view = LocalView.current
@@ -173,6 +177,8 @@ fun AlarmMissionListScreen(
 			selectedMission = selectedMission,
 			shouldShowSubtitle = !config.shouldShowTopBar,
 			premiumMissions = config.premiumMissions,
+			shouldShowBannerAd = config.shouldShowBannerAd,
+			onBannerEvent = onBannerEvent,
 			onMissionClick = { mission ->
 				view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 				when {
@@ -205,6 +211,8 @@ private fun MissionGridContent(
 	premiumMissions: Set<MissionType>,
 	onMissionClick: (AlarmMission) -> Unit,
 	modifier: Modifier = Modifier,
+	shouldShowBannerAd: Boolean = false,
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
 		LazyVerticalGrid(
@@ -231,6 +239,14 @@ private fun MissionGridContent(
 					isPremiumLocked = mission.missionType in premiumMissions,
 					onClick = { onMissionClick(mission) },
 				)
+			}
+			if (shouldShowBannerAd) {
+				item(key = "mission_list_banner", span = { GridItemSpan(maxLineSpan) }) {
+					ExpressiveBannerAdCard(
+						placement = BannerPlacement.MISSION_LIST,
+						onBannerEvent = onBannerEvent,
+					)
+				}
 			}
 		}
 	}

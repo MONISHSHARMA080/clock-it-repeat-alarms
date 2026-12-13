@@ -43,6 +43,10 @@ fun Project.configureAndroid() {
     val admobAppId = envOrProp("ADMOB_APP_ID", testAdmobAppId)
     val admobBannerHomeId = envOrProp("ADMOB_BANNER_HOME_AD_UNIT_ID", testAdmobBannerId)
     val admobBannerAlarmId = envOrProp("ADMOB_BANNER_ALARM_AD_UNIT_ID", testAdmobBannerId)
+    val admobBannerPickerId = envOrProp("ADMOB_BANNER_PICKER_AD_UNIT_ID", admobBannerHomeId)
+    val admobBannerSoundListId = envOrProp("ADMOB_BANNER_SOUND_LIST_AD_UNIT_ID", admobBannerHomeId)
+    val admobBannerMissionListId = envOrProp("ADMOB_BANNER_MISSION_LIST_AD_UNIT_ID", admobBannerHomeId)
+    val admobBannerSettingsId = envOrProp("ADMOB_BANNER_SETTINGS_AD_UNIT_ID", admobBannerHomeId)
     val admobInterstitialSetAlarmId = envOrProp("ADMOB_INTERSTITIAL_SET_ALARM_AD_UNIT_ID", testAdmobInterstitialId)
 
     androidComponents {
@@ -60,6 +64,10 @@ fun Project.configureAndroid() {
             putStringField("ADMOB_APP_ID", resolvedAppId)
             putStringField("ADMOB_BANNER_HOME_AD_UNIT_ID", if (isRelease) admobBannerHomeId else testAdmobBannerId)
             putStringField("ADMOB_BANNER_ALARM_AD_UNIT_ID", if (isRelease) admobBannerAlarmId else testAdmobBannerId)
+            putStringField("ADMOB_BANNER_PICKER_AD_UNIT_ID", if (isRelease) admobBannerPickerId else testAdmobBannerId)
+            putStringField("ADMOB_BANNER_SOUND_LIST_AD_UNIT_ID", if (isRelease) admobBannerSoundListId else testAdmobBannerId)
+            putStringField("ADMOB_BANNER_MISSION_LIST_AD_UNIT_ID", if (isRelease) admobBannerMissionListId else testAdmobBannerId)
+            putStringField("ADMOB_BANNER_SETTINGS_AD_UNIT_ID", if (isRelease) admobBannerSettingsId else testAdmobBannerId)
             putStringField("ADMOB_INTERSTITIAL_SET_ALARM_AD_UNIT_ID", if (isRelease) admobInterstitialSetAlarmId else testAdmobInterstitialId)
             putStringField("REVENUECAT_API_KEY", revenueCatApiKey)
             variant.buildConfigFields?.put(
@@ -308,6 +316,10 @@ dependencies {
 	implementation(libs.play.services.appset)
 	implementation(libs.ads.mobile.sdk)
 	implementation(libs.mediation.applovin)
+	implementation(libs.mediation.facebook)
+	implementation(libs.unity.ads)
+	implementation(libs.mediation.unity)
+	implementation(libs.mediation.vungle)
 	implementation(libs.purchases)
 	implementation(libs.purchases.ui)
 	implementation(libs.purchases.admob.next.gen)

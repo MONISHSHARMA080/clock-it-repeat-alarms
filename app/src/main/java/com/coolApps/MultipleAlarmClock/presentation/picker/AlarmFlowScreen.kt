@@ -46,6 +46,7 @@ data class AlarmFlowConfig(
 	val shouldShowTopBar: Boolean = true,
 	val cancelLabel: String? = null,
 	val shouldUseOnboardingTransitions: Boolean = false,
+	val shouldShowAds: Boolean = true,
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
@@ -64,8 +65,10 @@ fun AlarmFlowScreen(
 	val viewModel = assistedMetroViewModel<AlarmPickerViewModel, AlarmPickerViewModel.Factory> { create(mode) }
 	val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 	val shouldShowInterstitialAds by viewModel.shouldShowInterstitialAds.collectAsStateWithLifecycle()
-	LaunchedEffect(shouldShowInterstitialAds, onAlarmSaveOverride) {
-		if (onAlarmSaveOverride == null && shouldShowInterstitialAds) viewModel.preloadSetAlarmAd()
+	val shouldShowBannerAds by viewModel.shouldShowBannerAds.collectAsStateWithLifecycle()
+	val shouldShowFlowBanners = config.shouldShowAds && shouldShowBannerAds
+	LaunchedEffect(key1 = shouldShowInterstitialAds, key2 = config.shouldShowAds) {
+		if (config.shouldShowAds && shouldShowInterstitialAds) viewModel.preloadSetAlarmAd()
 	}
 	AlarmFlowPaywallEffect(uiState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
 
@@ -89,7 +92,7 @@ fun AlarmFlowScreen(
 		predictivePopTransitionSpec = { flowPopTransition(config.shouldUseOnboardingTransitions) },
 		entryProvider = entryProvider {
 			entry<AlarmFlowRoute.AlarmPicker> {
-				AlarmPickerScreen(viewModel, navigation, displayConfig, sharedTransitionScope = sharedTransitionScope, animatedVisibilityScope = animatedVisibilityScope)
+				AlarmPickerScreen(viewModel, navigation, displayConfig, shouldShowBannerAd = shouldShowFlowBanners, sharedTransitionScope = sharedTransitionScope, animatedVisibilityScope = animatedVisibilityScope)
 			}
 			entry<AlarmFlowRoute.AlarmSoundListScreen> {
 				val sounds by viewModel.listOfAlarms.collectAsStateWithLifecycle()
@@ -98,23 +101,17 @@ fun AlarmFlowScreen(
 				val isPreviewingRandom by viewModel.previewingRandom.collectAsStateWithLifecycle()
 				DisposableEffect(Unit) { onDispose { viewModel.stopPreview() } }
 				ListAlarmSoundScreen(
-					state = AlarmSoundListState(sounds = sounds, selectedSound = selected, previewingUri = previewing?.soundUri, isPreviewingRandom = isPreviewingRandom, isSelectionCompleted = uiState.soundSelectionCompletedGoBack),
-					onPreviewSound = viewModel::previewSound, onConsumeSelectionComplete = viewModel::consumeSoundSelectionCompleted, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, showTopBar = config.shouldShowTopBar,
+					state = AlarmSoundListState(sounds = sounds, selectedSound = selected, previewingUri = previewing?.soundUri, isPreviewingRandom = isPreviewingRandom, isSelectionCompleted = uiState.soundSelectionCompletedGoBack, shouldShowBannerAd = shouldShowFlowBanners),
+					onPreviewSound = viewModel::previewSound, onConsumeSelectionComplete = viewModel::consumeSoundSelectionCompleted, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, onBannerEvent = viewModel::onBannerAdEvent, showTopBar = config.shouldShowTopBar,
 				)
 			}
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
 				val lockedMissions by viewModel.lockedMissions.collectAsStateWithLifecycle()
 				MissionCompletionEffect(isSelectionCompleted = uiState.isMissionSelectionCompleted, onBack = popFlow, onConsumeComplete = viewModel::consumeMissionSelectionCompleted, onClearPending = viewModel::clearPendingMission)
 				AlarmMissionListScreen(
-					onBack = popFlow,
-					onTrackEvent = viewModel::captureEvent,
-					config = MissionPickerConfig(
-						initialMission = uiState.alarmData.mission,
-						initialItemHuntTarget = uiState.alarmData.itemHuntTarget,
-						shouldShowTopBar = config.shouldShowTopBar,
-						premiumMissions = lockedMissions,
-					),
-					onConfirmMission = viewModel::onMissionSelected,
+					onBack = popFlow, onTrackEvent = viewModel::captureEvent,
+					config = MissionPickerConfig(initialMission = uiState.alarmData.mission, initialItemHuntTarget = uiState.alarmData.itemHuntTarget, shouldShowTopBar = config.shouldShowTopBar, premiumMissions = lockedMissions, shouldShowBannerAd = shouldShowFlowBanners),
+					onBannerEvent = viewModel::onBannerAdEvent, onConfirmMission = viewModel::onMissionSelected,
 				)
 			}
 		},

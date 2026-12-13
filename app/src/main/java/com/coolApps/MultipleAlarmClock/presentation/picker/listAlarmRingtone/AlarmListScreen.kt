@@ -83,6 +83,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
+import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -94,6 +97,7 @@ fun ListAlarmSoundScreen(
 	onBack: () -> Unit,
 	onProceed: (AlarmSound?) -> Unit,
 	modifier: Modifier = Modifier,
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 	showTopBar: Boolean = true,
 ) {
 	val view = LocalView.current
@@ -195,22 +199,31 @@ fun ListAlarmSoundScreen(
 				verticalArrangement = Arrangement.spacedBy(3.dp)
 			) {
 				item(key = "random_sound") {
-					SoundCard(
-						sound = null,
-						selected = isSoundToSelectRandom,
-						isPlaying = state.isPreviewingRandom,
-						isStandalone = true,
-						topCorner = 24.dp,
-						bottomCorner = 24.dp,
-						onClick = {
-							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-							isSoundToSelectRandom = true
-							soundToSelect = null
-							onPreviewSound(null)
-						},
-						imageVector = Icons.Rounded.Shuffle
-					)
-					Spacer(Modifier.height(20.dp))
+					Column(modifier = Modifier.fillMaxWidth()) {
+						SoundCard(
+							sound = null,
+							selected = isSoundToSelectRandom,
+							isPlaying = state.isPreviewingRandom,
+							isStandalone = true,
+							topCorner = 24.dp,
+							bottomCorner = 24.dp,
+							onClick = {
+								view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+								isSoundToSelectRandom = true
+								soundToSelect = null
+								onPreviewSound(null)
+							},
+							imageVector = Icons.Rounded.Shuffle
+						)
+						if (state.shouldShowBannerAd) {
+							ExpressiveBannerAdCard(
+								placement = BannerPlacement.SOUND_LIST,
+								onBannerEvent = onBannerEvent,
+								outerPadding = PaddingValues(top = 12.dp),
+							)
+						}
+						Spacer(Modifier.height(20.dp))
+					}
 				}
 
 				itemsIndexed(
