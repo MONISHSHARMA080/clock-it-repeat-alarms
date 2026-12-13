@@ -65,7 +65,7 @@ fun clearRetainedBannerAds() {
 @Composable
 fun ExpressiveBannerAdCard(
 	placement: BannerPlacement,
-	onBannerEvent: (BannerAdEvent) -> Unit,
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit,
 	modifier: Modifier = Modifier,
 	shape: Shape = RoundedCornerShape(24.dp),
 	containerColor: Color = colorScheme.surfaceContainerLow,
@@ -105,7 +105,7 @@ fun ExpressiveBannerAdCard(
 			AdMobBanner(
 				placement = placement,
 				onLoadStateChanged = { state -> isLoaded = state == BannerLoadState.Loaded },
-				onBannerEvent = { _, event -> onBannerEvent(event) },
+				onBannerEvent = onBannerEvent,
 			)
 		}
 	}

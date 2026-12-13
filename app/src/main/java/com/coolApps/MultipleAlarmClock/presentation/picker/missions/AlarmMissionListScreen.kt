@@ -103,7 +103,7 @@ fun AlarmMissionListScreen(
 	onBack: () -> Unit,
 	onTrackEvent: (String, Map<String, Any>) -> Unit,
 	config: MissionPickerConfig = MissionPickerConfig(),
-	onBannerEvent: (BannerAdEvent) -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 	onConfirmMission: (MissionType?, HuntItem?) -> Unit = { _, _ -> },
 ) {
 	val view = LocalView.current
@@ -212,7 +212,7 @@ private fun MissionGridContent(
 	onMissionClick: (AlarmMission) -> Unit,
 	modifier: Modifier = Modifier,
 	shouldShowBannerAd: Boolean = false,
-	onBannerEvent: (BannerAdEvent) -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
 		LazyVerticalGrid(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,7 +90,7 @@ fun SettingsCard(
 	modifier: Modifier = Modifier,
 	animateScroll: Boolean = true,
 	shouldShowBannerAd: Boolean = false,
-	onBannerEvent: (BannerAdEvent) -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	val locale = LocalLocale.current.platformLocale
 	val zoneId = ZoneId.systemDefault()
@@ -136,7 +137,7 @@ private fun SettingsCardRows(
 	onEvent: (AlarmPickerEvent) -> Unit,
 	modifier: Modifier = Modifier,
 	shouldShowBannerAd: Boolean = false,
-	onBannerEvent: (BannerAdEvent) -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	Column(
 		modifier = modifier
@@ -185,9 +186,11 @@ private fun SettingsCardRows(
 			onVolumeChange = { volume -> onEvent(AlarmPickerEvent.AlarmVolumeChanged(volume)) },
 			onUseSystemVolume = { onEvent(AlarmPickerEvent.AlarmVolumeChanged(null)) },
 		)
-		SegmentedSettingRow(shape = if (shouldShowBannerAd) SegmentedMiddleShape else SegmentedBottomShape) { AutoStopRow(uiState = uiState, onEvent = onEvent) }
-		if (shouldShowBannerAd) {
-			ExpressiveBannerAdCard(placement = BannerPlacement.ALARM_PICKER, onBannerEvent = onBannerEvent, shape = SegmentedBottomShape, containerColor = colorScheme.surfaceContainer)
+		Column(modifier = Modifier.fillMaxWidth()) {
+			SegmentedSettingRow(shape = SegmentedBottomShape) { AutoStopRow(uiState = uiState, onEvent = onEvent) }
+			if (shouldShowBannerAd) {
+				ExpressiveBannerAdCard(placement = BannerPlacement.ALARM_PICKER, onBannerEvent = onBannerEvent, shape = RoundedCornerShape(24.dp), containerColor = colorScheme.surfaceContainer, outerPadding = PaddingValues(top = 8.dp))
+			}
 		}
 	}
 }

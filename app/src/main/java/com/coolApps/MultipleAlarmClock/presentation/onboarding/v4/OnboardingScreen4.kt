@@ -267,6 +267,7 @@ fun OnboardingScreen4(
 								shouldShowTopBar = false,
 								cancelLabel = stringResource(R.string.alarm_picker_previous),
 								shouldUseOnboardingTransitions = true,
+								shouldShowAds = false,
 							),
 							onAlarmSaveOverride = { savedAlarm ->
 								viewModel.onAlarmSaved(savedAlarm)

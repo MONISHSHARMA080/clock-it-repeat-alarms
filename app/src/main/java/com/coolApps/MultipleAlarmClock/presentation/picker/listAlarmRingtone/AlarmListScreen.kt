@@ -97,7 +97,7 @@ fun ListAlarmSoundScreen(
 	onBack: () -> Unit,
 	onProceed: (AlarmSound?) -> Unit,
 	modifier: Modifier = Modifier,
-	onBannerEvent: (BannerAdEvent) -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 	showTopBar: Boolean = true,
 ) {
 	val view = LocalView.current
@@ -199,31 +199,30 @@ fun ListAlarmSoundScreen(
 				verticalArrangement = Arrangement.spacedBy(3.dp)
 			) {
 				item(key = "random_sound") {
-					SoundCard(
-						sound = null,
-						selected = isSoundToSelectRandom,
-						isPlaying = state.isPreviewingRandom,
-						isStandalone = true,
-						topCorner = 24.dp,
-						bottomCorner = 24.dp,
-						onClick = {
-							view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-							isSoundToSelectRandom = true
-							soundToSelect = null
-							onPreviewSound(null)
-						},
-						imageVector = Icons.Rounded.Shuffle
-					)
-					Spacer(Modifier.height(if (state.shouldShowBannerAd) 12.dp else 20.dp))
-				}
-
-				if (state.shouldShowBannerAd) {
-					item(key = "sound_list_banner") {
-						ExpressiveBannerAdCard(
-							placement = BannerPlacement.SOUND_LIST,
-							onBannerEvent = onBannerEvent,
-							outerPadding = PaddingValues(bottom = 12.dp),
+					Column(modifier = Modifier.fillMaxWidth()) {
+						SoundCard(
+							sound = null,
+							selected = isSoundToSelectRandom,
+							isPlaying = state.isPreviewingRandom,
+							isStandalone = true,
+							topCorner = 24.dp,
+							bottomCorner = 24.dp,
+							onClick = {
+								view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+								isSoundToSelectRandom = true
+								soundToSelect = null
+								onPreviewSound(null)
+							},
+							imageVector = Icons.Rounded.Shuffle
 						)
+						if (state.shouldShowBannerAd) {
+							ExpressiveBannerAdCard(
+								placement = BannerPlacement.SOUND_LIST,
+								onBannerEvent = onBannerEvent,
+								outerPadding = PaddingValues(top = 12.dp),
+							)
+						}
+						Spacer(Modifier.height(20.dp))
 					}
 				}
 
@@ -258,7 +257,6 @@ fun ListAlarmSoundScreen(
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
 private fun SoundCard(
 	sound: AlarmSound?,
 	selected: Boolean,

@@ -24,8 +24,8 @@ class SettingsViewModel(
 	val isPremium: StateFlow<Boolean> = entitlementManager.isPremium
 	val shouldShowBannerAds: StateFlow<Boolean> = adManager.shouldShowBannerAds
 
-	fun onBannerAdEvent(event: BannerAdEvent) {
-		adManager.trackBannerEvent(placement = BannerPlacement.SETTINGS, event = event)
+	fun onBannerAdEvent(placement: BannerPlacement, event: BannerAdEvent) {
+		adManager.trackBannerEvent(placement = placement, event = event)
 	}
 
 	fun submitFeedback(feedback: String) {

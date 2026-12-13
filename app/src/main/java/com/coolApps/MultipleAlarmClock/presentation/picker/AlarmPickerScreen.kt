@@ -115,7 +115,7 @@ fun AlarmPickerScreen(
 			onPrimaryClick = { handlePrimaryAlarmAction(uiState, viewModel, view) },
 			onEvent = onEvent,
 			shouldShowBannerAd = shouldShowBannerAd,
-			onBannerEvent = { event -> viewModel.onBannerAdEvent(BannerPlacement.ALARM_PICKER, event) },
+			onBannerEvent = viewModel::onBannerAdEvent,
 			sharedTransitionScope = sharedTransitionScope,
 			animatedVisibilityScope = animatedVisibilityScope,
 		),
@@ -131,7 +131,7 @@ private data class AlarmPickerScaffoldParams(
 	val onPrimaryClick: () -> Unit,
 	val onEvent: (AlarmPickerEvent) -> Unit,
 	val shouldShowBannerAd: Boolean,
-	val onBannerEvent: (BannerAdEvent) -> Unit,
+	val onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit,
 	val sharedTransitionScope: SharedTransitionScope?,
 	val animatedVisibilityScope: AnimatedVisibilityScope?,
 )
@@ -329,7 +329,7 @@ fun AlarmEditorBody(
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
 	animateScroll: Boolean = true,
 	shouldShowBannerAd: Boolean = false,
-	onBannerEvent: (BannerAdEvent) -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	Box(
 		modifier = modifier,

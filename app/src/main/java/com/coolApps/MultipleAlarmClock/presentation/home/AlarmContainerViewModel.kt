@@ -309,8 +309,8 @@ class AlarmContainerViewModel(
 		analytics.captureEvent(event, properties)
 	}
 
-	fun onBannerAdEvent(event: BannerAdEvent) =
-		adManager.trackBannerEvent(placement = BannerPlacement.HOME_LIST, event = event)
+	fun onBannerAdEvent(placement: BannerPlacement, event: BannerAdEvent) =
+		adManager.trackBannerEvent(placement = placement, event = event)
 
 	fun resetAlarm(alarmData: AlarmData) {
 		viewModelScope.launch {
