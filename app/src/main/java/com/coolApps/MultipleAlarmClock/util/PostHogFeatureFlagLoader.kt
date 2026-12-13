@@ -3,6 +3,7 @@ package com.coolApps.MultipleAlarmClock.util
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.posthog.PostHog
 import dev.zacsweers.metro.Inject
+import java.util.Locale
 
 @Inject
 class PostHogFeatureFlagLoader {
@@ -25,6 +26,23 @@ class PostHogFeatureFlagLoader {
 		)
 		if (result == null || !result.enabled) return MissionPaywallTier.ALL_FREE
 		return MissionPaywallTier.fromVariant(result.variant)
+	}
+
+	fun isSoundPickerPremium(isEnabled: Boolean): Boolean {
+		if (!isEnabled) return false
+		val experimentResult = PostHog.getFeatureFlagResult(
+			FeatureFlagKeys.SOUND_PICKER_FREE_EXPERIMENT,
+			sendFeatureFlagEvent = isEnabled,
+		)
+		val variant = experimentResult?.takeIf { it.enabled }?.variant?.trim()?.lowercase(Locale.ROOT)
+		return when (variant) {
+			SOUND_PICKER_VARIANT_FREE -> false
+			SOUND_PICKER_VARIANT_PREMIUM -> true
+			else -> PostHog.isFeatureEnabled(
+				FeatureFlagKeys.SOUND_PICKER_PREMIUM_ENABLED,
+				defaultValue = false,
+			)
+		}
 	}
 
 	fun loadFeatureFlags(
@@ -57,7 +75,7 @@ class PostHogFeatureFlagLoader {
 			isHardPaywallEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.HARD_PAYWALL_ENABLED, defaultValue = defaults.isHardPaywallEnabled),
 			isWeeklyRepeatPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.WEEKLY_REPEAT_PREMIUM_ENABLED, defaultValue = defaults.isWeeklyRepeatPremium),
 			isSnoozePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SNOOZE_PREMIUM_ENABLED, defaultValue = defaults.isSnoozePremium),
-			isSoundPickerPremium = PostHog.isFeatureEnabled(FeatureFlagKeys.SOUND_PICKER_PREMIUM_ENABLED, defaultValue = false),
+			isSoundPickerPremium = isSoundPickerPremium(isEnabled),
 			isCustomAlarmVolumePremium = PostHog.isFeatureEnabled(FeatureFlagKeys.ALARM_VOLUME_PREMIUM_ENABLED, defaultValue = defaults.isCustomAlarmVolumePremium),
 			missionPaywallTier = getMissionPaywallTier(isEnabled),
 			isBannerAdsEnabled = PostHog.isFeatureEnabled(FeatureFlagKeys.BANNER_ADS_ENABLED, defaultValue = defaults.isBannerAdsEnabled),
@@ -99,6 +117,8 @@ class PostHogFeatureFlagLoader {
 	private companion object {
 		const val EVENT_FEATURE_FLAGS_FAILED = "loading_featureFlags_failed"
 		const val NULL_VALUE = "null"
+		const val SOUND_PICKER_VARIANT_FREE = "free"
+		const val SOUND_PICKER_VARIANT_PREMIUM = "premium"
 		const val DISABLED_MIN_ALARMS_CREATED = 3
 		const val DISABLED_COOLDOWN_DAYS = 7
 		const val DISABLED_MIN_DAYS_SINCE_INSTALL = 3
