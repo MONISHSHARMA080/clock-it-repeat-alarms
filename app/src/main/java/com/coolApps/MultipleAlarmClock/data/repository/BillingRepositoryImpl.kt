@@ -1,10 +1,10 @@
 package com.coolApps.MultipleAlarmClock.data.repository
 
-import android.util.Log
 import com.coolApps.MultipleAlarmClock.di.IoDispatcher
 import com.coolApps.MultipleAlarmClock.domain.model.BillingError
 import com.coolApps.MultipleAlarmClock.domain.repository.BillingRepository
 import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesException
@@ -34,7 +34,7 @@ class BillingRepositoryImpl(
 					?: offerings.current
 				Result.Success(serving)
 			} catch (e: PurchasesException) {
-				Log.w(TAG, "Failed to fetch offerings for placement=$placementId", e)
+				logD("[$TAG] Failed to fetch offerings for placement=$placementId: $e")
 				Result.Failure(
 					BillingError.FetchFailed(
 						placementId = placementId,

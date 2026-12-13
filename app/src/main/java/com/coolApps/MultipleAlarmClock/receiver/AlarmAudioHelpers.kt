@@ -7,9 +7,9 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
-import android.util.Log
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.logD
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import java.io.IOException
@@ -81,7 +81,7 @@ internal fun abandonFocusRequestSafely(
 	try {
 		audioManager.abandonAudioFocusRequest(request)
 	} catch (e: IllegalArgumentException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to abandon audio focus", e)
+		logD("[$PLAY_ALARM_LOG_TAG] Failed to abandon audio focus: $e")
 	}
 }
 
@@ -112,7 +112,7 @@ internal fun stopAndReleasePlayer(player: MediaPlayer) {
 			player.stop()
 		}
 	} catch (e: IllegalStateException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to stop MediaPlayer", e)
+		logD("[$PLAY_ALARM_LOG_TAG] Failed to stop MediaPlayer: $e")
 	}
 	releasePlayerSafely(player)
 }
@@ -121,7 +121,7 @@ internal fun releasePlayerSafely(player: MediaPlayer) {
 	try {
 		player.release()
 	} catch (e: IllegalStateException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to release MediaPlayer", e)
+		logD("[$PLAY_ALARM_LOG_TAG] Failed to release MediaPlayer: $e")
 	}
 }
 
@@ -129,7 +129,7 @@ internal fun startPlayerSafely(player: MediaPlayer): Result<Unit, AudioStartErro
 	player.start()
 	Result.Success(Unit)
 } catch (e: IllegalStateException) {
-	Log.w(PLAY_ALARM_LOG_TAG, "Failed to start MediaPlayer", e)
+	logD("[$PLAY_ALARM_LOG_TAG] Failed to start MediaPlayer: $e")
 	val message = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
 	Result.Failure(AudioStartError.IllegalState(message = message, cause = e))
 }
@@ -140,7 +140,7 @@ internal fun pausePlayerSafely(player: MediaPlayer) {
 			player.pause()
 		}
 	} catch (e: IllegalStateException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to pause MediaPlayer", e)
+		logD("[$PLAY_ALARM_LOG_TAG] Failed to pause MediaPlayer: $e")
 	}
 }
 
@@ -149,7 +149,7 @@ internal fun setPlayerVolumeSafely(player: MediaPlayer, gain: Float) {
 	try {
 		player.setVolume(clamped, clamped)
 	} catch (e: IllegalStateException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to set MediaPlayer volume", e)
+		logD("[$PLAY_ALARM_LOG_TAG] Failed to set MediaPlayer volume: $e")
 	}
 }
 
@@ -157,7 +157,7 @@ internal fun resumePlaybackAfterFocusGain(player: MediaPlayer): Result<Unit, Aud
 	val isCurrentlyPlaying = try {
 		player.isPlaying
 	} catch (e: IllegalStateException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to query MediaPlayer state", e)
+		logD("[$PLAY_ALARM_LOG_TAG] Failed to query MediaPlayer state: $e")
 		true
 	}
 	return if (!isCurrentlyPlaying) startPlayerSafely(player) else Result.Success(Unit)

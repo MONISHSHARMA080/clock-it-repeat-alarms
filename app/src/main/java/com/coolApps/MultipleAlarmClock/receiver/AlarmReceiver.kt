@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.BadParcelableException
-import android.util.Log
 import androidx.core.content.IntentCompat
 import com.coolApps.MultipleAlarmClock.ErrorHandling.ErrorHandler
 import com.coolApps.MultipleAlarmClock.R
@@ -15,6 +14,7 @@ import com.coolApps.MultipleAlarmClock.domain.usecase.ScheduleNextAlarmInSeriesU
 import com.coolApps.MultipleAlarmClock.presentation.trigger.AlarmActivityIntentData
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.logD
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -82,7 +82,7 @@ class AlarmReceiver(
 	}
 
 	private fun reportFgsStartFailure(context: Context, error: Throwable) {
-		Log.e(TAG, "Failed to start AlarmService", error)
+		logD("[$TAG] Failed to start AlarmService: $error")
 		analytics.captureEvent(
 			"alarm_service_start_failed",
 			mapOf(
@@ -99,7 +99,7 @@ class AlarmReceiver(
 	}
 
 	private fun reportReceiverError(error: Throwable) {
-		Log.e(TAG, "Error in onReceive", error)
+		logD("[$TAG] Error in onReceive: $error")
 		analytics.captureEvent(
 			"Error in AlarmReceiver",
 			mapOf(

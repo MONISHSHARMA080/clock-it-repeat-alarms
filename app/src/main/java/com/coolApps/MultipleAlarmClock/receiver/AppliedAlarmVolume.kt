@@ -1,7 +1,7 @@
 package com.coolApps.MultipleAlarmClock.receiver
 
 import android.media.AudioManager
-import android.util.Log
+import com.coolApps.MultipleAlarmClock.util.logD
 import kotlin.math.ceil
 
 internal data class AppliedAlarmVolume(
@@ -66,9 +66,9 @@ internal fun applyAlarmStreamVolume(
 				)
 			}
 		} catch (e: SecurityException) {
-			Log.w(PLAY_ALARM_LOG_TAG, "Failed to set stream volume", e)
+			logD("[$PLAY_ALARM_LOG_TAG] Failed to set stream volume: $e")
 		} catch (e: IllegalArgumentException) {
-			Log.w(PLAY_ALARM_LOG_TAG, "Failed to set stream volume", e)
+			logD("[$PLAY_ALARM_LOG_TAG] Failed to set stream volume: $e")
 		}
 	}
 	val appliedStreamVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -91,8 +91,8 @@ internal fun restoreAlarmStreamVolume(
 	try {
 		audioManager.setStreamVolume(AudioManager.STREAM_ALARM, override.originalVolume, 0)
 	} catch (e: SecurityException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to restore stream volume", e)
+		logD("[$PLAY_ALARM_LOG_TAG] Failed to restore stream volume: $e")
 	} catch (e: IllegalArgumentException) {
-		Log.w(PLAY_ALARM_LOG_TAG, "Failed to restore stream volume", e)
+		logD("[$PLAY_ALARM_LOG_TAG] Failed to restore stream volume: $e")
 	}
 }

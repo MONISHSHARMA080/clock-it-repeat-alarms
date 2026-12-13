@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.util.Log
 import androidx.core.net.toUri
 
 private const val LOG_TAG = "AppUtils"
@@ -16,7 +15,7 @@ fun getFirstInstallTimeMs(context: Context): Result<Long, PackageInfoError> = tr
 	).firstInstallTime
 	Result.Success(installTime)
 } catch (e: PackageManager.NameNotFoundException) {
-	Log.w(LOG_TAG, "Failed to read package info for ${context.packageName}", e)
+	logD("[$LOG_TAG] Failed to read package info for ${context.packageName}: $e")
 	Result.Failure(PackageInfoError.NameNotFound(packageName = context.packageName, cause = e))
 }
 
@@ -28,7 +27,7 @@ fun openPlayStore(context: Context): Result<Unit, PlayStoreOpenError> {
 	return startActivitySafely(context, marketIntent).fold(
 		onSuccess = { Result.Success(Unit) },
 		onError = { marketError ->
-			Log.d(LOG_TAG, "Play Store app unavailable, falling back to browser", marketError)
+			logD("[$LOG_TAG] Play Store app unavailable, falling back to browser: $marketError")
 			val webIntent = Intent(
 				Intent.ACTION_VIEW,
 				"https://play.google.com/store/apps/details?id=$packageName".toUri(),
@@ -36,7 +35,7 @@ fun openPlayStore(context: Context): Result<Unit, PlayStoreOpenError> {
 				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 			}
 			startActivitySafely(context, webIntent).mapError { browserError ->
-				Log.w(LOG_TAG, "No activity available to open Play Store listing", browserError)
+				logD("[$LOG_TAG] No activity available to open Play Store listing: $browserError")
 				PlayStoreOpenError.NoActivityAvailable(packageName = packageName, cause = browserError)
 			}
 		},

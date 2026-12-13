@@ -1,10 +1,10 @@
 package com.coolApps.MultipleAlarmClock.di
 
 import android.content.Context
-import android.util.Log
 import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import com.coolApps.MultipleAlarmClock.util.logD
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.MapKey
@@ -35,10 +35,10 @@ class MetroWorkerFactory(
 		val workerClass = try {
 			Class.forName(workerClassName).asSubclass(ListenableWorker::class.java).kotlin
 		} catch (e: ClassNotFoundException) {
-			Log.w(LOG_TAG, "Worker class not found: $workerClassName", e)
+			logD("[$LOG_TAG] Worker class not found: $workerClassName ($e)")
 			return null
 		} catch (e: ClassCastException) {
-			Log.w(LOG_TAG, "Class is not a ListenableWorker: $workerClassName", e)
+			logD("[$LOG_TAG] Class is not a ListenableWorker: $workerClassName ($e)")
 			return null
 		}
 		return workerFactories[workerClass]?.invoke()?.create(appContext, workerParameters)

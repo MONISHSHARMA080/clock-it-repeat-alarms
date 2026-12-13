@@ -2,12 +2,12 @@ package com.coolApps.MultipleAlarmClock.data.mission
 
 import android.media.Image
 import android.os.SystemClock
-import android.util.Log
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.coolApps.MultipleAlarmClock.util.Result
+import com.coolApps.MultipleAlarmClock.util.logD
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
@@ -50,11 +50,11 @@ internal class MlKitFrameAnalyzer<T>(
 				onError = { error ->
 					when (error) {
 						is MlKitFrameError.ClientRejected ->
-							Log.w(logTag, "ML Kit client rejected frame during analysis", error.cause)
+							logD("[$logTag] ML Kit client rejected frame during analysis: ${error.cause}")
 						is MlKitFrameError.InvalidImage ->
-							Log.w(logTag, "ML Kit client received invalid image frame", error.cause)
+							logD("[$logTag] ML Kit client received invalid image frame: ${error.cause}")
 						is MlKitFrameError.ProcessingFailed ->
-							Log.w(logTag, "ML Kit client failed during frame analysis", error.cause)
+							logD("[$logTag] ML Kit client failed during frame analysis: ${error.cause}")
 					}
 					recordFailure()
 				},
@@ -118,7 +118,7 @@ internal class MlKitFrameAnalyzer<T>(
 				}
 			}
 			.addOnFailureListener { error ->
-				Log.w(logTag, "ML Kit client failed to process frame", error)
+				logD("[$logTag] ML Kit client failed to process frame: $error")
 				recordFailure()
 			}
 			.addOnCompleteListener { imageProxy.close() }
