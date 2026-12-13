@@ -52,6 +52,16 @@ private val retainedBannerViews = mutableMapOf<String, AdView>()
 private val retainedBannerHeightsPx = mutableMapOf<String, Int>()
 private val retainedBannerStates = mutableMapOf<String, BannerLoadState>()
 
+fun clearRetainedBannerAds() {
+	retainedBannerViews.values.forEach { adView ->
+		adView.detachFromParent()
+		adView.destroy()
+	}
+	retainedBannerViews.clear()
+	retainedBannerHeightsPx.clear()
+	retainedBannerStates.clear()
+}
+
 @Composable
 fun ExpressiveBannerAdCard(
 	placement: BannerPlacement,
@@ -62,7 +72,7 @@ fun ExpressiveBannerAdCard(
 	outerPadding: PaddingValues = PaddingValues(0.dp),
 ) {
 	var isLoaded by remember(placement) {
-		mutableStateOf(hasRetainedLoadedBanner(placement.placementName, placement.adUnitId))
+		mutableStateOf(hasRetainedLoadedBanner(placement))
 	}
 
 	Card(
@@ -93,12 +103,9 @@ fun ExpressiveBannerAdCard(
 				)
 			}
 			AdMobBanner(
-				adUnitId = placement.adUnitId,
-				placement = placement.placementName,
+				placement = placement,
 				onLoadStateChanged = { state -> isLoaded = state == BannerLoadState.Loaded },
-				onAdLoaded = { onBannerEvent(BannerAdEvent.Loaded) },
-				onAdFailedToLoad = { error -> onBannerEvent(BannerAdEvent.FailedToLoad(error)) },
-				onAdImpression = { onBannerEvent(BannerAdEvent.Impression) },
+				onBannerEvent = { _, event -> onBannerEvent(event) },
 			)
 		}
 	}
@@ -106,20 +113,15 @@ fun ExpressiveBannerAdCard(
 
 @Composable
 fun AdMobBanner(
-	adUnitId: String,
-	placement: String,
+	placement: BannerPlacement,
 	modifier: Modifier = Modifier,
 	onLoadStateChanged: (BannerLoadState) -> Unit = {},
-	onAdLoaded: () -> Unit = {},
-	onAdFailedToLoad: (LoadAdError) -> Unit = {},
-	onAdImpression: () -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	val appContext = LocalContext.current.applicationContext
 	val density = LocalDensity.current
 	val latestOnLoadStateChanged by rememberUpdatedState(onLoadStateChanged)
-	val latestOnAdLoaded by rememberUpdatedState(onAdLoaded)
-	val latestOnAdFailedToLoad by rememberUpdatedState(onAdFailedToLoad)
-	val latestOnAdImpression by rememberUpdatedState(onAdImpression)
+	val latestOnBannerEvent by rememberUpdatedState(onBannerEvent)
 
 	BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
 		val adWidthDp = maxWidth.value.toInt()
@@ -128,9 +130,7 @@ fun AdMobBanner(
 		val adSize = remember(adWidthDp, appContext) {
 			AdSize.getLargeAnchoredAdaptiveBannerAdSize(appContext, adWidthDp)
 		}
-		val cacheKey = remember(placement, adUnitId, adSize) {
-			bannerCacheKey(placement = placement, adUnitId = adUnitId, adSize = adSize)
-		}
+		val cacheKey = remember(placement, adSize) { bannerCacheKey(placement = placement, adSize = adSize) }
 		var loadState by remember(cacheKey) { mutableStateOf(retainedBannerStates[cacheKey] ?: BannerLoadState.Loading) }
 		var loadedHeightPx by remember(cacheKey) { mutableIntStateOf(retainedBannerHeightsPx[cacheKey] ?: 0) }
 
@@ -143,12 +143,19 @@ fun AdMobBanner(
 		LaunchedEffect(cacheKey, adView) {
 			if (retainedBannerStates[cacheKey] == BannerLoadState.Loaded) return@LaunchedEffect
 			adView.loadBannerAd(
-				adUnitId = adUnitId,
-				adSize = adSize,
 				placement = placement,
-				onLoaded = { heightPx -> loadedHeightPx = heightPx; loadState = BannerLoadState.Loaded; latestOnAdLoaded() },
-				onFailed = { adError -> loadedHeightPx = 0; loadState = BannerLoadState.Failed; latestOnAdFailedToLoad(adError) },
-				onImpression = { latestOnAdImpression() },
+				adSize = adSize,
+				onLoaded = { heightPx ->
+					loadedHeightPx = heightPx
+					loadState = BannerLoadState.Loaded
+					latestOnBannerEvent(placement, BannerAdEvent.Loaded)
+				},
+				onFailed = { adError ->
+					loadedHeightPx = 0
+					loadState = BannerLoadState.Failed
+					latestOnBannerEvent(placement, BannerAdEvent.FailedToLoad(adError))
+				},
+				onImpression = { latestOnBannerEvent(placement, BannerAdEvent.Impression) },
 			)
 		}
 
@@ -163,12 +170,12 @@ fun AdMobBanner(
 	}
 }
 
-private fun bannerCacheKey(placement: String, adUnitId: String, adSize: AdSize): String =
-	"$placement:$adUnitId:${adSize.width}x${adSize.height}"
+private fun bannerCacheKey(placement: BannerPlacement, adSize: AdSize): String =
+	"${placement.placementName}:${placement.adUnitId}:${adSize.width}x${adSize.height}"
 
-private fun hasRetainedLoadedBanner(placement: String, adUnitId: String): Boolean =
+private fun hasRetainedLoadedBanner(placement: BannerPlacement): Boolean =
 	retainedBannerStates.any { (key, state) ->
-		key.startsWith("$placement:$adUnitId:") && state == BannerLoadState.Loaded
+		key.startsWith("${placement.placementName}:${placement.adUnitId}:") && state == BannerLoadState.Loaded
 	}
 
 private fun acquireRetainedAdView(appContext: Context, cacheKey: String): AdView =
@@ -179,18 +186,17 @@ private fun AdView.detachFromParent() {
 }
 
 private fun AdView.loadBannerAd(
-	adUnitId: String,
+	placement: BannerPlacement,
 	adSize: AdSize,
-	placement: String,
 	onLoaded: (Int) -> Unit,
 	onFailed: (LoadAdError) -> Unit,
 	onImpression: () -> Unit,
 ) {
-	val cacheKey = bannerCacheKey(placement = placement, adUnitId = adUnitId, adSize = adSize)
-	val request = BannerAdRequest.Builder(adUnitId, adSize).build()
+	val cacheKey = bannerCacheKey(placement = placement, adSize = adSize)
+	val request = BannerAdRequest.Builder(placement.adUnitId, adSize).build()
 	loadAndTrackAd(
 		adRequest = request,
-		placement = placement,
+		placement = placement.placementName,
 		loadCallback = object : AdLoadCallback<BannerAd> {
 			override fun onAdLoaded(ad: BannerAd) {
 				val heightPx = ad.getAdSize().getHeightInPixels(context)
