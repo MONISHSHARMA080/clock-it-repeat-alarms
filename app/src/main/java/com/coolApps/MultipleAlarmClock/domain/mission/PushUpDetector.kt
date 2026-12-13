@@ -121,22 +121,22 @@ class PushUpDetector(
 		joints: Map<PoseJoint, PosePoint>,
 		aspectRatio: Float,
 	): ArmMeasurement? {
-		val leftHip = joints[PoseJoint.LEFT_HIP]?.takeIf { isVisible(it, MIN_HIP_CONFIDENCE) }
-		val rightHip = joints[PoseJoint.RIGHT_HIP]?.takeIf { isVisible(it, MIN_HIP_CONFIDENCE) }
-		if (leftHip == null && rightHip == null) return null
+		val leftHip = joints.visibleJoint(PoseJoint.LEFT_HIP, MIN_HIP_CONFIDENCE)
+		val rightHip = joints.visibleJoint(PoseJoint.RIGHT_HIP, MIN_HIP_CONFIDENCE)
+		val fallbackHip = leftHip ?: rightHip ?: return null
 
 		val left = measureArm(
-			shoulder = joints[PoseJoint.LEFT_SHOULDER],
-			elbow = joints[PoseJoint.LEFT_ELBOW],
-			wrist = joints[PoseJoint.LEFT_WRIST],
-			hip = leftHip ?: rightHip,
+			shoulder = joints.visibleJoint(PoseJoint.LEFT_SHOULDER, MIN_ARM_CONFIDENCE),
+			elbow = joints.visibleJoint(PoseJoint.LEFT_ELBOW, MIN_ARM_CONFIDENCE),
+			wrist = joints.visibleJoint(PoseJoint.LEFT_WRIST, MIN_ARM_CONFIDENCE),
+			hip = leftHip ?: fallbackHip,
 			aspectRatio = aspectRatio,
 		)
 		val right = measureArm(
-			shoulder = joints[PoseJoint.RIGHT_SHOULDER],
-			elbow = joints[PoseJoint.RIGHT_ELBOW],
-			wrist = joints[PoseJoint.RIGHT_WRIST],
-			hip = rightHip ?: leftHip,
+			shoulder = joints.visibleJoint(PoseJoint.RIGHT_SHOULDER, MIN_ARM_CONFIDENCE),
+			elbow = joints.visibleJoint(PoseJoint.RIGHT_ELBOW, MIN_ARM_CONFIDENCE),
+			wrist = joints.visibleJoint(PoseJoint.RIGHT_WRIST, MIN_ARM_CONFIDENCE),
+			hip = rightHip ?: fallbackHip,
 			aspectRatio = aspectRatio,
 		)
 		return combineArmMeasurements(left = left, right = right)
@@ -160,19 +160,16 @@ class PushUpDetector(
 		shoulder: PosePoint?,
 		elbow: PosePoint?,
 		wrist: PosePoint?,
-		hip: PosePoint?,
+		hip: PosePoint,
 		aspectRatio: Float,
 	): ArmMeasurement? {
-		val s = shoulder?.takeIf { isVisible(it, MIN_ARM_CONFIDENCE) } ?: return null
-		val e = elbow?.takeIf { isVisible(it, MIN_ARM_CONFIDENCE) } ?: return null
-		val w = wrist?.takeIf { isVisible(it, MIN_ARM_CONFIDENCE) } ?: return null
-		val h = hip ?: return null
-		val isPlanted = w.y >= e.y - WRIST_ABOVE_ELBOW_TOLERANCE && w.y > s.y
-		if (!isPlanted || isStandingUpright(shoulder = s, elbow = e, hip = h, aspectRatio = aspectRatio)) {
+		if (shoulder == null || elbow == null || wrist == null) return null
+		val isPlanted = wrist.y >= elbow.y - WRIST_ABOVE_ELBOW_TOLERANCE && wrist.y > shoulder.y
+		if (!isPlanted || isStandingUpright(shoulder = shoulder, elbow = elbow, hip = hip, aspectRatio = aspectRatio)) {
 			return null
 		}
-		val angle = computeJointAngleDegrees(first = s, vertex = e, third = w, aspectRatio = aspectRatio) ?: return null
-		val confidence = minOf(a = s.inFrameLikelihood, b = e.inFrameLikelihood, c = w.inFrameLikelihood)
+		val angle = computeJointAngleDegrees(first = shoulder, vertex = elbow, third = wrist, aspectRatio = aspectRatio) ?: return null
+		val confidence = minOf(a = shoulder.inFrameLikelihood, b = elbow.inFrameLikelihood, c = wrist.inFrameLikelihood)
 		return ArmMeasurement(elbowAngleDeg = angle, confidence = confidence)
 	}
 }
@@ -203,8 +200,10 @@ private fun isStandingUpright(
 		torsoDy > upperArmLen * UPRIGHT_TORSO_TO_ARM_RATIO
 }
 
-private fun isVisible(point: PosePoint?, minConfidence: Float): Boolean =
-	point != null && point.inFrameLikelihood >= minConfidence
+private fun Map<PoseJoint, PosePoint>.visibleJoint(
+	joint: PoseJoint,
+	minConfidence: Float,
+): PosePoint? = this[joint]?.takeIf { it.inFrameLikelihood >= minConfidence }
 
 private fun computeJointAngleDegrees(
 	first: PosePoint,

@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.coolApps.MultipleAlarmClock.util.logD
+import com.google.mlkit.common.MlKitException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -146,6 +147,8 @@ private class CameraSession(
 		} catch (e: IllegalStateException) {
 			reportFailure(e)
 		} catch (e: IllegalArgumentException) {
+			reportFailure(e)
+		} catch (e: MlKitException) {
 			reportFailure(e)
 		} catch (e: UnsatisfiedLinkError) {
 			reportFailure(e)
