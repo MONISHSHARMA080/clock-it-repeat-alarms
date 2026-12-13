@@ -48,12 +48,7 @@ class PushUpPoseFrameAnalyzer(
 	private val onDetectorFailure: () -> Unit,
 ) : ImageAnalysis.Analyzer {
 
-	private val detector: PoseDetector = PoseDetection.getClient(
-		PoseDetectorOptions.Builder()
-			.setDetectorMode(PoseDetectorOptions.STREAM_MODE)
-			.setPreferredHardwareConfigs(PoseDetectorOptions.CPU)
-			.build(),
-	)
+	private val detector: PoseDetector = createPoseDetector()
 	private val lock = Any()
 	private var isReleased = false
 	private val consecutiveFailures = AtomicInteger(0)
@@ -157,6 +152,17 @@ class PushUpPoseFrameAnalyzer(
 			}
 		}
 	}
+}
+
+private fun createPoseDetector(): PoseDetector = try {
+	PoseDetection.getClient(
+		PoseDetectorOptions.Builder()
+			.setDetectorMode(PoseDetectorOptions.STREAM_MODE)
+			.setPreferredHardwareConfigs(PoseDetectorOptions.CPU)
+			.build(),
+	)
+} catch (e: MlKitException) {
+	throw IllegalStateException("Failed to initialize PoseDetector", e)
 }
 
 private fun Pose.toPoseFrame(
