@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.coolApps.MultipleAlarmClock.ErrorHandling.ErrorHandler
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.preferences.Settings
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
@@ -22,7 +24,6 @@ import com.coolApps.MultipleAlarmClock.util.FeatureFlagsData
 import com.coolApps.MultipleAlarmClock.util.Result
 import com.coolApps.MultipleAlarmClock.util.getFirstInstallTimeMs
 import com.coolApps.MultipleAlarmClock.util.logD
-import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
 import com.google.android.play.core.ktx.requestReview
 import com.google.android.play.core.review.ReviewException
 import com.google.android.play.core.review.ReviewInfo
@@ -51,7 +52,7 @@ import kotlinx.coroutines.launch
 @ContributesIntoMap(AppScope::class)
 class AlarmContainerViewModel(
 	private val analytics: Analytics,
-	adManager: AdManager,
+	private val adManager: AdManager,
 	private val alarmRepository: AlarmRepository,
 	private val userPreferencesRepository: UserPreferencesRepository,
 	private val cancelAlarm: CancelAlarmUseCase,
@@ -308,25 +309,8 @@ class AlarmContainerViewModel(
 		analytics.captureEvent(event, properties)
 	}
 
-	fun onBannerAdLoaded() = analytics.captureEvent(
-		"ad_banner_loaded",
-		mapOf(KEY_PLACEMENT to AdManager.PLACEMENT_HOME_LIST, KEY_AD_FORMAT to AD_FORMAT_BANNER),
-	)
-
-	fun onBannerAdImpression() = analytics.captureEvent(
-		"ad_banner_impression",
-		mapOf(KEY_PLACEMENT to AdManager.PLACEMENT_HOME_LIST, KEY_AD_FORMAT to AD_FORMAT_BANNER),
-	)
-
-	fun onBannerAdFailedToLoad(error: LoadAdError) = analytics.captureEvent(
-		"ad_banner_load_failed",
-		mapOf(
-			KEY_PLACEMENT to AdManager.PLACEMENT_HOME_LIST,
-			KEY_AD_FORMAT to AD_FORMAT_BANNER,
-			"error_code" to error.code.name,
-			"error_message" to error.message,
-		),
-	)
+	fun onBannerAdEvent(placement: BannerPlacement, event: BannerAdEvent) =
+		adManager.trackBannerEvent(placement = placement, event = event)
 
 	fun resetAlarm(alarmData: AlarmData) {
 		viewModelScope.launch {
@@ -360,8 +344,5 @@ class AlarmContainerViewModel(
 		const val CROSS_PROMPT_GAP_DAYS = 7
 		const val REVIEW_INFO_TTL_MS = 5L * 60L * 1000L
 		const val MAX_STACK_TRACE_LENGTH = 2000
-		const val KEY_PLACEMENT = "placement"
-		const val KEY_AD_FORMAT = "ad_format"
-		const val AD_FORMAT_BANNER = "banner"
 	}
 }

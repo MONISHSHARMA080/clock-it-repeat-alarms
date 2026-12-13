@@ -79,7 +79,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
+import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
 import com.coolApps.MultipleAlarmClock.domain.model.isAlarmDeliveryBlocked
 import com.coolApps.MultipleAlarmClock.domain.model.readNotificationOsSnapshot
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
@@ -98,6 +100,7 @@ fun SettingsScreen(
 
 	val settingsViewModel: SettingsViewModel = metroViewModel()
 	val isPro by settingsViewModel.isPremium.collectAsStateWithLifecycle()
+	val shouldShowBannerAds by settingsViewModel.shouldShowBannerAds.collectAsStateWithLifecycle()
 	val context = LocalContext.current
 	val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 	val view = LocalView.current
@@ -213,46 +216,55 @@ fun SettingsScreen(
 				}
 
 				item {
-					SettingsSection(
-						title = stringResource(R.string.settings_section_notifications),
-					) {
-						SettingsListItem(
-							icon = Icons.Outlined.Notifications,
-							title = stringResource(R.string.settings_notifications_title),
-							subtitle = if (isAlarmDeliveryBlocked) {
-								stringResource(R.string.settings_notifications_alarm_blocked_subtitle)
-							} else {
-								stringResource(R.string.settings_notifications_subtitle)
-							},
-							onClick = onNavigateToNotifications,
-							trailing = {
-								Surface(
-									shape = RoundedCornerShape(10.dp),
-									color = MaterialTheme.colorScheme.surfaceContainerHighest,
-									modifier = Modifier.size(32.dp),
-								) {
-									Box(contentAlignment = Alignment.Center) {
-										Icon(
-											imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-											contentDescription = null,
-											modifier = Modifier.size(20.dp),
-										)
+					Column(modifier = Modifier.fillMaxWidth()) {
+						SettingsSection(
+							title = stringResource(R.string.settings_section_notifications),
+						) {
+							SettingsListItem(
+								icon = Icons.Outlined.Notifications,
+								title = stringResource(R.string.settings_notifications_title),
+								subtitle = if (isAlarmDeliveryBlocked) {
+									stringResource(R.string.settings_notifications_alarm_blocked_subtitle)
+								} else {
+									stringResource(R.string.settings_notifications_subtitle)
+								},
+								onClick = onNavigateToNotifications,
+								trailing = {
+									Surface(
+										shape = RoundedCornerShape(10.dp),
+										color = MaterialTheme.colorScheme.surfaceContainerHighest,
+										modifier = Modifier.size(32.dp),
+									) {
+										Box(contentAlignment = Alignment.Center) {
+											Icon(
+												imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+												contentDescription = null,
+												modifier = Modifier.size(20.dp),
+											)
+										}
 									}
-								}
-							},
-							iconContainerColor = if (isAlarmDeliveryBlocked) {
-								MaterialTheme.colorScheme.errorContainer
-							} else {
-								null
-							},
-							iconTintColor = if (isAlarmDeliveryBlocked) {
-								MaterialTheme.colorScheme.onErrorContainer
-							} else {
-								null
-							},
-							topCorner = 24.dp,
-							bottomCorner = 24.dp,
-						)
+								},
+								iconContainerColor = if (isAlarmDeliveryBlocked) {
+									MaterialTheme.colorScheme.errorContainer
+								} else {
+									null
+								},
+								iconTintColor = if (isAlarmDeliveryBlocked) {
+									MaterialTheme.colorScheme.onErrorContainer
+								} else {
+									null
+								},
+								topCorner = 24.dp,
+								bottomCorner = 24.dp,
+							)
+						}
+						if (shouldShowBannerAds) {
+							ExpressiveBannerAdCard(
+								placement = BannerPlacement.SETTINGS,
+								onBannerEvent = settingsViewModel::onBannerAdEvent,
+								outerPadding = PaddingValues(top = 24.dp),
+							)
+						}
 					}
 				}
 

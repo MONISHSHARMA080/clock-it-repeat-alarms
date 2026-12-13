@@ -10,4 +10,5 @@ data class MissionPickerConfig(
 	val initialItemHuntTarget: HuntItem? = null,
 	val shouldShowTopBar: Boolean = true,
 	val premiumMissions: Set<MissionType> = emptySet(),
+	val shouldShowBannerAd: Boolean = false,
 )

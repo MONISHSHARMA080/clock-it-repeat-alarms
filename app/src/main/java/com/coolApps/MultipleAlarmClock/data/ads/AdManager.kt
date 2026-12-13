@@ -7,6 +7,7 @@ import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
 import com.coolApps.MultipleAlarmClock.di.MainDispatcher
 import com.coolApps.MultipleAlarmClock.util.logD
+import com.coolApps.MultipleAlarmClock.presentation.ads.clearRetainedBannerAds
 import com.coolApps.MultipleAlarmClock.util.Analytics
 import com.google.android.libraries.ads.mobile.sdk.common.AdLoadResult
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
@@ -38,9 +39,13 @@ class AdManager(
 	@MainDispatcher private val mainDispatcher: CoroutineDispatcher,
 ) {
 	companion object {
-		const val PLACEMENT_HOME_LIST = "home_alarm_list_banner"
 		const val PLACEMENT_SET_ALARM = "set_alarm_interstitial"
-		const val PLACEMENT_ALARM_RING = "alarm_ring_banner"
+		private const val KEY_PLACEMENT = "placement"
+		private const val KEY_AD_FORMAT = "ad_format"
+		private const val KEY_ERROR_CODE = "error_code"
+		private const val KEY_ERROR_MESSAGE = "error_message"
+		private const val AD_FORMAT_BANNER = "banner"
+		private const val AD_FORMAT_INTERSTITIAL = "interstitial"
 		private val INTERSTITIAL_EXPIRY_MS = 55.minutes.inWholeMilliseconds
 	}
 
@@ -70,6 +75,11 @@ class AdManager(
 				if (!shouldShow) clearCachedInterstitial()
 			}
 		}
+		scope.launch(mainDispatcher) {
+			shouldShowBannerAds.collect { shouldShow ->
+				if (!shouldShow) clearRetainedBannerAds()
+			}
+		}
 	}
 
 	fun preloadSetAlarmInterstitial() {
@@ -89,10 +99,10 @@ class AdManager(
 						analytics.captureEvent(
 							"ad_interstitial_load_failed",
 							mapOf(
-								"placement" to PLACEMENT_SET_ALARM,
-								"ad_format" to "interstitial",
-								"error_code" to result.error.code.name,
-								"error_message" to result.error.message,
+								KEY_PLACEMENT to PLACEMENT_SET_ALARM,
+								KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL,
+								KEY_ERROR_CODE to result.error.code.name,
+								KEY_ERROR_MESSAGE to result.error.message,
 							),
 						)
 					}
@@ -135,7 +145,7 @@ class AdManager(
 					override fun onAdImpression() {
 						analytics.captureEvent(
 							"ad_interstitial_impression",
-							mapOf("placement" to PLACEMENT_SET_ALARM, "ad_format" to "interstitial"),
+							mapOf(KEY_PLACEMENT to PLACEMENT_SET_ALARM, KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL),
 						)
 					}
 
@@ -146,10 +156,10 @@ class AdManager(
 						analytics.captureEvent(
 							"ad_interstitial_show_failed",
 							mapOf(
-								"placement" to PLACEMENT_SET_ALARM,
-								"ad_format" to "interstitial",
-								"error_code" to fullScreenContentError.code.name,
-								"error_message" to fullScreenContentError.message,
+								KEY_PLACEMENT to PLACEMENT_SET_ALARM,
+								KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL,
+								KEY_ERROR_CODE to fullScreenContentError.code.name,
+								KEY_ERROR_MESSAGE to fullScreenContentError.message,
 							),
 						)
 						complete()
@@ -157,6 +167,28 @@ class AdManager(
 				},
 			)
 			ad.show(activity)
+		}
+	}
+
+	fun trackBannerEvent(placement: BannerPlacement, event: BannerAdEvent) {
+		when (event) {
+			BannerAdEvent.Loaded -> analytics.captureEvent(
+				"ad_banner_loaded",
+				mapOf(KEY_PLACEMENT to placement.placementName, KEY_AD_FORMAT to AD_FORMAT_BANNER),
+			)
+			BannerAdEvent.Impression -> analytics.captureEvent(
+				"ad_banner_impression",
+				mapOf(KEY_PLACEMENT to placement.placementName, KEY_AD_FORMAT to AD_FORMAT_BANNER),
+			)
+			is BannerAdEvent.FailedToLoad -> analytics.captureEvent(
+				"ad_banner_load_failed",
+				mapOf(
+					KEY_PLACEMENT to placement.placementName,
+					KEY_AD_FORMAT to AD_FORMAT_BANNER,
+					KEY_ERROR_CODE to event.error.code.name,
+					KEY_ERROR_MESSAGE to event.error.message,
+				),
+			)
 		}
 	}
 

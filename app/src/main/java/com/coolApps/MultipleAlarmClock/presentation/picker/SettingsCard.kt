@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
+import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
@@ -87,6 +91,8 @@ fun SettingsCard(
 	onEvent: (AlarmPickerEvent) -> Unit,
 	modifier: Modifier = Modifier,
 	animateScroll: Boolean = true,
+	shouldShowBannerAd: Boolean = false,
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	val locale = LocalLocale.current.platformLocale
 	val zoneId = ZoneId.systemDefault()
@@ -118,6 +124,8 @@ fun SettingsCard(
 			formattedDate = formattedDate,
 			scrollState = scrollState,
 			onEvent = onEvent,
+			shouldShowBannerAd = shouldShowBannerAd,
+			onBannerEvent = onBannerEvent,
 		)
 	}
 }
@@ -130,6 +138,8 @@ private fun SettingsCardRows(
 	scrollState: ScrollState,
 	onEvent: (AlarmPickerEvent) -> Unit,
 	modifier: Modifier = Modifier,
+	shouldShowBannerAd: Boolean = false,
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	Column(
 		modifier = modifier
@@ -178,7 +188,12 @@ private fun SettingsCardRows(
 			onVolumeChange = { volume -> onEvent(AlarmPickerEvent.AlarmVolumeChanged(volume)) },
 			onUseSystemVolume = { onEvent(AlarmPickerEvent.AlarmVolumeChanged(null)) },
 		)
-		SegmentedSettingRow(shape = SegmentedBottomShape) { AutoStopRow(uiState = uiState, onEvent = onEvent) }
+		Column(modifier = Modifier.fillMaxWidth()) {
+			SegmentedSettingRow(shape = SegmentedBottomShape) { AutoStopRow(uiState = uiState, onEvent = onEvent) }
+			if (shouldShowBannerAd) {
+				ExpressiveBannerAdCard(placement = BannerPlacement.ALARM_PICKER, onBannerEvent = onBannerEvent, shape = RoundedCornerShape(24.dp), containerColor = colorScheme.surfaceContainer, outerPadding = PaddingValues(top = 8.dp))
+			}
+		}
 	}
 }
 

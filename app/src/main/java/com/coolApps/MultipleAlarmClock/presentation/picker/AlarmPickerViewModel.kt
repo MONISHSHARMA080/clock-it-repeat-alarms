@@ -9,6 +9,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.coolApps.MultipleAlarmClock.ErrorHandling.ErrorHandler
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
@@ -122,6 +124,7 @@ class AlarmPickerViewModel(
 		initialValue = computeLockedMissions(isPremium.value, analytics.featureFlagsData.value),
 	)
 	val shouldShowInterstitialAds: StateFlow<Boolean> = adManager.shouldShowInterstitialAds
+	val shouldShowBannerAds: StateFlow<Boolean> = adManager.shouldShowBannerAds
 
 	init {
 		_uiState.value.alarmData.sound?.let { initialSoundUri ->
@@ -448,6 +451,10 @@ class AlarmPickerViewModel(
 		} else {
 			_uiState.update { it.copy(paywallTriggerType = PaywallTriggerType.PremiumFeature) }
 		}
+	}
+
+	fun onBannerAdEvent(placement: BannerPlacement, event: BannerAdEvent) {
+		adManager.trackBannerEvent(placement = placement, event = event)
 	}
 
 	fun captureEvent(name: String, properties: Map<String, Any>) {

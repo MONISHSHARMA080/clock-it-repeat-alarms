@@ -73,15 +73,14 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
 import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.receiver.AlarmService
-import com.coolApps.MultipleAlarmClock.util.Analytics
-import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -103,16 +102,11 @@ private const val AMPM_FONT_SCALE = 0.22f
 private const val MIN_AMPM_FONT_SP = 16f
 private const val MAX_AMPM_FONT_SP = 34f
 private const val AMPM_BASELINE_OFFSET_FACTOR = 0.12f
-private val ALARM_BANNER_AD_PROPS = mapOf(
-	"placement" to AdManager.PLACEMENT_ALARM_RING,
-	"ad_format" to "banner",
-)
 
 @Inject
 @ContributesIntoMap(AppScope::class, binding<Activity>())
 @ActivityKey
 class AlarmActivity(
-	private val analytics: Analytics,
 	private val adManager: AdManager,
 	private val metroViewModelFactory: MetroViewModelFactory,
 ) : ComponentActivity() {
@@ -142,7 +136,7 @@ class AlarmActivity(
 				LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
 					isDeviceLocked = keyguardManager?.isKeyguardLocked == true
 				}
-				val ringingActions = remember(viewModel, analytics) {
+				val ringingActions = remember(viewModel, adManager) {
 					RingingActions(
 						onStopNormalAlarm = viewModel::onStopNormalAlarm,
 						onMathInputChange = viewModel::onMathInputChanged,
@@ -150,14 +144,7 @@ class AlarmActivity(
 						onTypingInputChange = viewModel::onTypingInputChanged,
 						onItemHuntEvent = viewModel::onItemHuntEvent,
 						onPushUpEvent = viewModel::onPushUpEvent,
-						onAdLoaded = { analytics.captureEvent("ad_banner_loaded", ALARM_BANNER_AD_PROPS) },
-						onAdImpression = { analytics.captureEvent("ad_banner_impression", ALARM_BANNER_AD_PROPS) },
-						onAdFailedToLoad = { error ->
-							analytics.captureEvent(
-								"ad_banner_load_failed",
-								ALARM_BANNER_AD_PROPS + mapOf("error_code" to error.code.name, "error_message" to error.message),
-							)
-						},
+						onBannerEvent = adManager::trackBannerEvent,
 					)
 				}
 				AlarmRingingContent(
@@ -208,9 +195,7 @@ class AlarmActivity(
 		val onTypingInputChange: (String) -> Unit,
 		val onItemHuntEvent: (ItemHuntEvent) -> Unit,
 		val onPushUpEvent: (PushUpEvent) -> Unit,
-		val onAdLoaded: () -> Unit = {},
-		val onAdImpression: () -> Unit = {},
-		val onAdFailedToLoad: (LoadAdError) -> Unit = {},
+		val onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 	)
 }
 
@@ -250,9 +235,7 @@ private fun AlarmRingingContent(
 				onFinish = actions.onStopNormalAlarm,
 				message = state.message,
 				shouldShowAds = shouldShowAds,
-				onAdLoaded = actions.onAdLoaded,
-				onAdImpression = actions.onAdImpression,
-				onAdFailedToLoad = actions.onAdFailedToLoad,
+				onBannerEvent = actions.onBannerEvent,
 			)
 			is AlarmRingingUiState.ShakeMission -> ShakeMissionScreen(state = state)
 			is AlarmRingingUiState.MathMission -> MathMissionScreen(
@@ -283,9 +266,7 @@ fun TimeDisplay(
 	message: String,
 	modifier: Modifier = Modifier,
 	shouldShowAds: Boolean = false,
-	onAdLoaded: () -> Unit = {},
-	onAdFailedToLoad: (LoadAdError) -> Unit = {},
-	onAdImpression: () -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	val context = LocalContext.current
 	val is24Hour = DateFormat.is24HourFormat(context)
@@ -317,9 +298,7 @@ fun TimeDisplay(
 			is24Hour = is24Hour,
 			message = message,
 			shouldShowAds = shouldShowAds,
-			onAdLoaded = onAdLoaded,
-			onAdFailedToLoad = onAdFailedToLoad,
-			onAdImpression = onAdImpression,
+			onBannerEvent = onBannerEvent,
 			modifier = Modifier
 				.fillMaxSize()
 				.padding(innerPadding)
@@ -378,9 +357,7 @@ private fun TimeDisplayBody(
 	message: String,
 	shouldShowAds: Boolean,
 	modifier: Modifier = Modifier,
-	onAdLoaded: () -> Unit = {},
-	onAdFailedToLoad: (LoadAdError) -> Unit = {},
-	onAdImpression: () -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	val textMeasurer = rememberTextMeasurer()
 	val density = LocalDensity.current
@@ -422,9 +399,7 @@ private fun TimeDisplayBody(
 				shouldShowAds = shouldShowAds,
 				timeFontSize = timeFontSize,
 				topPadding = topPadding,
-				onAdLoaded = onAdLoaded,
-				onAdFailedToLoad = onAdFailedToLoad,
-				onAdImpression = onAdImpression,
+				onBannerEvent = onBannerEvent,
 			)
 		}
 	}
@@ -440,9 +415,7 @@ private fun TimeDisplayColumn(
 	timeFontSize: TextUnit,
 	modifier: Modifier = Modifier,
 	topPadding: Dp = 28.dp,
-	onAdLoaded: () -> Unit = {},
-	onAdFailedToLoad: (LoadAdError) -> Unit = {},
-	onAdImpression: () -> Unit = {},
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	val colorScheme = MaterialTheme.colorScheme
 	val density = LocalDensity.current
@@ -484,11 +457,8 @@ private fun TimeDisplayColumn(
 		if (shouldShowAds) {
 			Spacer(modifier = Modifier.height(adTopSpacing))
 			AdMobBanner(
-				adUnitId = BuildConfig.ADMOB_BANNER_ALARM_AD_UNIT_ID,
-				placement = AdManager.PLACEMENT_ALARM_RING,
-				onAdLoaded = onAdLoaded,
-				onAdFailedToLoad = onAdFailedToLoad,
-				onAdImpression = onAdImpression,
+				placement = BannerPlacement.ALARM_RING,
+				onBannerEvent = onBannerEvent,
 				modifier = Modifier.padding(horizontal = 4.dp),
 			)
 		}

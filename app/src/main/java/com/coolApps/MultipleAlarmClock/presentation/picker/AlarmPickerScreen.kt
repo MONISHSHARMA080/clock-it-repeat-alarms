@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardActiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmCardInactiveCorner
 import com.coolApps.MultipleAlarmClock.presentation.AlarmContainerBoundsTransform
@@ -62,6 +64,7 @@ fun AlarmPickerScreen(
 	navigation: AlarmPickerNavigation,
 	displayConfig: AlarmPickerDisplayConfig,
 	modifier: Modifier = Modifier,
+	shouldShowBannerAd: Boolean = false,
 	sharedTransitionScope: SharedTransitionScope? = null,
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -111,6 +114,8 @@ fun AlarmPickerScreen(
 			onDelete = viewModel::onDeleteClicked,
 			onPrimaryClick = { handlePrimaryAlarmAction(uiState, viewModel, view) },
 			onEvent = onEvent,
+			shouldShowBannerAd = shouldShowBannerAd,
+			onBannerEvent = viewModel::onBannerAdEvent,
 			sharedTransitionScope = sharedTransitionScope,
 			animatedVisibilityScope = animatedVisibilityScope,
 		),
@@ -125,6 +130,8 @@ private data class AlarmPickerScaffoldParams(
 	val onDelete: () -> Unit,
 	val onPrimaryClick: () -> Unit,
 	val onEvent: (AlarmPickerEvent) -> Unit,
+	val shouldShowBannerAd: Boolean,
+	val onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit,
 	val sharedTransitionScope: SharedTransitionScope?,
 	val animatedVisibilityScope: AnimatedVisibilityScope?,
 )
@@ -192,6 +199,8 @@ private fun AlarmPickerScaffold(
 			sharedTransitionScope = activeSharedScope,
 			animatedVisibilityScope = activeVisibilityScope,
 			animateScroll = displayConfig.shouldAnimateScroll,
+			shouldShowBannerAd = actions.shouldShowBannerAd,
+			onBannerEvent = actions.onBannerEvent,
 		)
 	}
 }
@@ -319,6 +328,8 @@ fun AlarmEditorBody(
 	sharedTransitionScope: SharedTransitionScope? = null,
 	animatedVisibilityScope: AnimatedVisibilityScope? = null,
 	animateScroll: Boolean = true,
+	shouldShowBannerAd: Boolean = false,
+	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit = { _, _ -> },
 ) {
 	Box(
 		modifier = modifier,
@@ -353,6 +364,8 @@ fun AlarmEditorBody(
 					.weight(1f, fill = false)
 					.then(settingsModifier),
 				animateScroll = animateScroll,
+				shouldShowBannerAd = shouldShowBannerAd,
+				onBannerEvent = onBannerEvent,
 			)
 			Spacer(modifier = Modifier.weight(0.04f))
 		}
