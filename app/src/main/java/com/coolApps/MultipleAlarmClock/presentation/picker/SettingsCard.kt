@@ -44,6 +44,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
+import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
@@ -85,6 +88,8 @@ fun SettingsCard(
 	onEvent: (AlarmPickerEvent) -> Unit,
 	modifier: Modifier = Modifier,
 	animateScroll: Boolean = true,
+	shouldShowBannerAd: Boolean = false,
+	onBannerEvent: (BannerAdEvent) -> Unit = {},
 ) {
 	val locale = LocalLocale.current.platformLocale
 	val zoneId = ZoneId.systemDefault()
@@ -116,6 +121,8 @@ fun SettingsCard(
 			formattedDate = formattedDate,
 			scrollState = scrollState,
 			onEvent = onEvent,
+			shouldShowBannerAd = shouldShowBannerAd,
+			onBannerEvent = onBannerEvent,
 		)
 	}
 }
@@ -128,6 +135,8 @@ private fun SettingsCardRows(
 	scrollState: ScrollState,
 	onEvent: (AlarmPickerEvent) -> Unit,
 	modifier: Modifier = Modifier,
+	shouldShowBannerAd: Boolean = false,
+	onBannerEvent: (BannerAdEvent) -> Unit = {},
 ) {
 	Column(
 		modifier = modifier
@@ -176,7 +185,10 @@ private fun SettingsCardRows(
 			onVolumeChange = { volume -> onEvent(AlarmPickerEvent.AlarmVolumeChanged(volume)) },
 			onUseSystemVolume = { onEvent(AlarmPickerEvent.AlarmVolumeChanged(null)) },
 		)
-		SegmentedSettingRow(shape = SegmentedBottomShape) { AutoStopRow(uiState = uiState, onEvent = onEvent) }
+		SegmentedSettingRow(shape = if (shouldShowBannerAd) SegmentedMiddleShape else SegmentedBottomShape) { AutoStopRow(uiState = uiState, onEvent = onEvent) }
+		if (shouldShowBannerAd) {
+			ExpressiveBannerAdCard(placement = BannerPlacement.ALARM_PICKER, onBannerEvent = onBannerEvent, shape = SegmentedBottomShape, containerColor = colorScheme.surfaceContainer)
+		}
 	}
 }
 

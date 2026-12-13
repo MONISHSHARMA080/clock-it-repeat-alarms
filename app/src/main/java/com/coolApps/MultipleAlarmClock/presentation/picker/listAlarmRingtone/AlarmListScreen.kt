@@ -83,6 +83,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
+import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -94,6 +97,7 @@ fun ListAlarmSoundScreen(
 	onBack: () -> Unit,
 	onProceed: (AlarmSound?) -> Unit,
 	modifier: Modifier = Modifier,
+	onBannerEvent: (BannerAdEvent) -> Unit = {},
 	showTopBar: Boolean = true,
 ) {
 	val view = LocalView.current
@@ -210,7 +214,17 @@ fun ListAlarmSoundScreen(
 						},
 						imageVector = Icons.Rounded.Shuffle
 					)
-					Spacer(Modifier.height(20.dp))
+					Spacer(Modifier.height(if (state.shouldShowBannerAd) 12.dp else 20.dp))
+				}
+
+				if (state.shouldShowBannerAd) {
+					item(key = "sound_list_banner") {
+						ExpressiveBannerAdCard(
+							placement = BannerPlacement.SOUND_LIST,
+							onBannerEvent = onBannerEvent,
+							outerPadding = PaddingValues(bottom = 12.dp),
+						)
+					}
 				}
 
 				itemsIndexed(
