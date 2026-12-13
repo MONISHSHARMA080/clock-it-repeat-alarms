@@ -79,7 +79,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.R
+import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
+import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
 import com.coolApps.MultipleAlarmClock.domain.model.isAlarmDeliveryBlocked
 import com.coolApps.MultipleAlarmClock.domain.model.readNotificationOsSnapshot
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
@@ -98,6 +100,7 @@ fun SettingsScreen(
 
 	val settingsViewModel: SettingsViewModel = metroViewModel()
 	val isPro by settingsViewModel.isPremium.collectAsStateWithLifecycle()
+	val shouldShowBannerAds by settingsViewModel.shouldShowBannerAds.collectAsStateWithLifecycle()
 	val context = LocalContext.current
 	val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 	val view = LocalView.current
@@ -252,6 +255,15 @@ fun SettingsScreen(
 							},
 							topCorner = 24.dp,
 							bottomCorner = 24.dp,
+						)
+					}
+				}
+
+				if (shouldShowBannerAds) {
+					item(key = "settings_banner") {
+						ExpressiveBannerAdCard(
+							placement = BannerPlacement.SETTINGS,
+							onBannerEvent = settingsViewModel::onBannerAdEvent,
 						)
 					}
 				}
