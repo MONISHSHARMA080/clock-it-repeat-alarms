@@ -6,13 +6,17 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.animation.AnimatedContent
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.coolApps.MultipleAlarmClock.R
@@ -316,6 +320,12 @@ private fun PermissionStepRow(
 
 	val statusEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 	val statusSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+	val statusSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+	val actionLabelRes = if (isPermanentlyDenied || step.action != null) {
+		R.string.permission_dialog_btn_open_settings
+	} else {
+		R.string.permission_dialog_btn_allow
+	}
 
 	Surface(
 		modifier = Modifier.fillMaxWidth(),
@@ -327,80 +337,105 @@ private fun PermissionStepRow(
 		),
 		color = containerColor,
 	) {
-		Row(
+		Column(
 			modifier = Modifier
 				.fillMaxWidth()
 				.padding(horizontal = 16.dp, vertical = 14.dp),
-			verticalAlignment = Alignment.CenterVertically,
-			horizontalArrangement = Arrangement.SpaceBetween,
 		) {
-			Column(modifier = Modifier.weight(1f)) {
-				Text(
-					text = stringResource(step.titleRes),
-					style = MaterialTheme.typography.titleMedium,
-					color = MaterialTheme.colorScheme.onSurface,
-					fontWeight = FontWeight.Bold,
-				)
-				Spacer(modifier = Modifier.height(3.dp))
-				Text(
-					text = stringResource(step.rationaleRes),
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
-			}
-			Spacer(Modifier.width(12.dp))
+			Row(
+				modifier = Modifier.fillMaxWidth(),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Column(modifier = Modifier.weight(1f)) {
+					Text(
+						text = stringResource(step.titleRes),
+						style = MaterialTheme.typography.titleMedium,
+						color = MaterialTheme.colorScheme.onSurface,
+						fontWeight = FontWeight.Bold,
+					)
+					Spacer(modifier = Modifier.height(3.dp))
+					Text(
+						text = stringResource(step.rationaleRes),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
 
-			AnimatedContent(
-				targetState = isGranted,
-				transitionSpec = {
-					(fadeIn(animationSpec = statusEffectsSpec) +
-						scaleIn(animationSpec = statusSpatialSpec, initialScale = 0.8f))
-						.togetherWith(
-							fadeOut(animationSpec = statusEffectsSpec) +
-								scaleOut(animationSpec = statusSpatialSpec, targetScale = 0.8f),
-						)
-				},
-				label = "permissionStepStatusTransition",
-			) { granted ->
-				if (granted) {
-					Surface(
-						shape = CircleShape,
-						color = MaterialTheme.colorScheme.primaryContainer,
-						modifier = Modifier.size(36.dp),
-					) {
-						Box(contentAlignment = Alignment.Center) {
-							Icon(
-								imageVector = Icons.Default.CheckCircle,
-								contentDescription = stringResource(R.string.permission_dialog_done_desc),
-								tint = MaterialTheme.colorScheme.primary,
-								modifier = Modifier.size(22.dp),
-							)
-						}
-					}
-				} else {
-					Button(
-						onClick = onAction,
-						shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
-						contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-						colors = ButtonDefaults.buttonColors(
-							containerColor = MaterialTheme.colorScheme.primary,
-							contentColor = MaterialTheme.colorScheme.onPrimary,
-						),
-					) {
-						Text(
-							text = stringResource(
-								when {
-									isPermanentlyDenied -> R.string.permission_dialog_btn_open_settings
-									step.action != null -> R.string.permission_dialog_btn_open_settings
-									else -> R.string.permission_dialog_btn_allow
-								},
-							),
-							style = MaterialTheme.typography.labelLarge,
-							fontWeight = FontWeight.Bold,
-						)
-					}
+				AnimatedVisibility(
+					visible = isGranted,
+					enter = fadeIn(animationSpec = statusEffectsSpec) +
+						scaleIn(animationSpec = statusSpatialSpec, initialScale = 0.8f) +
+						expandHorizontally(animationSpec = statusSizeSpec),
+					exit = fadeOut(animationSpec = statusEffectsSpec) +
+						scaleOut(animationSpec = statusSpatialSpec, targetScale = 0.8f) +
+						shrinkHorizontally(animationSpec = statusSizeSpec),
+				) {
+					GrantedBadge(modifier = Modifier.padding(start = 12.dp))
 				}
 			}
+
+			AnimatedVisibility(
+				visible = !isGranted,
+				enter = fadeIn(animationSpec = statusEffectsSpec) +
+					expandVertically(animationSpec = statusSizeSpec),
+				exit = fadeOut(animationSpec = statusEffectsSpec) +
+					shrinkVertically(animationSpec = statusSizeSpec),
+			) {
+				PermissionActionButton(
+					labelRes = actionLabelRes,
+					onClick = onAction,
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun GrantedBadge(modifier: Modifier = Modifier) {
+	Surface(
+		shape = CircleShape,
+		color = MaterialTheme.colorScheme.primaryContainer,
+		modifier = modifier.size(36.dp),
+	) {
+		Box(contentAlignment = Alignment.Center) {
+			Icon(
+				imageVector = Icons.Default.CheckCircle,
+				contentDescription = stringResource(R.string.permission_dialog_done_desc),
+				tint = MaterialTheme.colorScheme.primary,
+				modifier = Modifier.size(22.dp),
+			)
+		}
+	}
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PermissionActionButton(
+	@StringRes labelRes: Int,
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	Box(
+		modifier = modifier
+			.fillMaxWidth()
+			.padding(top = 12.dp),
+		contentAlignment = Alignment.CenterEnd,
+	) {
+		Button(
+			onClick = onClick,
+			shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
+			contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+			colors = ButtonDefaults.buttonColors(
+				containerColor = MaterialTheme.colorScheme.primary,
+				contentColor = MaterialTheme.colorScheme.onPrimary,
+			),
+		) {
+			Text(
+				text = stringResource(labelRes),
+				style = MaterialTheme.typography.labelLarge,
+				fontWeight = FontWeight.Bold,
+				textAlign = TextAlign.Center,
+			)
 		}
 	}
 }
