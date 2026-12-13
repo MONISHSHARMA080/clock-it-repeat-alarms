@@ -13,6 +13,7 @@ object FeatureFlagKeys {
 	const val WEEKLY_REPEAT_PREMIUM_ENABLED = "weekly_repeat_premium_enabled"
 	const val SNOOZE_PREMIUM_ENABLED = "snooze_premium_enabled"
 	const val SOUND_PICKER_PREMIUM_ENABLED = "sound_picker_premium_enabled"
+	const val SOUND_PICKER_FREE_EXPERIMENT = "sound_picker_free_experiment"
 	const val ALARM_VOLUME_PREMIUM_ENABLED = "alarm_volume_premium_enabled"
 	const val MISSION_PAYWALL_TIER = "mission_paywall_tier"
 	const val BANNER_ADS_ENABLED = "banner_ads_enabled"
