@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -318,7 +320,7 @@ private fun AutoStopRow(
 	)
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingRow(
 	icon: ImageVector,
@@ -339,22 +341,29 @@ fun SettingRow(
 	) {
 		ExpressiveSettingIconBadge(icon = icon)
 		Spacer(modifier = Modifier.width(14.dp))
-		Text(
-			text = title,
-			color = colorScheme.onSurface,
-			style = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-		)
-		Spacer(modifier = Modifier.weight(1f))
-		Surface(
-			shape = RoundedCornerShape(12.dp),
-			color = colorScheme.surfaceContainerHighest,
+		FlowRow(
+			modifier = Modifier.weight(1f),
+			horizontalArrangement = Arrangement.SpaceBetween,
+			verticalArrangement = Arrangement.spacedBy(8.dp),
+			itemVerticalAlignment = Alignment.CenterVertically,
 		) {
 			Text(
-				text = value,
-				color = colorScheme.onSurfaceVariant,
-				style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-				modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+				text = title,
+				color = colorScheme.onSurface,
+				style = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+				modifier = Modifier.padding(end = 12.dp),
 			)
+			Surface(
+				shape = RoundedCornerShape(12.dp),
+				color = colorScheme.surfaceContainerHighest,
+			) {
+				Text(
+					text = value,
+					color = colorScheme.onSurfaceVariant,
+					style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+					modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+				)
+			}
 		}
 	}
 }
