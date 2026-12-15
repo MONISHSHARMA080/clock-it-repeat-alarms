@@ -47,13 +47,13 @@ private inline fun runOnMain(crossinline block: () -> Unit) {
 	}
 }
 
-private data class BannerCacheKey(
-	val placement: BannerPlacement,
-	val slotKey: String,
-	val widthDp: Int,
-)
-
 private class RetainedBanner(val adView: AdView) {
+	data class CacheKey(
+		val placement: BannerPlacement,
+		val slotKey: String,
+		val widthDp: Int,
+	)
+
 	var heightPx by mutableIntStateOf(0)
 	var isLoading = false
 	var isFailed by mutableStateOf(false)
@@ -66,7 +66,7 @@ private class RetainedBanner(val adView: AdView) {
 	}
 }
 
-private val retainedBanners = mutableMapOf<BannerCacheKey, RetainedBanner>()
+private val retainedBanners = mutableMapOf<RetainedBanner.CacheKey, RetainedBanner>()
 
 fun clearRetainedBannerAds() {
 	runOnMain {
@@ -90,7 +90,7 @@ fun AdMobBanner(
 		val maxHeight = MAX_INLINE_BANNER_HEIGHT_DP
 		val adSize = remember(width) { AdSize.getInlineAdaptiveBannerAdSize(width, maxHeight) }
 		val cacheKey = remember(placement, slotKey, width) {
-			BannerCacheKey(placement = placement, slotKey = slotKey, widthDp = width)
+			RetainedBanner.CacheKey(placement = placement, slotKey = slotKey, widthDp = width)
 		}
 
 		AdMobBannerHost(
@@ -104,7 +104,7 @@ fun AdMobBanner(
 
 @Composable
 private fun AdMobBannerHost(
-	cacheKey: BannerCacheKey,
+	cacheKey: RetainedBanner.CacheKey,
 	adSize: AdSize,
 	contentPadding: PaddingValues,
 	onBannerEvent: (BannerPlacement, BannerAdEvent) -> Unit,
@@ -150,7 +150,7 @@ private fun AdView.detachFromParent() {
 }
 
 private fun RetainedBanner.loadBannerAd(
-	cacheKey: BannerCacheKey,
+	cacheKey: RetainedBanner.CacheKey,
 	adSize: AdSize,
 	onEvent: (BannerAdEvent) -> Unit,
 ) {
