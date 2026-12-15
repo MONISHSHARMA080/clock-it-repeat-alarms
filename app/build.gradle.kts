@@ -75,6 +75,9 @@ fun Project.configureAndroid() {
                 com.android.build.api.variant.BuildConfigField("boolean", if (isRelease) skipPostHog.toString() else "true", "")
             )
             putStringField("POSTHOG_API_KEY", if (isRelease) resolvedPostHogKey else "")
+            if (isRelease) {
+                variant.packaging.resources.excludes.add("DebugProbesKt.bin")
+            }
         }
     }
 
@@ -149,9 +152,31 @@ fun Project.configureAndroid() {
             buildConfig = true
             resValues = true
         }
+        androidResources {
+            localeFilters += listOf("en")
+        }
+        val enableAbiSplits = project.findProperty("enableAbiSplits")?.toString() == "true"
+        if (enableAbiSplits) {
+            splits {
+                abi {
+                    isEnable = true
+                    reset()
+                    include("arm64-v8a", "armeabi-v7a")
+                    isUniversalApk = false
+                }
+            }
+        }
         packaging {
             resources {
-                excludes += "/META-INF/{AL2.0,LGPL2.1}"
+                excludes += setOf(
+                    "/META-INF/{AL2.0,LGPL2.1}",
+                    "/META-INF/LICENSE*",
+                    "/META-INF/NOTICE*",
+                    "/META-INF/DEPENDENCIES",
+                    "/META-INF/*.version",
+                    "kotlin-tooling-metadata.json",
+                    "**/*.proto",
+                )
             }
         }
         testOptions {
