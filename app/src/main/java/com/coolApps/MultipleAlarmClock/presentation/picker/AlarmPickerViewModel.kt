@@ -625,7 +625,7 @@ class AlarmPickerViewModel(
 			.truncatedTo(ChronoUnit.MINUTES)
 			.toInstant()
 			.toEpochMilli()
-		return minOf(newStartMs + priorDurationMs, endOfDayMs)
+		return (newStartMs + priorDurationMs).coerceAtMost(endOfDayMs)
 	}
 
 	private companion object {
