@@ -85,7 +85,7 @@ import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
 import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
-import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
+import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
 import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -216,10 +216,10 @@ fun ListAlarmSoundScreen(
 							imageVector = Icons.Rounded.Shuffle
 						)
 						if (state.shouldShowBannerAd) {
-							ExpressiveBannerAdCard(
+							AdMobBanner(
 								placement = BannerPlacement.SOUND_LIST,
+								contentPadding = PaddingValues(top = 12.dp),
 								onBannerEvent = onBannerEvent,
-								outerPadding = PaddingValues(top = 12.dp),
 							)
 						}
 						Spacer(Modifier.height(20.dp))

@@ -41,7 +41,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AlarmAdd
 import androidx.compose.material.icons.outlined.Alarm
@@ -85,7 +84,7 @@ import androidx.navigation3.runtime.result.ResultEffect
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
-import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
+import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
 import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -236,12 +235,12 @@ fun AlarmContainer(
 								)
 							}
 							is AlarmListItem.Ad -> {
-								ExpressiveBannerAdCard(
+								AdMobBanner(
 									placement = BannerPlacement.HOME_LIST,
+									modifier = itemModifier.padding(horizontal = 10.dp),
+									slotKey = item.key.toString(),
+									contentPadding = PaddingValues(vertical = 3.dp),
 									onBannerEvent = alarmContainerViewModel::onBannerAdEvent,
-									modifier = itemModifier,
-									shape = RoundedCornerShape(28.dp),
-									outerPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
 								)
 							}
 						}
