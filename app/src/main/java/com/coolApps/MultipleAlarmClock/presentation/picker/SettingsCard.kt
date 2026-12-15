@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
 import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
-import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
+import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
@@ -191,7 +191,11 @@ private fun SettingsCardRows(
 		Column(modifier = Modifier.fillMaxWidth()) {
 			SegmentedSettingRow(shape = SegmentedBottomShape) { AutoStopRow(uiState = uiState, onEvent = onEvent) }
 			if (shouldShowBannerAd) {
-				ExpressiveBannerAdCard(placement = BannerPlacement.ALARM_PICKER, onBannerEvent = onBannerEvent, shape = RoundedCornerShape(24.dp), containerColor = colorScheme.surfaceContainer, outerPadding = PaddingValues(top = 8.dp))
+				AdMobBanner(
+					placement = BannerPlacement.ALARM_PICKER,
+					contentPadding = PaddingValues(top = 8.dp),
+					onBannerEvent = onBannerEvent,
+				)
 			}
 		}
 	}
