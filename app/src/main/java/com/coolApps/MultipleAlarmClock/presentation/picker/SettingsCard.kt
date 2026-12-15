@@ -237,23 +237,18 @@ private fun FrequencyRow(
 	onEvent: (AlarmPickerEvent) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	Column(modifier = modifier.fillMaxWidth()) {
-		MinuteStepperRow(
-			icon = Icons.Rounded.Timer,
-			title = stringResource(R.string.alarm_picker_repeat_every),
-			value = uiState.alarmData.frequencyInMin,
-			onValueChange = { newValue ->
-				if (newValue in 0..<MAX_FREQUENCY_MINUTES) {
-					onEvent(AlarmPickerEvent.FrequencyChanged(newValue))
-				}
-			},
-			hasError = uiState.validationResult is AlarmDataValidationResult.Frequency,
-		)
-		IntervalPresetChips(
-			selectedMinutes = uiState.alarmData.frequencyInMin,
-			onSelectMinutes = { preset -> onEvent(AlarmPickerEvent.FrequencyChanged(preset)) },
-		)
-	}
+	MinuteStepperRow(
+		icon = Icons.Rounded.Timer,
+		title = stringResource(R.string.alarm_picker_repeat_every),
+		value = uiState.alarmData.frequencyInMin,
+		onValueChange = { newValue ->
+			if (newValue in 0..<MAX_FREQUENCY_MINUTES) {
+				onEvent(AlarmPickerEvent.FrequencyChanged(newValue))
+			}
+		},
+		modifier = modifier,
+		hasError = uiState.validationResult is AlarmDataValidationResult.Frequency,
+	)
 }
 
 @Composable
