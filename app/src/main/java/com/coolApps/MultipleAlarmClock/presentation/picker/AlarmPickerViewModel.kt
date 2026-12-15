@@ -263,7 +263,18 @@ class AlarmPickerViewModel(
 	fun updateStartTime(hour: Int, minute: Int) {
 		val zone = ZoneId.systemDefault()
 		updateAlarmData { alarm ->
-			alarm.copy(startTime = alarm.startTime.withLocalTime(hour, minute, zone))
+			val newStart = alarm.startTime.withLocalTime(hour, minute, zone)
+			val adjustedEnd = if (newStart >= alarm.endTime) {
+				shiftEndTimeAfterStart(
+					previousStartMs = alarm.startTime,
+					previousEndMs = alarm.endTime,
+					newStartMs = newStart,
+					zone = zone,
+				)
+			} else {
+				alarm.endTime
+			}
+			alarm.copy(startTime = newStart, endTime = adjustedEnd)
 		}
 		captureUiStateAndSendAnalytics(_uiState.value)
 	}
@@ -336,6 +347,12 @@ class AlarmPickerViewModel(
 		_uiState.update { it.copy(showPermissionDialog = false) }
 		captureUiStateAndSendAnalytics(_uiState.value)
 		checkPermissions()
+	}
+
+	fun onAllCriticalPermissionsGranted() {
+		_uiState.update { it.copy(showPermissionDialog = false) }
+		checkPermissions()
+		onSetAlarmClicked()
 	}
 
 	fun onDeleteClicked() {
@@ -594,4 +611,26 @@ class AlarmPickerViewModel(
 			.truncatedTo(ChronoUnit.MINUTES)
 			.toInstant()
 			.toEpochMilli()
+
+	private fun shiftEndTimeAfterStart(
+		previousStartMs: Long,
+		previousEndMs: Long,
+		newStartMs: Long,
+		zone: ZoneId,
+	): Long {
+		val priorDurationMs = (previousEndMs - previousStartMs).takeIf { it > 0L } ?: DEFAULT_AUTO_SHIFT_MS
+		val endOfDayMs = Instant.ofEpochMilli(newStartMs)
+			.atZone(zone)
+			.with(LocalTime.of(END_OF_DAY_HOUR, END_OF_DAY_MINUTE))
+			.truncatedTo(ChronoUnit.MINUTES)
+			.toInstant()
+			.toEpochMilli()
+		return minOf(newStartMs + priorDurationMs, endOfDayMs)
+	}
+
+	private companion object {
+		const val DEFAULT_AUTO_SHIFT_MS = 45L * 60_000L
+		const val END_OF_DAY_HOUR = 23
+		const val END_OF_DAY_MINUTE = 59
+	}
 }

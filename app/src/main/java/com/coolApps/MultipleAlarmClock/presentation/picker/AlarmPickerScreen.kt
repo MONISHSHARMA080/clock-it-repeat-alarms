@@ -101,6 +101,7 @@ fun AlarmPickerScreen(
 		onTrackEvent = viewModel::captureEvent,
 		onDateSelect = viewModel::updateDate,
 		onDismissCalendar = { isCalendarVisible = false },
+		onAllCriticalPermissionsGranted = viewModel::onAllCriticalPermissionsGranted,
 	)
 
 	val onEvent = rememberAlarmPickerEventHandler(viewModel, navigation, displayConfig.isEditMode) { isCalendarVisible = true }
@@ -224,11 +225,12 @@ private fun AlarmPickerDialogs(
 	onTrackEvent: (String, Map<String, Any>) -> Unit,
 	onDateSelect: (LocalDate) -> Unit,
 	onDismissCalendar: () -> Unit,
+	onAllCriticalPermissionsGranted: () -> Unit = onDismissPermissionDialog,
 ) {
 	if (uiState.showPermissionDialog) {
 		AlarmPermissionDialog(
 			missingSteps = uiState.missingSteps,
-			onAllCriticalGranted = onDismissPermissionDialog,
+			onAllCriticalGranted = onAllCriticalPermissionsGranted,
 			onDismiss = onDismissPermissionDialog,
 			onTrackEvent = onTrackEvent,
 		)

@@ -12,6 +12,12 @@
     <string name="date_label_today">Today</string>
     <string name="date_label_yesterday">Yesterday</string>
     <string name="date_label_tomorrow">Tomorrow</string>
+    <string name="alarm_card_every_min">Every %1$d min</string>
+    <string name="alarm_card_repeat_daily">Every day</string>
+    <string name="alarm_card_repeat_weekdays">Weekdays</string>
+    <string name="alarm_card_repeat_weekends">Weekends</string>
+    <string name="alarm_picker_interval_chip_min">%1$dm</string>
+    <string name="alarm_picker_interval_chip_hour">%1$dh</string>
 
 
     <!-- Alarm Validation Errors -->

@@ -39,13 +39,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
-import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,7 +57,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewFontScale
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
@@ -288,20 +285,17 @@ fun AlarmCardContent(
 		Column(
 			modifier = modifier
 				.skipToLookaheadSize()
-				.padding(horizontal = 22.dp, vertical = 20.dp)
+				.padding(horizontal = 20.dp, vertical = 14.dp)
 				.fillMaxWidth(),
 		) {
-			Text(
-				text = formatRelativeDate(
-					alarmStartMs = alarmData.startTime,
-					todayStartMs = todayStartMs,
-				),
-				style = typography.labelMedium,
-				color = secondaryContentColor,
-				fontWeight = FontWeight.Medium,
+			AlarmCardTopMetaRow(
+				alarmData = alarmData,
+				todayStartMs = todayStartMs,
+				contentColor = contentColor,
+				secondaryContentColor = secondaryContentColor,
 			)
 
-			Spacer(modifier = Modifier.height(10.dp))
+			Spacer(modifier = Modifier.height(6.dp))
 
 			Row(
 				modifier = Modifier.fillMaxWidth(),
@@ -319,6 +313,14 @@ fun AlarmCardContent(
 				)
 				AlarmActiveSwitch(isActive = isActive, onToggle = onToggle)
 			}
+
+			Spacer(modifier = Modifier.height(8.dp))
+
+			AlarmCardCadenceRow(
+				alarmData = alarmData,
+				contentColor = contentColor,
+				secondaryContentColor = secondaryContentColor,
+			)
 		}
 	}
 }
