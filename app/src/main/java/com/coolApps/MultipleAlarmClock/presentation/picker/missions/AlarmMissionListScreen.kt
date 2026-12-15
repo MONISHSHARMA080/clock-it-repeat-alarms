@@ -86,7 +86,7 @@ import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
 import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
-import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
+import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.domain.mission.forMission
@@ -242,7 +242,7 @@ private fun MissionGridContent(
 			}
 			if (shouldShowBannerAd) {
 				item(key = "mission_list_banner", span = { GridItemSpan(maxLineSpan) }) {
-					ExpressiveBannerAdCard(
+					AdMobBanner(
 						placement = BannerPlacement.MISSION_LIST,
 						onBannerEvent = onBannerEvent,
 					)

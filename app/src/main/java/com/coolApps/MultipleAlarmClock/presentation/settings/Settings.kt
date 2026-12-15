@@ -81,7 +81,7 @@ import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallTriggerType
-import com.coolApps.MultipleAlarmClock.presentation.ads.ExpressiveBannerAdCard
+import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
 import com.coolApps.MultipleAlarmClock.domain.model.isAlarmDeliveryBlocked
 import com.coolApps.MultipleAlarmClock.domain.model.readNotificationOsSnapshot
 import com.coolApps.MultipleAlarmClock.util.openPlayStore
@@ -259,10 +259,10 @@ fun SettingsScreen(
 							)
 						}
 						if (shouldShowBannerAds) {
-							ExpressiveBannerAdCard(
+							AdMobBanner(
 								placement = BannerPlacement.SETTINGS,
+								contentPadding = PaddingValues(top = 24.dp),
 								onBannerEvent = settingsViewModel::onBannerAdEvent,
-								outerPadding = PaddingValues(top = 24.dp),
 							)
 						}
 					}
