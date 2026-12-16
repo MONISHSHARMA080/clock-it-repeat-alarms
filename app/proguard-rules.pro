@@ -26,7 +26,3 @@
     <fields>;
     <methods>;
 }
--keep class com.google.mediapipe.** {
-    <fields>;
-    <methods>;
-}
