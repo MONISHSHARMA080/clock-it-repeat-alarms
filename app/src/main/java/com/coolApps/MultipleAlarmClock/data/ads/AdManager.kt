@@ -126,12 +126,13 @@ class AdManager(
 		onFinished: () -> Unit = {},
 	) {
 		scope.launch(mainDispatcher) {
-			if (!isPlacementEnabled(placement) || entitlementManager.isPremium.value) {
+			if (!isPlacementEnabled(placement)) {
 				cachedInterstitials.remove(placement)
 				onFinished()
 				return@launch
 			}
-			if (activity == null || activity.isFinishing || activity.isDestroyed) {
+			val activeActivity = activity?.takeUnless { current -> current.isFinishing || current.isDestroyed }
+			if (activeActivity == null) {
 				onFinished()
 				return@launch
 			}
@@ -143,14 +144,8 @@ class AdManager(
 				return@launch
 			}
 
-			val onComplete: () -> Unit = {
-				scope.launch(mainDispatcher) {
-					onFinished()
-					if (placement == InterstitialPlacement.SET_ALARM) preloadInterstitial(placement)
-				}
-			}
-			ad.setTrackingAdEventCallback(createInterstitialCallback(placement = placement, onComplete = onComplete))
-			ad.show(activity)
+			ad.setTrackingAdEventCallback(createInterstitialCallback(placement = placement, onFinished = onFinished))
+			ad.show(activeActivity)
 		}
 	}
 
@@ -178,41 +173,52 @@ class AdManager(
 
 	private fun createInterstitialCallback(
 		placement: InterstitialPlacement,
-		onComplete: () -> Unit,
-	): InterstitialAdEventCallback = object : InterstitialAdEventCallback {
-		override fun onAdImpression() {
-			analytics.captureEvent(
-				"ad_interstitial_impression",
-				mapOf(KEY_PLACEMENT to placement.placementName, KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL),
-			)
+		onFinished: () -> Unit,
+	): InterstitialAdEventCallback {
+		fun complete() {
+			scope.launch(mainDispatcher) {
+				onFinished()
+				if (placement == InterstitialPlacement.SET_ALARM) preloadInterstitial(placement)
+			}
 		}
+		return object : InterstitialAdEventCallback {
+			override fun onAdImpression() {
+				analytics.captureEvent(
+					"ad_interstitial_impression",
+					mapOf(KEY_PLACEMENT to placement.placementName, KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL),
+				)
+			}
 
-		override fun onAdDismissedFullScreenContent() = onComplete()
+			override fun onAdDismissedFullScreenContent() = complete()
 
-		override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
-			logD("Interstitial ad failed to show (${placement.placementName}): ${fullScreenContentError.message}")
-			analytics.captureEvent(
-				"ad_interstitial_show_failed",
-				mapOf(
-					KEY_PLACEMENT to placement.placementName,
-					KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL,
-					KEY_ERROR_CODE to fullScreenContentError.code.name,
-					KEY_ERROR_MESSAGE to fullScreenContentError.message,
-				),
-			)
-			onComplete()
+			override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
+				logD("Interstitial ad failed to show (${placement.placementName}): ${fullScreenContentError.message}")
+				analytics.captureEvent(
+					"ad_interstitial_show_failed",
+					mapOf(
+						KEY_PLACEMENT to placement.placementName,
+						KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL,
+						KEY_ERROR_CODE to fullScreenContentError.code.name,
+						KEY_ERROR_MESSAGE to fullScreenContentError.message,
+					),
+				)
+				complete()
+			}
 		}
 	}
 
-	private fun isPlacementEnabled(placement: InterstitialPlacement): Boolean = when (placement) {
-		InterstitialPlacement.SET_ALARM -> shouldShowInterstitialAds.value
-		InterstitialPlacement.SOUND_SELECT,
-		InterstitialPlacement.MISSION_SELECT,
-		-> shouldShowSelectionInterstitialAds.value
+	private fun isPlacementEnabled(placement: InterstitialPlacement): Boolean {
+		if (entitlementManager.isPremium.value) return false
+		return when (placement) {
+			InterstitialPlacement.SET_ALARM -> shouldShowInterstitialAds.value
+			InterstitialPlacement.SOUND_SELECT,
+			InterstitialPlacement.MISSION_SELECT,
+			-> shouldShowSelectionInterstitialAds.value
+		}
 	}
 
 	private fun cacheLoadedInterstitial(placement: InterstitialPlacement, ad: InterstitialAd) {
-		if (isPlacementEnabled(placement) && !entitlementManager.isPremium.value) {
+		if (isPlacementEnabled(placement)) {
 			cachedInterstitials[placement] = CachedInterstitial(ad, SystemClock.elapsedRealtime())
 		}
 	}
@@ -235,7 +241,7 @@ class AdManager(
 	}
 
 	private fun canPreloadInterstitial(placement: InterstitialPlacement): Boolean {
-		if (!isPlacementEnabled(placement) || entitlementManager.isPremium.value || !Purchases.isConfigured) return false
+		if (!isPlacementEnabled(placement) || !Purchases.isConfigured) return false
 		return placement !in loadingPlacements && !hasFreshInterstitial(placement)
 	}
 
