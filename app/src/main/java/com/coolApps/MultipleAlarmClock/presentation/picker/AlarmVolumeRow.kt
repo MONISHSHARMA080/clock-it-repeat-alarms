@@ -33,6 +33,7 @@ import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,14 +46,17 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
 import kotlin.math.roundToInt
 
 private const val INACTIVE_VOLUME_ALPHA = 0.5f
+private const val MIN_WAVY_PROGRESS = 0.05f
 private const val PERCENT_MAX = 100
 private val VolumeLabelMinWidth = 24.dp
+private val WavyTrackThumbGap = 10.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -100,18 +104,40 @@ fun AlarmVolumeRow(
 					)
 				},
 				track = { state ->
-					LinearWavyProgressIndicator(
-						progress = { state.coercedValueAsFraction },
-						modifier = Modifier.fillMaxWidth(),
-						color = sliderColors.activeTrackColor,
-						trackColor = sliderColors.inactiveTrackColor,
-						stopSize = 0.dp,
+					AlarmVolumeTrack(
+						sliderState = state,
+						colors = sliderColors,
 					)
 				},
 				modifier = Modifier.fillMaxWidth(),
 			)
 		}
 	}
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AlarmVolumeTrack(
+	sliderState: SliderState,
+	colors: SliderColors,
+	modifier: Modifier = Modifier,
+) {
+	LinearWavyProgressIndicator(
+		progress = { sliderState.coercedValueAsFraction },
+		modifier = modifier
+			.fillMaxWidth()
+			.clearAndSetSemantics {},
+		color = colors.activeTrackColor,
+		trackColor = colors.inactiveTrackColor,
+		gapSize = WavyTrackThumbGap,
+		stopSize = 0.dp,
+		amplitude = { progress -> if (progress <= MIN_WAVY_PROGRESS) 0f else 1f },
+		waveSpeed = if (sliderState.isDragging) {
+			WavyProgressIndicatorDefaults.LinearDeterminateWavelength
+		} else {
+			0.dp
+		},
+	)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
