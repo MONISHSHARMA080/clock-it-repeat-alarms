@@ -23,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Label
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
@@ -99,7 +100,13 @@ fun AlarmVolumeRow(
 					)
 				},
 				track = { state ->
-					SliderDefaults.Track(sliderState = state, colors = sliderColors, drawStopIndicator = null)
+					LinearWavyProgressIndicator(
+						progress = { state.coercedValueAsFraction },
+						modifier = Modifier.fillMaxWidth(),
+						color = sliderColors.activeTrackColor,
+						trackColor = sliderColors.inactiveTrackColor,
+						stopSize = 0.dp,
+					)
 				},
 				modifier = Modifier.fillMaxWidth(),
 			)
