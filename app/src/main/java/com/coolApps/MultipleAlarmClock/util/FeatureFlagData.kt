@@ -16,6 +16,7 @@ data class FeatureFlagsData(
 	val missionPaywallTier: MissionPaywallTier = MissionPaywallTier.ALL_FREE,
 	val isBannerAdsEnabled: Boolean = false,
 	val isInterstitialAdsEnabled: Boolean = false,
+	val isSelectionInterstitialAdsEnabled: Boolean = false,
 )
 
 fun FeatureFlagsData.isMissionPremium(mission: MissionType): Boolean =

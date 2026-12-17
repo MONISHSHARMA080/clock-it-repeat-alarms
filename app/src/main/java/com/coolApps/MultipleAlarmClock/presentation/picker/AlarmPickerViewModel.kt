@@ -11,6 +11,7 @@ import com.coolApps.MultipleAlarmClock.ErrorHandling.ErrorHandler
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
 import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
 import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
+import com.coolApps.MultipleAlarmClock.data.ads.InterstitialPlacement
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
 import com.coolApps.MultipleAlarmClock.data.local.AlarmDataValidationResult
@@ -124,6 +125,7 @@ class AlarmPickerViewModel(
 		initialValue = computeLockedMissions(isPremium.value, analytics.featureFlagsData.value),
 	)
 	val shouldShowInterstitialAds: StateFlow<Boolean> = adManager.shouldShowInterstitialAds
+	val shouldShowSelectionInterstitialAds: StateFlow<Boolean> = adManager.shouldShowSelectionInterstitialAds
 	val shouldShowBannerAds: StateFlow<Boolean> = adManager.shouldShowBannerAds
 
 	init {
@@ -182,12 +184,16 @@ class AlarmPickerViewModel(
 		}
 	}
 
-	fun preloadSetAlarmAd() {
-		adManager.preloadSetAlarmInterstitial()
+	fun preloadInterstitialAd(placement: InterstitialPlacement) {
+		adManager.preloadInterstitial(placement)
 	}
 
-	fun showSetAlarmAd(activity: Activity?, onFinished: () -> Unit) {
-		adManager.showSetAlarmInterstitial(activity, onFinished)
+	fun showInterstitialAd(
+		placement: InterstitialPlacement,
+		activity: Activity?,
+		onFinished: () -> Unit = {},
+	) {
+		adManager.showInterstitial(placement, activity, onFinished)
 	}
 
 	fun consumeAlarmOperationCompleted() {

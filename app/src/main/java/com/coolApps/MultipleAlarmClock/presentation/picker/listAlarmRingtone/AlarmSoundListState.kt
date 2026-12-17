@@ -10,6 +10,5 @@ data class AlarmSoundListState(
 	val selectedSound: AlarmSound? = null,
 	val previewingUri: Uri? = null,
 	val isPreviewingRandom: Boolean = false,
-	val isSelectionCompleted: Boolean = false,
 	val shouldShowBannerAd: Boolean = false,
 )

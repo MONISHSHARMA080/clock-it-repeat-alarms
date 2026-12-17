@@ -48,6 +48,8 @@ fun Project.configureAndroid() {
     val admobBannerMissionListId = envOrProp("ADMOB_BANNER_MISSION_LIST_AD_UNIT_ID", admobBannerHomeId)
     val admobBannerSettingsId = envOrProp("ADMOB_BANNER_SETTINGS_AD_UNIT_ID", admobBannerHomeId)
     val admobInterstitialSetAlarmId = envOrProp("ADMOB_INTERSTITIAL_SET_ALARM_AD_UNIT_ID", testAdmobInterstitialId)
+    val admobInterstitialSoundSelectId = envOrProp("ADMOB_INTERSTITIAL_SOUND_SELECT_AD_UNIT_ID", admobInterstitialSetAlarmId)
+    val admobInterstitialMissionSelectId = envOrProp("ADMOB_INTERSTITIAL_MISSION_SELECT_AD_UNIT_ID", admobInterstitialSetAlarmId)
 
     androidComponents {
         onVariants { variant ->
@@ -69,6 +71,8 @@ fun Project.configureAndroid() {
             putStringField("ADMOB_BANNER_MISSION_LIST_AD_UNIT_ID", if (isRelease) admobBannerMissionListId else testAdmobBannerId)
             putStringField("ADMOB_BANNER_SETTINGS_AD_UNIT_ID", if (isRelease) admobBannerSettingsId else testAdmobBannerId)
             putStringField("ADMOB_INTERSTITIAL_SET_ALARM_AD_UNIT_ID", if (isRelease) admobInterstitialSetAlarmId else testAdmobInterstitialId)
+            putStringField("ADMOB_INTERSTITIAL_SOUND_SELECT_AD_UNIT_ID", if (isRelease) admobInterstitialSoundSelectId else testAdmobInterstitialId)
+            putStringField("ADMOB_INTERSTITIAL_MISSION_SELECT_AD_UNIT_ID", if (isRelease) admobInterstitialMissionSelectId else testAdmobInterstitialId)
             putStringField("REVENUECAT_API_KEY", revenueCatApiKey)
             variant.buildConfigFields?.put(
                 "SKIP_POSTHOG",

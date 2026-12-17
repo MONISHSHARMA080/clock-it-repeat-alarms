@@ -18,4 +18,5 @@ object FeatureFlagKeys {
 	const val MISSION_PAYWALL_TIER = "mission_paywall_tier"
 	const val BANNER_ADS_ENABLED = "banner_ads_enabled"
 	const val INTERSTITIAL_ADS_ENABLED = "interstitial_ads_enabled"
+	const val SELECTION_INTERSTITIAL_ADS_EXPERIMENT = "selection_interstitial_ads_experiment"
 }

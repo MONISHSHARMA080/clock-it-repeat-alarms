@@ -59,11 +59,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +91,6 @@ import com.coolApps.MultipleAlarmClock.data.model.AlarmSound
 fun ListAlarmSoundScreen(
 	state: AlarmSoundListState,
 	onPreviewSound: (AlarmSound?) -> Unit,
-	onConsumeSelectionComplete: () -> Unit,
 	onBack: () -> Unit,
 	onProceed: (AlarmSound?) -> Unit,
 	modifier: Modifier = Modifier,
@@ -101,15 +98,6 @@ fun ListAlarmSoundScreen(
 	showTopBar: Boolean = true,
 ) {
 	val view = LocalView.current
-	val latestOnConsumeSelectionComplete by rememberUpdatedState(onConsumeSelectionComplete)
-	val latestOnBack by rememberUpdatedState(onBack)
-
-	LaunchedEffect(state.isSelectionCompleted) {
-		if (state.isSelectionCompleted) {
-			latestOnConsumeSelectionComplete()
-			latestOnBack()
-		}
-	}
 
 	val selectedUri = state.selectedSound?.soundUri
 	var soundToSelect by remember(selectedUri) { mutableStateOf(state.selectedSound) }
