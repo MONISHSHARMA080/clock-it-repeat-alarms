@@ -319,7 +319,10 @@ private fun buildInitialKeys(
 			variant = when (onboardingFlow) {
 				OnboardingFlow.ONBOARDING_FLOW_VARIANT_V3 -> OnboardingStartVariant.RepeatingAlarmProblem
 				OnboardingFlow.ONBOARDING_FLOW_VARIANT_V4 -> OnboardingStartVariant.Direct
-				else -> OnboardingStartVariant.ClassicProblem
+				OnboardingFlow.ONBOARDING_FLOW_UNSPECIFIED,
+				OnboardingFlow.ONBOARDING_FLOW_VARIANT_LONG,
+				OnboardingFlow.UNRECOGNIZED,
+				-> OnboardingStartVariant.ClassicProblem
 			},
 		),
 	)
