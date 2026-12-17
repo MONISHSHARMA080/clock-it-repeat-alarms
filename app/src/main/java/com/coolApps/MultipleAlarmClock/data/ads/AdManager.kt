@@ -107,8 +107,12 @@ class AdManager(
 			try {
 				val request = AdRequest.Builder(placement.adUnitId).build()
 				when (val result = Purchases.sharedInstance.adTracker.loadAndTrackInterstitialAd(request, placement.placementName)) {
-					is AdLoadResult.Success -> cacheLoadedInterstitial(placement, result.ad)
-					is AdLoadResult.Failure -> trackInterstitialLoadFailure(placement, result.error.code.name, result.error.message)
+					is AdLoadResult.Success -> cacheLoadedInterstitial(placement = placement, ad = result.ad)
+					is AdLoadResult.Failure -> trackInterstitialLoadFailure(
+						placement = placement,
+						errorCode = result.error.code.name,
+						errorMessage = result.error.message,
+					)
 				}
 			} finally {
 				loadingPlacements.remove(placement)
@@ -139,41 +143,13 @@ class AdManager(
 				return@launch
 			}
 
-			fun complete() {
+			val onComplete: () -> Unit = {
 				scope.launch(mainDispatcher) {
 					onFinished()
-					if (placement == InterstitialPlacement.SET_ALARM) {
-						preloadInterstitial(placement)
-					}
+					if (placement == InterstitialPlacement.SET_ALARM) preloadInterstitial(placement)
 				}
 			}
-
-			ad.setTrackingAdEventCallback(
-				object : InterstitialAdEventCallback {
-					override fun onAdImpression() {
-						analytics.captureEvent(
-							"ad_interstitial_impression",
-							mapOf(KEY_PLACEMENT to placement.placementName, KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL),
-						)
-					}
-
-					override fun onAdDismissedFullScreenContent() = complete()
-
-					override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
-						logD("Interstitial ad failed to show (${placement.placementName}): ${fullScreenContentError.message}")
-						analytics.captureEvent(
-							"ad_interstitial_show_failed",
-							mapOf(
-								KEY_PLACEMENT to placement.placementName,
-								KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL,
-								KEY_ERROR_CODE to fullScreenContentError.code.name,
-								KEY_ERROR_MESSAGE to fullScreenContentError.message,
-							),
-						)
-						complete()
-					}
-				},
-			)
+			ad.setTrackingAdEventCallback(createInterstitialCallback(placement = placement, onComplete = onComplete))
 			ad.show(activity)
 		}
 	}
@@ -197,6 +173,34 @@ class AdManager(
 					KEY_ERROR_MESSAGE to event.error.message,
 				),
 			)
+		}
+	}
+
+	private fun createInterstitialCallback(
+		placement: InterstitialPlacement,
+		onComplete: () -> Unit,
+	): InterstitialAdEventCallback = object : InterstitialAdEventCallback {
+		override fun onAdImpression() {
+			analytics.captureEvent(
+				"ad_interstitial_impression",
+				mapOf(KEY_PLACEMENT to placement.placementName, KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL),
+			)
+		}
+
+		override fun onAdDismissedFullScreenContent() = onComplete()
+
+		override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
+			logD("Interstitial ad failed to show (${placement.placementName}): ${fullScreenContentError.message}")
+			analytics.captureEvent(
+				"ad_interstitial_show_failed",
+				mapOf(
+					KEY_PLACEMENT to placement.placementName,
+					KEY_AD_FORMAT to AD_FORMAT_INTERSTITIAL,
+					KEY_ERROR_CODE to fullScreenContentError.code.name,
+					KEY_ERROR_MESSAGE to fullScreenContentError.message,
+				),
+			)
+			onComplete()
 		}
 	}
 

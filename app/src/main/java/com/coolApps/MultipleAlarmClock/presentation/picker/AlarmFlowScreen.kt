@@ -70,10 +70,10 @@ fun AlarmFlowScreen(
 	val shouldShowSelectionInterstitials by viewModel.shouldShowSelectionInterstitialAds.collectAsStateWithLifecycle()
 	val shouldShowBannerAds by viewModel.shouldShowBannerAds.collectAsStateWithLifecycle()
 	val shouldShowFlowBanners = config.shouldShowAds && shouldShowBannerAds
-	val shouldPreloadSelectionAds = config.shouldShowAds && shouldShowSelectionInterstitials
-	LaunchedEffect(key1 = shouldShowInterstitialAds, key2 = config.shouldShowAds) {
-		if (config.shouldShowAds && shouldShowInterstitialAds) viewModel.preloadInterstitialAd(InterstitialPlacement.SET_ALARM)
-	}
+	PreloadInterstitialEffect(
+		shouldPreload = config.shouldShowAds && shouldShowInterstitialAds,
+		onPreload = { viewModel.preloadInterstitialAd(InterstitialPlacement.SET_ALARM) },
+	)
 	AlarmFlowPaywallEffect(uiState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
 
 	val flowBackStack = rememberNavBackStack(AlarmFlowRoute.AlarmPicker)
@@ -81,14 +81,11 @@ fun AlarmFlowScreen(
 	AlarmFlowSideEffects(flowBackStack.lastOrNull() as? AlarmFlowRoute, config.shouldShowTopBar, viewModel::screen, popFlow, onBackOverrideChange)
 
 	val isEditMode = mode is AlarmEditorMode.Edit
-	val displayConfig = remember(isEditMode, mode, config) {
-		AlarmPickerDisplayConfig(isEditMode, (mode as? AlarmEditorMode.Edit)?.alarm?.id, config.shouldShowTopBar, config.cancelLabel)
-	}
+	val displayConfig = remember(isEditMode, mode, config) { AlarmPickerDisplayConfig(isEditMode, (mode as? AlarmEditorMode.Edit)?.alarm?.id, config.shouldShowTopBar, config.cancelLabel) }
 	val navigation = rememberAlarmPickerFlowNavigation(isEditMode, viewModel, flowBackStack, onCloseFlow, onAlarmSaveOverride)
 
 	NavDisplay(
-		backStack = flowBackStack,
-		modifier = modifier,
+		backStack = flowBackStack, modifier = modifier,
 		onBack = { if (flowBackStack.lastOrNull() == AlarmFlowRoute.AlarmPicker) onCloseFlow() else popFlow() },
 		entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
 		transitionSpec = { flowForwardTransition(config.shouldUseOnboardingTransitions) },
@@ -104,8 +101,8 @@ fun AlarmFlowScreen(
 				val previewing by viewModel.previewingSound.collectAsStateWithLifecycle()
 				val isPreviewingRandom by viewModel.previewingRandom.collectAsStateWithLifecycle()
 				SelectionCompletionEffect(
-					isSelectionCompleted = uiState.soundSelectionCompletedGoBack, shouldPreloadAd = shouldPreloadSelectionAds, onBack = popFlow, onConsumeComplete = viewModel::consumeSoundSelectionCompleted,
-					onPreloadAd = { viewModel.preloadInterstitialAd(InterstitialPlacement.SOUND_SELECT) }, onShowAd = { if (config.shouldShowAds) viewModel.showInterstitialAd(InterstitialPlacement.SOUND_SELECT, activity) }, onDisposeEffect = viewModel::stopPreview,
+					isSelectionCompleted = uiState.soundSelectionCompletedGoBack, shouldPreloadAd = config.shouldShowAds && shouldShowSelectionInterstitials, onBack = popFlow, onConsumeComplete = viewModel::consumeSoundSelectionCompleted,
+					onPreloadAd = { viewModel.preloadInterstitialAd(InterstitialPlacement.SOUND_SELECT) }, onShowAd = { viewModel.showInterstitialAd(InterstitialPlacement.SOUND_SELECT, activity) }, shouldShowAd = config.shouldShowAds, onDisposeEffect = viewModel::stopPreview,
 				)
 				ListAlarmSoundScreen(
 					state = AlarmSoundListState(sounds = sounds, selectedSound = selected, previewingUri = previewing?.soundUri, isPreviewingRandom = isPreviewingRandom, shouldShowBannerAd = shouldShowFlowBanners),
@@ -115,8 +112,8 @@ fun AlarmFlowScreen(
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
 				val lockedMissions by viewModel.lockedMissions.collectAsStateWithLifecycle()
 				SelectionCompletionEffect(
-					isSelectionCompleted = uiState.isMissionSelectionCompleted, shouldPreloadAd = shouldPreloadSelectionAds, onBack = popFlow, onConsumeComplete = viewModel::consumeMissionSelectionCompleted,
-					onPreloadAd = { viewModel.preloadInterstitialAd(InterstitialPlacement.MISSION_SELECT) }, onShowAd = { if (config.shouldShowAds) viewModel.showInterstitialAd(InterstitialPlacement.MISSION_SELECT, activity) }, onDisposeEffect = viewModel::clearPendingMission,
+					isSelectionCompleted = uiState.isMissionSelectionCompleted, shouldPreloadAd = config.shouldShowAds && shouldShowSelectionInterstitials, onBack = popFlow, onConsumeComplete = viewModel::consumeMissionSelectionCompleted,
+					onPreloadAd = { viewModel.preloadInterstitialAd(InterstitialPlacement.MISSION_SELECT) }, onShowAd = { viewModel.showInterstitialAd(InterstitialPlacement.MISSION_SELECT, activity) }, shouldShowAd = config.shouldShowAds, onDisposeEffect = viewModel::clearPendingMission,
 				)
 				AlarmMissionListScreen(
 					onBack = popFlow, onTrackEvent = viewModel::captureEvent,
@@ -126,6 +123,17 @@ fun AlarmFlowScreen(
 			}
 		},
 	)
+}
+
+@Composable
+private fun PreloadInterstitialEffect(
+	shouldPreload: Boolean,
+	onPreload: () -> Unit,
+) {
+	val latestOnPreload by rememberUpdatedState(onPreload)
+	LaunchedEffect(key1 = shouldPreload) {
+		if (shouldPreload) latestOnPreload()
+	}
 }
 
 @Composable
@@ -172,6 +180,7 @@ private fun SelectionCompletionEffect(
 	onConsumeComplete: () -> Unit,
 	onPreloadAd: () -> Unit,
 	onShowAd: () -> Unit,
+	shouldShowAd: Boolean = true,
 	onDisposeEffect: () -> Unit = {},
 ) {
 	val latestOnBack by rememberUpdatedState(onBack)
@@ -187,7 +196,7 @@ private fun SelectionCompletionEffect(
 			latestOnDispose()
 			latestOnConsume()
 			latestOnBack()
-			latestOnShowAd()
+			if (shouldShowAd) latestOnShowAd()
 		}
 	}
 	DisposableEffect(Unit) { onDispose { latestOnDispose() } }
