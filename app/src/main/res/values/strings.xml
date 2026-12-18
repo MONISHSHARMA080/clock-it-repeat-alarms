@@ -173,15 +173,10 @@
     <string name="onboarding_struggles_title">What are your main challenges?</string>
     <string name="onboarding_struggles_subtitle">Choose all that apply.</string>
     <string name="onboarding_struggle_waking_up">Waking up on time</string>
-    <string name="onboarding_struggle_waking_up_desc">Struggling to get out of bed when the alarm rings</string>
     <string name="onboarding_struggle_being_on_time">Being on time</string>
-    <string name="onboarding_struggle_being_on_time_desc">Running late for morning routines, work, or class</string>
     <string name="onboarding_struggle_heavy_sleeper">Heavy sleeper</string>
-    <string name="onboarding_struggle_heavy_sleeper_desc">Sleeping straight through normal alarm sounds</string>
     <string name="onboarding_struggle_ignoring_alarms">Ignoring alarms</string>
-    <string name="onboarding_struggle_ignoring_alarms_desc">Snoozing or dismissing alarms half-asleep</string>
     <string name="onboarding_struggle_forgetting">Forgetting things</string>
-    <string name="onboarding_struggle_forgetting_desc">Missing tasks, meds, or time-sensitive reminders</string>
 
     <!-- Onboarding User Profile (life stage) Screen -->
     <string name="onboarding_profile_title">Which best describes you?</string>
