@@ -123,6 +123,15 @@ fun NavigationStack(
 	val latestConsumeDeepLink by rememberUpdatedState(onConsumeDeepLink)
 	LaunchedEffect(deepLinkScreen) {
 		val target = deepLinkScreen ?: return@LaunchedEffect
+		if (target == Screen.Paywall) {
+			if (backStack.lastOrNull() != Screen.AlarmContainer) {
+				backStack.clear()
+				backStack.add(Screen.AlarmContainer)
+			}
+			showPaywall(PaywallTriggerType.PremiumFeature)
+			latestConsumeDeepLink()
+			return@LaunchedEffect
+		}
 		if (backStack.lastOrNull() != target) {
 			backStack.clear()
 			when {
@@ -309,6 +318,7 @@ private fun buildInitialKeys(
 	isFirstLaunch: Boolean,
 	onboardingFlow: OnboardingFlow,
 ): List<Screen> = when {
+	deepLinkScreen == Screen.Paywall -> listOf(Screen.AlarmContainer)
 	deepLinkScreen == Screen.NotificationSettings ->
 		listOf(Screen.AlarmContainer, Screen.SettingsScreen, Screen.NotificationSettings)
 	deepLinkScreen != null && deepLinkScreen != Screen.AlarmContainer && !deepLinkScreen.isOnboarding ->

@@ -53,6 +53,11 @@ sealed interface Screen : NavKey {
 	data object CustomerCenter : Screen {
 		override val screenName = "CustomerCenter"
 	}
+
+	@Serializable
+	data object Paywall : Screen {
+		override val screenName = "Paywall"
+	}
 }
 
 @Serializable
