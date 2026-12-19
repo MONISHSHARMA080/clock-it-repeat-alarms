@@ -12,6 +12,7 @@ private val ALARM_APP_HOST_TO_SCREEN: Map<String, Screen> = mapOf(
 	"notifications" to Screen.NotificationSettings,
 	"create" to Screen.AlarmCreateRoute,
 	"customercenter" to Screen.CustomerCenter,
+	"paywall" to Screen.Paywall,
 	"onboarding" to Screen.Onboarding(OnboardingStartVariant.ClassicProblem),
 	"onboarding3" to Screen.Onboarding(OnboardingStartVariant.RepeatingAlarmProblem),
 	"onboarding4" to Screen.Onboarding(OnboardingStartVariant.Direct),
