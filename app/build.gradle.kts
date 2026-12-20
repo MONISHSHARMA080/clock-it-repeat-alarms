@@ -171,6 +171,14 @@ fun Project.configureAndroid() {
             }
         }
         packaging {
+            if (enableAbiSplits) {
+                jniLibs {
+                    useLegacyPackaging = true
+                }
+                dex {
+                    useLegacyPackaging = true
+                }
+            }
             resources {
                 excludes += setOf(
                     "/META-INF/{AL2.0,LGPL2.1}",
@@ -344,7 +352,6 @@ dependencies {
 	implementation(libs.firebase.messaging)
 	implementation(libs.play.services.appset)
 	implementation(libs.ads.mobile.sdk)
-	implementation(libs.mediation.applovin)
 	implementation(libs.mediation.facebook)
 	implementation(libs.unity.ads)
 	implementation(libs.mediation.unity)

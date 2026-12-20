@@ -86,7 +86,7 @@ jobs:
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             posthog_args=(-PskipPostHog=true -x uploadPostHogProguardMappingsRelease)
           fi
-          ./gradlew :app:generateReleaseBaselineProfile :app:assembleRelease :app:bundleRelease \
+          ./gradlew :app:generateReleaseBaselineProfile :app:bundleRelease \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -PversionCode="$VERSION_CODE" \
             -PversionName="$VERSION_NAME" \
@@ -94,11 +94,21 @@ jobs:
             "${posthog_args[@]}" \
             --stacktrace
 
+          ./gradlew :app:assembleRelease \
+            -PenableAbiSplits=true \
+            -PversionCode="$VERSION_CODE" \
+            -PversionName="$VERSION_NAME" \
+            -x detektRelease \
+            -x uploadPostHogProguardMappingsRelease \
+            "${posthog_args[@]}" \
+            --stacktrace
+
       - name: Verify baseline profile was packaged
         run: |
           test -s app/src/release/generated/baselineProfiles/baseline-prof.txt
           grep -q 'Lcom/coolApps/MultipleAlarmClock/' app/build/intermediates/merged_art_profile/release/mergeReleaseArtProfile/baseline-prof.txt
-          unzip -l app/build/outputs/apk/release/app-release.apk | grep -q 'assets/dexopt/baseline\.prof'
+          unzip -l app/build/outputs/apk/release/app-arm64-v8a-release.apk | grep -q 'assets/dexopt/baseline\.prof'
+          unzip -l app/build/outputs/apk/release/app-armeabi-v7a-release.apk | grep -q 'assets/dexopt/baseline\.prof'
           unzip -l app/build/outputs/bundle/release/app-release.aab | grep -q 'BUNDLE-METADATA/com\.android\.tools\.build\.profiles/baseline\.prof'
 
       - name: Collect APK and AAB
@@ -106,7 +116,8 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/Multiple-Alarms-$VERSION_NAME.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/Multiple-Alarms-$VERSION_NAME-arm64-v8a.apk"
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "dist/Multiple-Alarms-$VERSION_NAME-armeabi-v7a.apk"
           cp app/build/outputs/bundle/release/app-release.aab "dist/Multiple-Alarms-$VERSION_NAME.aab"
 
       - name: Upload APK and AAB
@@ -149,10 +160,12 @@ jobs:
             ${{ needs.build.outputs.changelog }}
 
             ### Downloads
-            - **APK**: For direct installation on Android devices
+            - **APK (`arm64-v8a`)**: For direct installation on most modern 64-bit Android devices (recommended)
+            - **APK (`armeabi-v7a`)**: For older 32-bit ARM Android devices
             - **AAB**: For Google Play Store distribution
           files: |
-            dist/Multiple-Alarms-${{ needs.build.outputs.version_name }}.apk
+            dist/Multiple-Alarms-${{ needs.build.outputs.version_name }}-arm64-v8a.apk
+            dist/Multiple-Alarms-${{ needs.build.outputs.version_name }}-armeabi-v7a.apk
             dist/Multiple-Alarms-${{ needs.build.outputs.version_name }}.aab
 
       - name: Upload to Play Store internal track
