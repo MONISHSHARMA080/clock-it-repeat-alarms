@@ -171,6 +171,14 @@ fun Project.configureAndroid() {
             }
         }
         packaging {
+            if (enableAbiSplits) {
+                jniLibs {
+                    useLegacyPackaging = true
+                }
+                dex {
+                    useLegacyPackaging = true
+                }
+            }
             resources {
                 excludes += setOf(
                     "/META-INF/{AL2.0,LGPL2.1}",
