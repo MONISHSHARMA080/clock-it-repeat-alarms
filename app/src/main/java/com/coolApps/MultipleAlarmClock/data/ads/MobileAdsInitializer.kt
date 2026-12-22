@@ -1,6 +1,8 @@
 package com.coolApps.MultipleAlarmClock.data.ads
 
 import android.content.Context
+import android.os.Looper
+import android.view.View
 import com.coolApps.MultipleAlarmClock.BuildConfig
 import com.coolApps.MultipleAlarmClock.di.ApplicationContext
 import com.coolApps.MultipleAlarmClock.di.ApplicationScope
@@ -30,6 +32,17 @@ class MobileAdsInitializer(
 	private val started = AtomicBoolean(false)
 	private val _adsInitialized = MutableStateFlow(false)
 	val adsInitialized: StateFlow<Boolean> = _adsInitialized.asStateFlow()
+
+	fun scheduleAfterFirstFrame(decorView: View) {
+		if (started.get()) return
+		decorView.post {
+			if (started.get()) return@post
+			Looper.getMainLooper().queue.addIdleHandler {
+				initialize()
+				false
+			}
+		}
+	}
 
 	fun initialize() {
 		if (!started.compareAndSet(false, true)) return

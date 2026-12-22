@@ -78,6 +78,7 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.AdManager
 import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
 import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
+import com.coolApps.MultipleAlarmClock.data.ads.MobileAdsInitializer
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
 import com.coolApps.MultipleAlarmClock.util.logD
@@ -110,6 +111,7 @@ private const val AMPM_BASELINE_OFFSET_FACTOR = 0.12f
 @ActivityKey
 class AlarmActivity(
 	private val adManager: AdManager,
+	private val mobileAdsInitializer: MobileAdsInitializer,
 	private val metroViewModelFactory: MetroViewModelFactory,
 ) : ComponentActivity() {
 	private val viewModel: AlarmRingingViewModel by viewModels { metroViewModelFactory }
@@ -142,6 +144,9 @@ class AlarmActivity(
 				var isDeviceLocked by remember { mutableStateOf(keyguardManager?.isKeyguardLocked == true) }
 				LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
 					isDeviceLocked = keyguardManager?.isKeyguardLocked == true
+					if (!isDeviceLocked) {
+						mobileAdsInitializer.scheduleAfterFirstFrame(window.decorView)
+					}
 				}
 				val ringingActions = remember(viewModel, adManager) {
 					RingingActions(

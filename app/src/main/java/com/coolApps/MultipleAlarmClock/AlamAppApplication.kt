@@ -43,7 +43,6 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 		appGraph.entitlementManager.attachToPurchases()
 		appGraph.postHogProfileSync.start()
 		appGraph.notificationHandler.createNotificationChannels()
-		appGraph.mobileAdsInitializer.initialize()
 	}
 
 	override val workManagerConfiguration: Configuration get() = Configuration.Builder()

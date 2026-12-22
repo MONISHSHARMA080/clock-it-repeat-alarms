@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.coolApps.MultipleAlarmClock.data.ads.MobileAdsInitializer
 import com.coolApps.MultipleAlarmClock.data.preferences.OnboardingFlow
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationStack
 import com.coolApps.MultipleAlarmClock.presentation.navigation.NavigationViewModel
@@ -33,6 +34,7 @@ import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
 @ActivityKey
 class MainActivity(
 	private val metroViewModelFactory: MetroViewModelFactory,
+	private val mobileAdsInitializer: MobileAdsInitializer,
 ) : ComponentActivity() {
 
 	private val navViewModel: NavigationViewModel by viewModels { metroViewModelFactory }
@@ -63,6 +65,7 @@ class MainActivity(
 				}
 			}
 		}
+		mobileAdsInitializer.scheduleAfterFirstFrame(window.decorView)
 	}
 
 	override fun onNewIntent(intent: Intent) {
