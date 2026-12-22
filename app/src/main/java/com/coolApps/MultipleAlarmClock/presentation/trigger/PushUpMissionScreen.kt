@@ -1,6 +1,8 @@
 package com.coolApps.MultipleAlarmClock.presentation.trigger
 
 import android.view.HapticFeedbackConstants
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -61,7 +63,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.coolApps.MultipleAlarmClock.R
-import com.coolApps.MultipleAlarmClock.data.mission.PushUpPoseFrameAnalyzer
+import com.coolApps.MultipleAlarmClock.data.mission.PoseModuleLoader
 import com.coolApps.MultipleAlarmClock.domain.mission.PushUpPhase
 import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 
@@ -109,6 +111,7 @@ fun PushUpMissionScreen(
 	modifier: Modifier = Modifier,
 ) {
 	val latestOnEvent by rememberUpdatedState(onEvent)
+	val view = LocalView.current
 
 	CameraPermissionGate(
 		bodyRes = R.string.mission_push_up_camera_permission_body,
@@ -122,12 +125,18 @@ fun PushUpMissionScreen(
 			MissionCameraFeed(
 				isFrontCamera = isFrontCamera,
 				createAnalyzer = { actualIsFront ->
-					val analyzer = PushUpPoseFrameAnalyzer(
+					val handle = PoseModuleLoader.createAnalyzer(
+						context = view.context,
 						isFrontCamera = actualIsFront,
 						onPoseDetected = { frame -> latestOnEvent(PushUpEvent.PoseDetected(frame)) },
 						onDetectorFailure = { latestOnEvent(PushUpEvent.FallbackRequested) },
 					)
-					CameraAnalyzerSession(analyzer = analyzer, release = analyzer::release)
+					if (handle != null) {
+						CameraAnalyzerSession(analyzer = handle.analyzer, release = handle::release)
+					} else {
+						latestOnEvent(PushUpEvent.FallbackRequested)
+						CameraAnalyzerSession(analyzer = ImageAnalysis.Analyzer(ImageProxy::close), release = {})
+					}
 				},
 				onCameraFailure = { latestOnEvent(PushUpEvent.FallbackRequested) },
 				onCanSwitchCameraChange = { available -> canSwitchCamera = available },

@@ -27,7 +27,7 @@ review = "2.0.2"
 roomVersion = "3.0.3"
 nav3Core = "1.2.2"
 lifecycleViewmodelNav3 = "2.11.1"
-material3AdaptiveNav3 = "1.3.0"
+material3Adaptive = "1.3.0"
 uiautomator = "2.4.1"
 benchmarkMacroJunit4 = "1.5.0"
 baselineprofile = "1.5.0"
@@ -38,7 +38,6 @@ adsMobileSdk = "1.7.0"
 mediationFacebook = "6.22.1.0"
 mediationUnity = "4.22.0.0"
 unityAds = "4.22.0"
-mediationVungle = "7.8.1.0"
 workRuntimeKtx = "2.12.0"
 robolectric = "4.18.1"
 mockk = "1.14.13"
@@ -48,6 +47,8 @@ composeRules = "0.7.0"
 camerax = "1.7.0"
 playServicesMlkitImageLabeling = "16.0.8"
 mlkitPoseDetection = "18.0.0-beta5"
+mlkitDynamicFeatureSupport = "16.0.0-beta2"
+playFeatureDelivery = "2.1.0"
 
 [libraries]
 compose-rules-detekt = { module = "io.nlopez.compose.rules:detekt", version.ref = "composeRules" }
@@ -58,6 +59,8 @@ androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", versi
 androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
 play-services-mlkit-image-labeling = { module = "com.google.android.gms:play-services-mlkit-image-labeling", version.ref = "playServicesMlkitImageLabeling" }
 mlkit-pose-detection = { module = "com.google.mlkit:pose-detection", version.ref = "mlkitPoseDetection" }
+mlkit-playstore-dynamic-feature-support = { module = "com.google.mlkit:playstore-dynamic-feature-support", version.ref = "mlkitDynamicFeatureSupport" }
+play-feature-delivery-ktx = { module = "com.google.android.play:feature-delivery-ktx", version.ref = "playFeatureDelivery" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "coreSplashscreen" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3Core" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }
@@ -71,7 +74,7 @@ metrox-viewmodel-compose = { module = "dev.zacsweers.metro:metrox-viewmodel-comp
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinxCoroutinesAndroid" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutinesAndroid" }
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "kotlinxSerializationJson" }
-androidx-material3-adaptive-navigation3 = { group = "androidx.compose.material3.adaptive", name = "adaptive-navigation3", version.ref = "material3AdaptiveNav3" }
+androidx-compose-material3-adaptive = { group = "androidx.compose.material3.adaptive", name = "adaptive", version.ref = "material3Adaptive" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-datastore = { module = "androidx.datastore:datastore", version.ref = "datastore" }
 androidx-material-icons-extended = { module = "androidx.compose.material:material-icons-extended", version.ref = "materialIconsExtended" }
@@ -106,7 +109,6 @@ ads-mobile-sdk = { group = "com.google.android.libraries.ads.mobile.sdk", name =
 mediation-facebook = { group = "com.google.ads.mediation", name = "facebook", version.ref = "mediationFacebook" }
 mediation-unity = { group = "com.google.ads.mediation", name = "unity", version.ref = "mediationUnity" }
 unity-ads = { group = "com.unity3d.ads", name = "unity-ads", version.ref = "unityAds" }
-mediation-vungle = { group = "com.google.ads.mediation", name = "vungle", version.ref = "mediationVungle" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
 purchases = { module = "com.revenuecat.purchases:purchases", version.ref = "purchases" }
 purchases-ui = { module = "com.revenuecat.purchases:purchases-ui", version.ref = "purchases" }
@@ -119,6 +121,7 @@ truth = { module = "com.google.truth:truth", version.ref = "truth" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-dynamic-feature = { id = "com.android.dynamic-feature", version.ref = "agp" }
 jetbrains-kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }

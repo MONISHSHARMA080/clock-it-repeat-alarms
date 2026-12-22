@@ -169,6 +169,8 @@ fun Project.configureAndroid() {
                     isUniversalApk = false
                 }
             }
+        } else {
+            dynamicFeatures += setOf(":feature_pushup_mission")
         }
         packaging {
             if (enableAbiSplits) {
@@ -186,6 +188,7 @@ fun Project.configureAndroid() {
                     "/META-INF/NOTICE*",
                     "/META-INF/DEPENDENCIES",
                     "/META-INF/*.version",
+                    "/META-INF/androidx/**",
                     "kotlin-tooling-metadata.json",
                     "**/*.proto",
                 )
@@ -307,6 +310,7 @@ dependencies {
 		exclude(group = "com.google.protobuf", module = "protobuf-lite")
 		exclude(group = "com.google.android.gms", module = "play-services-ads")
 		exclude(group = "com.google.android.gms", module = "play-services-ads-lite")
+		exclude(group = "com.google.android.play", module = "core")
 	}
 
 	val composeBom = platform(libs.androidx.compose.bom)
@@ -337,7 +341,7 @@ dependencies {
 	implementation(libs.androidx.navigation3.runtime)
 	implementation(libs.androidx.navigation3.ui)
 	implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-	implementation(libs.androidx.material3.adaptive.navigation3)
+	implementation(libs.androidx.compose.material3.adaptive)
 
 	implementation(libs.metrox.android)
 	implementation(libs.metrox.viewmodel.compose)
@@ -355,7 +359,6 @@ dependencies {
 	implementation(libs.mediation.facebook)
 	implementation(libs.unity.ads)
 	implementation(libs.mediation.unity)
-	implementation(libs.mediation.vungle)
 	implementation(libs.purchases)
 	implementation(libs.purchases.ui)
 	implementation(libs.purchases.admob.next.gen)
@@ -368,7 +371,8 @@ dependencies {
 	implementation(libs.androidx.camera.lifecycle)
 	implementation(libs.androidx.camera.compose)
 	implementation(libs.play.services.mlkit.image.labeling)
-	implementation(libs.mlkit.pose.detection)
+	implementation(libs.play.feature.delivery.ktx)
+	implementation(libs.mlkit.playstore.dynamic.feature.support)
 
 	"baselineProfile"(project(":baselineprofile"))
 

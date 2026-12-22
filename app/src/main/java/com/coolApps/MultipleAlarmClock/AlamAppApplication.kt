@@ -1,8 +1,10 @@
 package com.coolApps.MultipleAlarmClock
 
 import android.app.Application
+import android.content.Context
 import androidx.work.Configuration
 import com.coolApps.MultipleAlarmClock.di.AppGraph
+import com.google.android.play.core.splitcompat.SplitCompat
 import com.revenuecat.purchases.LogLevel
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesConfiguration
@@ -22,6 +24,11 @@ class AlarmApp : Application(), Configuration.Provider, MetroApplication {
 
 	override val appComponentProviders: MetroAppComponentProviders
 		get() = appGraph
+
+	override fun attachBaseContext(base: Context) {
+		super.attachBaseContext(base)
+		SplitCompat.install(this)
+	}
 
 	override fun onCreate() {
 		super.onCreate()

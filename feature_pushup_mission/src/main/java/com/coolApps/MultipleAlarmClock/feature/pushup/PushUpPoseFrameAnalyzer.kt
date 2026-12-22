@@ -1,7 +1,9 @@
-package com.coolApps.MultipleAlarmClock.data.mission
+package com.coolApps.MultipleAlarmClock.feature.pushup
 
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import com.coolApps.MultipleAlarmClock.data.mission.MlKitFrameAnalyzer
+import com.coolApps.MultipleAlarmClock.data.mission.PoseAnalyzerHandle
 import com.coolApps.MultipleAlarmClock.domain.mission.PoseFrame
 import com.coolApps.MultipleAlarmClock.domain.mission.PoseJoint
 import com.coolApps.MultipleAlarmClock.domain.mission.PosePoint
@@ -35,7 +37,10 @@ class PushUpPoseFrameAnalyzer(
 	isFrontCamera: Boolean,
 	onPoseDetected: (PoseFrame) -> Unit,
 	onDetectorFailure: () -> Unit,
-) : ImageAnalysis.Analyzer {
+) : ImageAnalysis.Analyzer, PoseAnalyzerHandle {
+
+	override val analyzer: ImageAnalysis.Analyzer
+		get() = this
 
 	private val detector: PoseDetector = PoseDetection.getClient(
 		PoseDetectorOptions.Builder()
@@ -56,7 +61,7 @@ class PushUpPoseFrameAnalyzer(
 
 	override fun analyze(imageProxy: ImageProxy) = delegate.analyze(imageProxy)
 
-	fun release() = delegate.release(detector::close)
+	override fun release() = delegate.release(detector::close)
 }
 
 private fun Pose.toPoseFrame(

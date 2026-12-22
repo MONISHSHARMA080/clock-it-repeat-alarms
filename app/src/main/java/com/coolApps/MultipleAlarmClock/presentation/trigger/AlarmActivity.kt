@@ -2,6 +2,7 @@ package com.coolApps.MultipleAlarmClock.presentation.trigger
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
@@ -81,6 +82,7 @@ import com.coolApps.MultipleAlarmClock.presentation.ExpressiveAlarmTheme
 import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
 import com.coolApps.MultipleAlarmClock.util.logD
 import com.coolApps.MultipleAlarmClock.receiver.AlarmService
+import com.google.android.play.core.splitcompat.SplitCompat
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -111,6 +113,11 @@ class AlarmActivity(
 	private val metroViewModelFactory: MetroViewModelFactory,
 ) : ComponentActivity() {
 	private val viewModel: AlarmRingingViewModel by viewModels { metroViewModelFactory }
+
+	override fun attachBaseContext(newBase: Context) {
+		super.attachBaseContext(newBase)
+		SplitCompat.installActivity(this)
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		enableEdgeToEdge()
