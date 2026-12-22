@@ -17,7 +17,7 @@ private const val MAX_CONSECUTIVE_MLKIT_FAILURES = 5
 private const val QUARTER_TURN_DEG = 90
 private const val THREE_QUARTER_TURN_DEG = 270
 
-internal class MlKitFrameAnalyzer<T>(
+class MlKitFrameAnalyzer<T>(
 	private val logTag: String,
 	private val minIntervalMs: Long,
 	private val processImage: (InputImage) -> Task<T>,

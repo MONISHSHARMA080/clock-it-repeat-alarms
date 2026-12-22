@@ -26,3 +26,9 @@
     <fields>;
     <methods>;
 }
+-keep interface com.coolApps.MultipleAlarmClock.data.mission.PoseAnalyzerProvider {
+    *;
+}
+-keep class * implements com.coolApps.MultipleAlarmClock.data.mission.PoseAnalyzerProvider {
+    <init>();
+}

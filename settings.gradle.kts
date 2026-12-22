@@ -29,3 +29,4 @@ dependencyResolutionManagement {
 rootProject.name = "Trying_native"
 include(":app")
 include(":baselineprofile")
+include(":feature_pushup_mission")
