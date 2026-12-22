@@ -310,6 +310,7 @@ dependencies {
 		exclude(group = "com.google.protobuf", module = "protobuf-lite")
 		exclude(group = "com.google.android.gms", module = "play-services-ads")
 		exclude(group = "com.google.android.gms", module = "play-services-ads-lite")
+		exclude(group = "com.google.android.play", module = "core")
 	}
 
 	val composeBom = platform(libs.androidx.compose.bom)
