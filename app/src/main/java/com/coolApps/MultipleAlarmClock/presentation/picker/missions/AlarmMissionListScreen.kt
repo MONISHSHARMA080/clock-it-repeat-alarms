@@ -87,6 +87,7 @@ import com.coolApps.MultipleAlarmClock.R
 import com.coolApps.MultipleAlarmClock.data.ads.BannerAdEvent
 import com.coolApps.MultipleAlarmClock.data.ads.BannerPlacement
 import com.coolApps.MultipleAlarmClock.presentation.ads.AdMobBanner
+import com.coolApps.MultipleAlarmClock.data.mission.PoseModuleLoader
 import com.coolApps.MultipleAlarmClock.domain.mission.HuntItem
 import com.coolApps.MultipleAlarmClock.domain.mission.MissionType
 import com.coolApps.MultipleAlarmClock.domain.mission.forMission
@@ -117,6 +118,9 @@ fun AlarmMissionListScreen(
 		if (mission == null) {
 			onConfirmMission(null, null)
 			return
+		}
+		if (mission == AlarmMission.PUSH_UPS) {
+			PoseModuleLoader.requestInstall(view.context)
 		}
 		onTrackEvent("mission_select_clicked", missionSelectEventProps(mission, huntItem))
 		onConfirmMission(mission.missionType, huntItem.forMission(mission.missionType))
