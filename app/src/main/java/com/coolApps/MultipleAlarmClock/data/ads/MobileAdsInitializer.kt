@@ -34,32 +34,29 @@ class MobileAdsInitializer(
 	fun initialize() {
 		if (!started.compareAndSet(false, true)) return
 		applicationScope.launch(ioDispatcher) {
-			try {
-				initializeSdk().fold(
-					onSuccess = { _adsInitialized.value = true },
-					onError = { error ->
-						when (error) {
-							is MobileAdsInitError.InvalidState ->
-								logD("MobileAds initialization failed with IllegalStateException: ${error.message}")
-							is MobileAdsInitError.SecurityDenied ->
-								logD("MobileAds initialization failed with SecurityException: ${error.message}")
-						}
-					},
-				)
-			} finally {
-				if (!_adsInitialized.value) {
-					started.set(false)
+			val result = initializeSdk()
+			if (result is Result.Failure) {
+				started.set(false)
+				when (val error = result.errorClass) {
+					is MobileAdsInitError.InvalidState ->
+						logD("MobileAds initialization failed with IllegalStateException: ${error.message}")
+					is MobileAdsInitError.SecurityDenied ->
+						logD("MobileAds initialization failed with SecurityException: ${error.message}")
 				}
 			}
 		}
 	}
 
 	private fun initializeSdk(): Result<Unit, MobileAdsInitError> = try {
-		if (!MobileAds.isInitialized) {
+		if (MobileAds.isInitialized) {
+			_adsInitialized.value = true
+		} else {
 			MobileAds.initialize(
 				context,
 				InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build(),
-			)
+			) {
+				_adsInitialized.value = true
+			}
 		}
 		Result.Success(Unit)
 	} catch (e: IllegalStateException) {
