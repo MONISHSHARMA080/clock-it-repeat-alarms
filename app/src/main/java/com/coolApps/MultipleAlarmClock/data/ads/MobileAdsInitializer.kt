@@ -37,7 +37,7 @@ class MobileAdsInitializer(
 			val result = initializeSdk()
 			if (result is Result.Failure) {
 				started.set(false)
-				when (val error = result.error) {
+				when (val error = result.errorClass) {
 					is MobileAdsInitError.InvalidState ->
 						logD("MobileAds initialization failed with IllegalStateException: ${error.message}")
 					is MobileAdsInitError.SecurityDenied ->
