@@ -19,7 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -77,7 +80,7 @@ fun AlarmFlowScreen(
 	AlarmFlowPaywallEffect(uiState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
 
 	val flowBackStack = rememberNavBackStack(AlarmFlowRoute.AlarmPicker)
-	val popFlow: () -> Unit = { flowBackStack.removeLastOrNull() }
+	val popFlow: () -> Unit = { if (flowBackStack.size > 1) flowBackStack.removeLastOrNull() }
 	AlarmFlowSideEffects(flowBackStack.lastOrNull() as? AlarmFlowRoute, config.shouldShowTopBar, viewModel::screen, popFlow, onBackOverrideChange)
 
 	val isEditMode = mode is AlarmEditorMode.Edit
@@ -86,7 +89,7 @@ fun AlarmFlowScreen(
 
 	NavDisplay(
 		backStack = flowBackStack, modifier = modifier,
-		onBack = { if (flowBackStack.lastOrNull() == AlarmFlowRoute.AlarmPicker) onCloseFlow() else popFlow() },
+		onBack = { if (flowBackStack.size <= 1) onCloseFlow() else popFlow() },
 		entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
 		transitionSpec = { flowForwardTransition(config.shouldUseOnboardingTransitions) },
 		popTransitionSpec = { flowPopTransition(config.shouldUseOnboardingTransitions) },
@@ -106,7 +109,7 @@ fun AlarmFlowScreen(
 				)
 				ListAlarmSoundScreen(
 					state = AlarmSoundListState(sounds = sounds, selectedSound = selected, previewingUri = previewing?.soundUri, isPreviewingRandom = isPreviewingRandom, shouldShowBannerAd = shouldShowFlowBanners),
-					onPreviewSound = viewModel::previewSound, onBack = popFlow, onProceed = viewModel::onAlarmSoundSelected, onBannerEvent = viewModel::onBannerAdEvent, showTopBar = config.shouldShowTopBar,
+					onPreviewSound = viewModel::previewSound, onBack = dropUnlessResumed(block = popFlow), onProceed = rememberDropUnlessResumed(viewModel::onAlarmSoundSelected), onBannerEvent = viewModel::onBannerAdEvent, showTopBar = config.shouldShowTopBar,
 				)
 			}
 			entry<AlarmFlowRoute.AlarmMissionListScreen> {
@@ -116,9 +119,9 @@ fun AlarmFlowScreen(
 					onPreloadAd = { viewModel.preloadInterstitialAd(InterstitialPlacement.MISSION_SELECT) }, onShowAd = { viewModel.showInterstitialAd(InterstitialPlacement.MISSION_SELECT, activity) }, shouldShowAd = config.shouldShowAds, onDisposeEffect = viewModel::clearPendingMission,
 				)
 				AlarmMissionListScreen(
-					onBack = popFlow, onTrackEvent = viewModel::captureEvent,
+					onBack = dropUnlessResumed(block = popFlow), onTrackEvent = viewModel::captureEvent,
 					config = MissionPickerConfig(initialMission = uiState.alarmData.mission, initialItemHuntTarget = uiState.alarmData.itemHuntTarget, shouldShowTopBar = config.shouldShowTopBar, premiumMissions = lockedMissions, shouldShowBannerAd = shouldShowFlowBanners),
-					onBannerEvent = viewModel::onBannerAdEvent, onConfirmMission = viewModel::onMissionSelected,
+					onBannerEvent = viewModel::onBannerAdEvent, onConfirmMission = rememberDropUnlessResumed(viewModel::onMissionSelected),
 				)
 			}
 		},
@@ -262,5 +265,31 @@ private fun rememberAlarmPickerFlowNavigation(
 				}
 			},
 		)
+	}
+}
+
+@Composable
+private fun <T> rememberDropUnlessResumed(action: (T) -> Unit): (T) -> Unit {
+	val lifecycleOwner = LocalLifecycleOwner.current
+	val latestAction by rememberUpdatedState(action)
+	return remember(lifecycleOwner) {
+		{ value ->
+			if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+				latestAction(value)
+			}
+		}
+	}
+}
+
+@Composable
+private fun <A, B> rememberDropUnlessResumed(action: (A, B) -> Unit): (A, B) -> Unit {
+	val lifecycleOwner = LocalLifecycleOwner.current
+	val latestAction by rememberUpdatedState(action)
+	return remember(lifecycleOwner) {
+		{ first, second ->
+			if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+				latestAction(first, second)
+			}
+		}
 	}
 }
