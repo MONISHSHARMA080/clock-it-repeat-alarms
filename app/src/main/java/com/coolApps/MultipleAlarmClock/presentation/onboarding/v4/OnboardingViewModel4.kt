@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.coolApps.MultipleAlarmClock.data.billing.EntitlementManager.RevenueCatEntitlements
 import com.coolApps.MultipleAlarmClock.data.local.AlarmData
+import com.coolApps.MultipleAlarmClock.data.local.RepeatDays
 import com.coolApps.MultipleAlarmClock.data.paywall.OfferingState
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEvent
 import com.coolApps.MultipleAlarmClock.data.paywall.PaywallEventHandler
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -131,13 +133,17 @@ class OnboardingViewModel4(
 		val startTotalMin = rawStartMin.coerceAtMost(maxEndMin - minSpan)
 		val endTotalMin = (startTotalMin + state.defaultWindowMinutes).coerceAtMost(maxEndMin)
 
+		val isWeeklyRepeatPremium = analytics.featureFlagsData.value?.isWeeklyRepeatPremium == true
+		val presetRepeatDays = if (isWeeklyRepeatPremium) null else RepeatDays.of(DEFAULT_WEEKDAY_REPEAT)
+
 		val zoneId = ZoneId.systemDefault()
 		val today = LocalDate.now(zoneId)
-		val startMillis = today.atTime(LocalTime.of(startTotalMin / 60, startTotalMin % 60))
+		val targetDate = presetRepeatDays?.nextRepeatDate(today) ?: today
+		val startMillis = targetDate.atTime(LocalTime.of(startTotalMin / 60, startTotalMin % 60))
 			.atZone(zoneId)
 			.toInstant()
 			.toEpochMilli()
-		val endMillis = today.atTime(LocalTime.of(endTotalMin / 60, endTotalMin % 60))
+		val endMillis = targetDate.atTime(LocalTime.of(endTotalMin / 60, endTotalMin % 60))
 			.atZone(zoneId)
 			.toInstant()
 			.toEpochMilli()
@@ -149,6 +155,7 @@ class OnboardingViewModel4(
 			frequencyInMin = state.defaultFrequencyMin,
 			sound = null,
 			isReadyToUse = true,
+			repeatDays = presetRepeatDays,
 		).rollOverIfTimeIntervalPassed()
 
 		if (rolled.getNextAlarmTriggerTime() != null) return rolled
@@ -244,8 +251,18 @@ class OnboardingViewModel4(
 	}
 
 	fun finishedOnboarding() {
-		analytics.captureEvent("onboarding_finished", emptyMap())
-		val alarmToRestore = if (shouldRestoreAlarmOnFinish) displayState.value.alarmData else null
+		val currentState = _displayState.value
+		val savedAlarm = displayState.value.alarmData
+		val finishedProps = buildMap<String, Any> {
+			put("onboarding_flow", currentState.onboardingFlow.name)
+			put("has_alarm", savedAlarm != null)
+			put("has_repeat_days", savedAlarm?.repeatDays != null)
+			put("repeat_days_count", savedAlarm?.repeatDays?.toSet()?.size ?: 0)
+			currentState.primaryStruggle?.let { put("primary_struggle", it.analyticsKey) }
+			currentState.selectedProfile?.let { put("profile", it) }
+		}
+		analytics.captureEvent("onboarding_finished", finishedProps)
+		val alarmToRestore = if (shouldRestoreAlarmOnFinish) savedAlarm else null
 		viewModelScope.launch {
 			if (alarmToRestore != null) {
 				rescheduleAlarm(alarmToRestore).onFailure { error ->
@@ -254,5 +271,15 @@ class OnboardingViewModel4(
 			}
 			userPreferencesRepository.markOnboardingFinished(System.currentTimeMillis())
 		}
+	}
+
+	private companion object {
+		val DEFAULT_WEEKDAY_REPEAT: Set<DayOfWeek> = setOf(
+			DayOfWeek.MONDAY,
+			DayOfWeek.TUESDAY,
+			DayOfWeek.WEDNESDAY,
+			DayOfWeek.THURSDAY,
+			DayOfWeek.FRIDAY,
+		)
 	}
 }

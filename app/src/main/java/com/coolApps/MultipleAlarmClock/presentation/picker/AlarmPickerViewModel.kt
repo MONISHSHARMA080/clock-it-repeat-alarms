@@ -344,6 +344,11 @@ class AlarmPickerViewModel(
 		checkPermissions()
 	}
 
+	fun onAllCriticalPermissionsGranted() {
+		_uiState.update { it.copy(showPermissionDialog = false, areAllPermissionsGranted = true) }
+		onSetAlarmClicked()
+	}
+
 	fun onDeleteClicked() {
 		val alarmData: AlarmData = uiState.value.initialAlarm ?: return
 		viewModelScope.launch {
@@ -481,6 +486,11 @@ class AlarmPickerViewModel(
 					mapOf(
 						"alarmData" to savedAlarm.toString(),
 						"oldAlarm" to oldAlarm.toString(),
+						"is_repeating" to (savedAlarm.repeatDays != null),
+						"repeat_days_count" to (savedAlarm.repeatDays?.toSet()?.size ?: 0),
+						"frequency_min" to savedAlarm.frequencyInMin,
+						"has_mission" to (savedAlarm.mission != null),
+						"mission_type" to (savedAlarm.mission?.name ?: "NONE"),
 					),
 				)
 				savedAlarm
