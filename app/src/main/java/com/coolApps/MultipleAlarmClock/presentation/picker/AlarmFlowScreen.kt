@@ -77,7 +77,7 @@ fun AlarmFlowScreen(
 	AlarmFlowPaywallEffect(uiState.paywallTriggerType, onShowPaywall, viewModel::consumePaywallTrigger)
 
 	val flowBackStack = rememberNavBackStack(AlarmFlowRoute.AlarmPicker)
-	val popFlow: () -> Unit = { flowBackStack.removeLastOrNull() }
+	val popFlow: () -> Unit = { if (flowBackStack.size > 1) flowBackStack.removeLastOrNull() }
 	AlarmFlowSideEffects(flowBackStack.lastOrNull() as? AlarmFlowRoute, config.shouldShowTopBar, viewModel::screen, popFlow, onBackOverrideChange)
 
 	val isEditMode = mode is AlarmEditorMode.Edit
@@ -86,7 +86,7 @@ fun AlarmFlowScreen(
 
 	NavDisplay(
 		backStack = flowBackStack, modifier = modifier,
-		onBack = { if (flowBackStack.lastOrNull() == AlarmFlowRoute.AlarmPicker) onCloseFlow() else popFlow() },
+		onBack = { if (flowBackStack.size <= 1) onCloseFlow() else popFlow() },
 		entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
 		transitionSpec = { flowForwardTransition(config.shouldUseOnboardingTransitions) },
 		popTransitionSpec = { flowPopTransition(config.shouldUseOnboardingTransitions) },
