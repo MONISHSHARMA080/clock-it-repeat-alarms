@@ -504,7 +504,7 @@ class AlarmPickerViewModel(
 	}
 
 	fun onRepeatDayClicked(day: DayOfWeek) {
-		val isWeeklyRepeatPremium = analytics.featureFlagsData.value?.isWeeklyRepeatPremium ?: true
+		val isWeeklyRepeatPremium = analytics.featureFlagsData.value?.isWeeklyRepeatPremium ?: false
 		if (!isWeeklyRepeatPremium || isPremium.value) {
 			toggleRepeatDay(day)
 		} else {

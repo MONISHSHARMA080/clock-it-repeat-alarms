@@ -171,7 +171,7 @@ class OnboardingViewModel4(
 			put("step", currentStep.stepName)
 			put("onboarding_flow", currentState.onboardingFlow.name)
 			put("has_alarm", displayState.value.alarmData != null)
-			currentState.primaryStruggle?.let { put("primary_struggle", it.analyticsKey) }
+			currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
 		}
 		analytics.captureEvent("onboarding_next_clicked", stepProps)
 
@@ -180,7 +180,7 @@ class OnboardingViewModel4(
 				if (currentState.selectedStruggles.isNotEmpty()) {
 					val props = buildMap<String, Any> {
 						put("struggles", currentState.selectedStruggles.toList())
-						currentState.primaryStruggle?.let { put("primary_struggle", it.analyticsKey) }
+						currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
 					}
 					analytics.captureEvent("onboarding_struggles_submitted", props)
 				}
@@ -194,7 +194,7 @@ class OnboardingViewModel4(
 				val props = buildMap<String, Any> {
 					put("hour", currentState.wakeUpHour)
 					put("minute", currentState.wakeUpMinute)
-					currentState.primaryStruggle?.let { put("primary_struggle", it.analyticsKey) }
+					currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
 				}
 				analytics.captureEvent("onboarding_wakeup_time_submitted", props)
 			}
@@ -258,7 +258,7 @@ class OnboardingViewModel4(
 			put("has_alarm", savedAlarm != null)
 			put("has_repeat_days", savedAlarm?.repeatDays != null)
 			put("repeat_days_count", savedAlarm?.repeatDays?.toSet()?.size ?: 0)
-			currentState.primaryStruggle?.let { put("primary_struggle", it.analyticsKey) }
+			currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
 			currentState.selectedProfile?.let { put("profile", it) }
 		}
 		analytics.captureEvent("onboarding_finished", finishedProps)
@@ -274,6 +274,8 @@ class OnboardingViewModel4(
 	}
 
 	private companion object {
+		const val KEY_PRIMARY_STRUGGLE = "primary_struggle"
+
 		val DEFAULT_WEEKDAY_REPEAT: Set<DayOfWeek> = setOf(
 			DayOfWeek.MONDAY,
 			DayOfWeek.TUESDAY,
