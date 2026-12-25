@@ -9,7 +9,7 @@ data class FeatureFlagsData(
 	val inAppReviewEnabled: Boolean = true,
 	val feedbackPromptConfig: FeedbackPromptConfig = FeedbackPromptConfig(),
 	val isHardPaywallEnabled: Boolean = false,
-	val isWeeklyRepeatPremium: Boolean = true,
+	val isWeeklyRepeatPremium: Boolean = false,
 	val isSnoozePremium: Boolean = false,
 	val isSoundPickerPremium: Boolean = true,
 	val isCustomAlarmVolumePremium: Boolean = false,

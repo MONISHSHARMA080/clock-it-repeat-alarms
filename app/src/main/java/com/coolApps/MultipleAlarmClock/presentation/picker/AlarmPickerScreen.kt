@@ -97,7 +97,13 @@ fun AlarmPickerScreen(
 	AlarmPickerDialogs(
 		uiState = uiState,
 		isCalendarVisible = isCalendarVisible,
-		onDismissPermissionDialog = viewModel::dismissPermissionDialog,
+		onPermissionDialogResult = { allCriticalGranted ->
+			if (allCriticalGranted) {
+				viewModel.onAllCriticalPermissionsGranted()
+			} else {
+				viewModel.dismissPermissionDialog()
+			}
+		},
 		onTrackEvent = viewModel::captureEvent,
 		onDateSelect = viewModel::updateDate,
 		onDismissCalendar = { isCalendarVisible = false },
@@ -220,7 +226,7 @@ private fun handlePrimaryAlarmAction(
 private fun AlarmPickerDialogs(
 	uiState: AlarmPickerUiState,
 	isCalendarVisible: Boolean,
-	onDismissPermissionDialog: () -> Unit,
+	onPermissionDialogResult: (Boolean) -> Unit,
 	onTrackEvent: (String, Map<String, Any>) -> Unit,
 	onDateSelect: (LocalDate) -> Unit,
 	onDismissCalendar: () -> Unit,
@@ -228,8 +234,8 @@ private fun AlarmPickerDialogs(
 	if (uiState.showPermissionDialog) {
 		AlarmPermissionDialog(
 			missingSteps = uiState.missingSteps,
-			onAllCriticalGranted = onDismissPermissionDialog,
-			onDismiss = onDismissPermissionDialog,
+			onAllCriticalGranted = { onPermissionDialogResult(true) },
+			onDismiss = { onPermissionDialogResult(false) },
 			onTrackEvent = onTrackEvent,
 		)
 	}
