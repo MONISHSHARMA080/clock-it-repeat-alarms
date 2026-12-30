@@ -3,6 +3,8 @@ package com.coolApps.MultipleAlarmClock.presentation
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Looper
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -65,7 +67,30 @@ class MainActivity(
 				}
 			}
 		}
-		mobileAdsInitializer.initialize()
+		scheduleMobileAdsInitAfterFirstFrame()
+	}
+
+	private fun scheduleMobileAdsInitAfterFirstFrame() {
+		val decorView = window.decorView
+		val initializer = mobileAdsInitializer
+		val listener = object : ViewTreeObserver.OnDrawListener {
+			private var hasTriggered = false
+
+			override fun onDraw() {
+				if (hasTriggered) return
+				hasTriggered = true
+				decorView.post {
+					if (decorView.viewTreeObserver.isAlive) {
+						decorView.viewTreeObserver.removeOnDrawListener(this)
+					}
+					Looper.myQueue().addIdleHandler {
+						initializer.initialize()
+						false
+					}
+				}
+			}
+		}
+		decorView.viewTreeObserver.addOnDrawListener(listener)
 	}
 
 	override fun onNewIntent(intent: Intent) {

@@ -134,8 +134,8 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 		)
 	}
 
-	fun createNotificationChannel(notificationChannelDetail: NotificationChannelType) {
-		val channel = NotificationChannel(
+	private fun buildNotificationChannel(notificationChannelDetail: NotificationChannelType): NotificationChannel =
+		NotificationChannel(
 			notificationChannelDetail.channelId,
 			notificationChannelDetail.channelName,
 			notificationChannelDetail.importance,
@@ -148,13 +148,15 @@ class NotificationHandler(@ApplicationContext val context: Context) {
 				setBypassDnd(true)
 			}
 		}
-		notificationManager.createNotificationChannel(channel)
+
+	fun createNotificationChannel(notificationChannelDetail: NotificationChannelType) {
+		notificationManager.createNotificationChannel(buildNotificationChannel(notificationChannelDetail))
 	}
 
 	fun createNotificationChannels() {
-		NotificationChannelType.entries.forEach {
-			createNotificationChannel(it)
-		}
+		notificationManager.createNotificationChannels(
+			NotificationChannelType.entries.map(::buildNotificationChannel),
+		)
 		notificationManager.deleteNotificationChannel(RETIRED_ENGAGEMENT_CHANNEL_ID)
 	}
 
