@@ -23,6 +23,8 @@ interface AppGraph : AppStartupGraph, MetroAppComponentProviders, ViewModelGraph
 	val deleteAlarmUseCase: DeleteAlarmUseCase
 	@DefaultDispatcher
 	val defaultDispatcher: CoroutineDispatcher
+	@IoDispatcher
+	val ioDispatcher: CoroutineDispatcher
 
 	@DependencyGraph.Factory
 	fun interface Factory {

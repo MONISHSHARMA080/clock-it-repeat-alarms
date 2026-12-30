@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata
+    xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+    appfn:instructions="Clock It is a repeating alarm clock app that schedules alarm series ringing repeatedly within a time window. Use scheduleAlarm to create and schedule a repeating alarm series, listAlarms to view saved alarms and find alarm IDs, and setAlarmEnabled to turn an existing alarm on or off."
+    appfn:displayDescription="@string/app_functions_display_description" />
