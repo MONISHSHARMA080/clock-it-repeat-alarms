@@ -169,7 +169,7 @@ class OnboardingViewModel4(
 		val currentState = _displayState.value
 		val stepProps = buildMap<String, Any> {
 			put("step", currentStep.stepName)
-			put("onboarding_flow", currentState.onboardingFlow.name)
+			put(KEY_ONBOARDING_FLOW, currentState.onboardingFlow.name)
 			put("has_alarm", displayState.value.alarmData != null)
 			currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
 		}
@@ -179,15 +179,16 @@ class OnboardingViewModel4(
 			Onboarding4Route.UserStruggles -> {
 				if (currentState.selectedStruggles.isNotEmpty()) {
 					val props = buildMap<String, Any> {
-						put("struggles", currentState.selectedStruggles.toList())
+						put(KEY_STRUGGLES, currentState.selectedStruggles.toList())
 						currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
 					}
-					analytics.captureEvent("onboarding_struggles_submitted", props)
+					analytics.captureEvent(event = "onboarding_struggles_submitted", properties = props, userProperties = props)
 				}
 			}
 			Onboarding4Route.UserProfile -> {
-				currentState.selectedProfile?.let {
-					analytics.captureEvent("onboarding_profile_submitted", mapOf("profile" to it))
+				currentState.selectedProfile?.let { profile ->
+					val props = mapOf(KEY_PROFILE to profile)
+					analytics.captureEvent(event = "onboarding_profile_submitted", properties = props, userProperties = props)
 				}
 			}
 			Onboarding4Route.WakeUpTime -> {
@@ -196,7 +197,8 @@ class OnboardingViewModel4(
 					put("minute", currentState.wakeUpMinute)
 					currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
 				}
-				analytics.captureEvent("onboarding_wakeup_time_submitted", props)
+				val wakeUpUserProps = mapOf(KEY_WAKEUP_HOUR to currentState.wakeUpHour, KEY_WAKEUP_MINUTE to currentState.wakeUpMinute)
+				analytics.captureEvent(event = "onboarding_wakeup_time_submitted", properties = props, userProperties = wakeUpUserProps)
 			}
 			Onboarding4Route.Problem,
 			Onboarding4Route.Problem3,
@@ -254,14 +256,29 @@ class OnboardingViewModel4(
 		val currentState = _displayState.value
 		val savedAlarm = displayState.value.alarmData
 		val finishedProps = buildMap<String, Any> {
-			put("onboarding_flow", currentState.onboardingFlow.name)
+			put(KEY_ONBOARDING_FLOW, currentState.onboardingFlow.name)
 			put("has_alarm", savedAlarm != null)
 			put("has_repeat_days", savedAlarm?.repeatDays != null)
 			put("repeat_days_count", savedAlarm?.repeatDays?.toSet()?.size ?: 0)
 			currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
-			currentState.selectedProfile?.let { put("profile", it) }
+			currentState.selectedProfile?.let { put(KEY_PROFILE, it) }
 		}
-		analytics.captureEvent("onboarding_finished", finishedProps)
+		val finishedUserProps = buildMap<String, Any> {
+			put(KEY_ONBOARDING_FLOW, currentState.onboardingFlow.name)
+			put(KEY_ONBOARDING_COMPLETED, true)
+			if (currentState.selectedStruggles.isNotEmpty()) {
+				put(KEY_STRUGGLES, currentState.selectedStruggles.toList())
+			}
+			currentState.primaryStruggle?.let { put(KEY_PRIMARY_STRUGGLE, it.analyticsKey) }
+			currentState.selectedProfile?.let { put(KEY_PROFILE, it) }
+			put(KEY_WAKEUP_HOUR, currentState.wakeUpHour)
+			put(KEY_WAKEUP_MINUTE, currentState.wakeUpMinute)
+		}
+		analytics.captureEvent(
+			event = "onboarding_finished",
+			properties = finishedProps,
+			userProperties = finishedUserProps,
+		)
 		val alarmToRestore = if (shouldRestoreAlarmOnFinish) savedAlarm else null
 		viewModelScope.launch {
 			if (alarmToRestore != null) {
@@ -275,6 +292,12 @@ class OnboardingViewModel4(
 
 	private companion object {
 		const val KEY_PRIMARY_STRUGGLE = "primary_struggle"
+		const val KEY_STRUGGLES = "struggles"
+		const val KEY_PROFILE = "profile"
+		const val KEY_WAKEUP_HOUR = "wakeup_hour"
+		const val KEY_WAKEUP_MINUTE = "wakeup_minute"
+		const val KEY_ONBOARDING_FLOW = "onboarding_flow"
+		const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
 		val DEFAULT_WEEKDAY_REPEAT: Set<DayOfWeek> = setOf(
 			DayOfWeek.MONDAY,
