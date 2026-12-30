@@ -350,6 +350,8 @@ dependencies {
 
 	implementation(libs.androidx.room3.runtime)
 	ksp(libs.androidx.room3.compiler)
+	implementation(libs.androidx.appfunctions)
+	ksp(libs.androidx.appfunctions.compiler)
 	implementation(libs.androidx.datastore)
 	implementation(libs.protobuf.kotlin.lite)
 

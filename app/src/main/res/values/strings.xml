@@ -116,7 +116,7 @@
 
     <!-- In-app review prompt -->
     <string name="in_app_review_rating_title">Feedback</string>
-    <string name="in_app_review_rating_description">How has your app experience been so far?</string>
+    <string name="in_app_review_rating_description">How has your app experience so far?</string>
     <string name="in_app_review_feedback_title">Tell us more</string>
     <string name="in_app_review_feedback_description">What would you like us to improve? Your feedback helps us make the app better.</string>
     <string name="in_app_review_feedback_placeholder">What could we improve?</string>
@@ -335,5 +335,8 @@
 
     <!-- Dynamic feature modules -->
     <string name="title_feature_pushup_mission">Push-up mission</string>
+
+    <!-- AppFunctions -->
+    <string name="app_functions_display_description">Schedule, view, and toggle repeating alarms in Clock It</string>
 
 </resources>
