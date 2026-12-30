@@ -1,5 +1,6 @@
 package com.coolApps.MultipleAlarmClock.appfunctions
 
+import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.appfunctions.AppFunctionAppUnknownException
 import androidx.appfunctions.AppFunctionDeclaration
@@ -17,7 +18,7 @@ import java.time.ZoneId
  * Exposes Clock It alarm management capabilities to Android AI agents such as Gemini
  * via Jetpack AppFunctions.
  */
-@RequiresApi(36)
+@RequiresApi(Build.VERSION_CODES.BAKLAVA)
 @AppFunctionServiceEntryPoint(
 	serviceName = "ClockItAppFunctionService",
 	appFunctionXmlFileName = "clockit_app_function_service",
