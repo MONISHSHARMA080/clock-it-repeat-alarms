@@ -22,6 +22,9 @@ data class FeatureFlagsData(
 fun FeatureFlagsData.isMissionPremium(mission: MissionType): Boolean =
 	missionPaywallTier.isMissionPremium(mission)
 
+fun FeatureFlagsData.hasAnyAdsEnabled(): Boolean =
+	isBannerAdsEnabled || isInterstitialAdsEnabled
+
 data class FeedbackPromptConfig(
 	val enabled: Boolean = true,
 	val startDay: Int = 14,
